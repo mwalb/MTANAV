@@ -34,4 +34,11 @@ actual class LocationNavigator(private val context: Context) {
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         context.startActivity(intent)
     }
+
+    actual fun openWebsite(url: String) {
+        val formattedUrl = if (!url.startsWith("http://") && !url.startsWith("https://")) "https://$url" else url
+        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(formattedUrl))
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        context.startActivity(intent)
+    }
 }

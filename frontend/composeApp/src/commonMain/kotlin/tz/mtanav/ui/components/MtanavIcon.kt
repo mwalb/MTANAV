@@ -284,6 +284,27 @@ object MtanavIcons {
         close()
     }
 
+    val FilterList: ImageVector = buildSvgIcon("FilterList") {
+        moveTo(10f, 18f)
+        horizontalLineTo(14f)
+        verticalLineTo(16f)
+        horizontalLineTo(10f)
+        verticalLineTo(18f)
+        close()
+        moveTo(3f, 6f)
+        verticalLineTo(8f)
+        horizontalLineTo(21f)
+        verticalLineTo(6f)
+        horizontalLineTo(3f)
+        close()
+        moveTo(6f, 13f)
+        horizontalLineTo(18f)
+        verticalLineTo(11f)
+        horizontalLineTo(6f)
+        verticalLineTo(13f)
+        close()
+    }
+
     val Person: ImageVector = buildSvgIcon("Person") {
         moveTo(12f, 12f)
         curveTo(14.21f, 12f, 16f, 10.21f, 16f, 8f)
@@ -439,7 +460,19 @@ object MtanavIcons {
         close()
     }
 
-    val FilterList: ImageVector = Search
+    val Language: ImageVector = buildSvgIcon("Language") {
+        moveTo(11.99f, 2f)
+        curveTo(6.47f, 2f, 2f, 6.48f, 2f, 12f)
+        curveTo(2f, 17.52f, 6.47f, 22f, 11.99f, 22f)
+        curveTo(17.52f, 22f, 22f, 17.52f, 22f, 12f)
+        curveTo(22f, 6.48f, 17.52f, 2f, 11.99f, 2f)
+        close()
+        moveTo(18.92f, 8f)
+        horizontalLineTo(15.78f)
+        curveTo(15.42f, 6.15f, 14.8f, 4.41f, 13.96f, 3.01f)
+        curveTo(16.27f, 3.82f, 18.1f, 5.64f, 18.92f, 8f)
+        close()
+    }
     val Map: ImageVector = LocationOn
     val Navigation: ImageVector = LocationOn
 

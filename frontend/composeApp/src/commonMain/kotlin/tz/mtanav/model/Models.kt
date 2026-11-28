@@ -71,6 +71,7 @@ data class BusinessDto(
     val description: String? = null,
     val phone: String? = null,
     val email: String? = null,
+    val websiteUrl: String? = null,
     val verificationStatus: String,
     val supportsDelivery: Boolean,
     val supportsPickup: Boolean,
@@ -117,6 +118,7 @@ data class BusinessProductDto(
     val availableQuantity: Int = 100,
     val unit: String = "pcs",
     val availabilityStatus: String = "IN_STOCK",
+    val isNegotiable: Boolean = false,
     val imageUrl: String? = null,
     val imageUrls: List<String> = emptyList(),
     val variants: List<ProductVariantDto> = emptyList()
@@ -209,6 +211,7 @@ data class CreateBusinessRequest(
     val description: String? = null,
     val phone: String? = null,
     val email: String? = null,
+    val websiteUrl: String? = null,
     val supportsDelivery: Boolean = true,
     val supportsPickup: Boolean = true,
     val latitude: Double,

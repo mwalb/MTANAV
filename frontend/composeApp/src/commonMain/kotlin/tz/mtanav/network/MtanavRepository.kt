@@ -322,11 +322,20 @@ class MtanavRepository(private val baseUrl: String = ApiConfig.getBaseUrl()) {
         productId: Long? = null,
         serviceId: Long? = null,
         query: String? = null,
+        category: String? = null,
+        subcategory: String? = null,
         minPrice: Double? = null,
         maxPrice: Double? = null,
         distanceKm: Double? = null,
         userLat: Double? = null,
         userLng: Double? = null,
+        region: String? = null,
+        district: String? = null,
+        neighbourhood: String? = null,
+        inStockOnly: Boolean? = null,
+        verifiedOnly: Boolean? = null,
+        promotionsOnly: Boolean? = null,
+        minRating: Double? = null,
         availableNow: Boolean? = null,
         sort: SortOption? = null
     ): List<BusinessMapDto> = withContext(Dispatchers.Default) {
@@ -334,19 +343,30 @@ class MtanavRepository(private val baseUrl: String = ApiConfig.getBaseUrl()) {
             val response: ApiResponseWrapper<List<BusinessMapDto>> = client.get("$baseUrl/businesses/map") {
                 productId?.let { parameter("productId", it) }
                 serviceId?.let { parameter("serviceId", it) }
-                query?.let { parameter("query", it) }
+                query?.takeIf { it.isNotBlank() }?.let { parameter("query", it) }
+                category?.takeIf { it.isNotBlank() }?.let { parameter("category", it) }
+                subcategory?.takeIf { it.isNotBlank() }?.let { parameter("subcategory", it) }
                 minPrice?.let { parameter("minPrice", it) }
                 maxPrice?.let { parameter("maxPrice", it) }
                 distanceKm?.let { parameter("maxDistanceKm", it) }
                 userLat?.let { parameter("userLat", it) }
                 userLng?.let { parameter("userLng", it) }
-                availableNow?.let { parameter("availableNow", it) }
-                sort?.let { parameter("sort", it.name) }
+                region?.takeIf { it.isNotBlank() && it != "All Regions" }?.let { parameter("region", it) }
+                district?.takeIf { it.isNotBlank() && it != "All Districts" }?.let { parameter("district", it) }
+                neighbourhood?.takeIf { it.isNotBlank() }?.let { parameter("neighbourhood", it) }
+                inStockOnly?.takeIf { it }?.let { parameter("inStockOnly", it) }
+                verifiedOnly?.takeIf { it }?.let { parameter("verifiedOnly", it) }
+                promotionsOnly?.takeIf { it }?.let { parameter("promotionsOnly", it) }
+                minRating?.let { parameter("minRating", it) }
+                availableNow?.takeIf { it }?.let { parameter("availableNow", it) }
+                sort?.takeIf { it != SortOption.NEAREST }?.let { parameter("sort", it.name) }
             }.body()
             response.data ?: emptyList()
         } catch (e: Exception) {
             getFallbackMapBusinesses(
-                productId, serviceId, query, minPrice, maxPrice, distanceKm, userLat, userLng, availableNow, sort
+                productId, serviceId, query, category, subcategory, minPrice, maxPrice, distanceKm,
+                userLat, userLng, region, district, neighbourhood, inStockOnly, verifiedOnly,
+                promotionsOnly, minRating, availableNow, sort
             )
         }
     }
@@ -738,7 +758,8 @@ class MtanavRepository(private val baseUrl: String = ApiConfig.getBaseUrl()) {
         description: String?,
         address: String,
         phone: String?,
-        logoUrl: String?
+        logoUrl: String?,
+        websiteUrl: String? = null
     ): BusinessDto = withContext(Dispatchers.Default) {
         val updated = try {
             val req = mapOf(
@@ -746,7 +767,8 @@ class MtanavRepository(private val baseUrl: String = ApiConfig.getBaseUrl()) {
                 "description" to description,
                 "address" to address,
                 "phone" to phone,
-                "logoUrl" to logoUrl
+                "logoUrl" to logoUrl,
+                "websiteUrl" to websiteUrl
             )
             val response: ApiResponseWrapper<BusinessDto> = client.put("$baseUrl/businesses/$businessId") {
                 contentType(ContentType.Application.Json)
@@ -763,7 +785,8 @@ class MtanavRepository(private val baseUrl: String = ApiConfig.getBaseUrl()) {
                     description = description,
                     address = address,
                     phone = phone,
-                    logoUrl = logoUrl
+                    logoUrl = logoUrl,
+                    websiteUrl = websiteUrl
                 )
                 mockBusinesses[idx] = newBiz
                 newBiz
@@ -776,6 +799,7 @@ class MtanavRepository(private val baseUrl: String = ApiConfig.getBaseUrl()) {
                     address = address,
                     phone = phone,
                     logoUrl = logoUrl,
+                    websiteUrl = websiteUrl,
                     verificationStatus = "VERIFIED",
                     supportsDelivery = true,
                     supportsPickup = true,
@@ -1423,6 +1447,7 @@ class MtanavRepository(private val baseUrl: String = ApiConfig.getBaseUrl()) {
             description = "Kitchenware and household items",
             phone = "+255711000001",
             email = "info@demohousehold.co.tz",
+            websiteUrl = "https://vunjabei.co.tz",
             verificationStatus = "VERIFIED",
             supportsDelivery = true,
             supportsPickup = true,
@@ -1449,7 +1474,7 @@ class MtanavRepository(private val baseUrl: String = ApiConfig.getBaseUrl()) {
     private fun getFallbackAdminBusinesses(): List<BusinessDto> = listOf(
         BusinessDto(
             id = 1, ownerId = 2, name = "Vunjabei Household Shop (Kariakoo)", description = "Kitchenware shop",
-            phone = "+255711000001", email = "info@demohousehold.co.tz", verificationStatus = "VERIFIED",
+            phone = "+255711000001", email = "info@demohousehold.co.tz", websiteUrl = "https://vunjabei.co.tz", verificationStatus = "VERIFIED",
             supportsDelivery = true, supportsPickup = true, latitude = -6.8182, longitude = 39.2778,
             address = "Swahili Street", city = "Dar es Salaam", region = "Ilala", buildingName = "Kariakoo Complex",
             floor = "1", shopNumber = "A-12", street = "Swahili St", landmark = "Msimbazi", logoUrl = null,
@@ -1457,7 +1482,7 @@ class MtanavRepository(private val baseUrl: String = ApiConfig.getBaseUrl()) {
         ),
         BusinessDto(
             id = 2, ownerId = 3, name = "Vunjabei Electronics Store (Mlimani)", description = "Smartphones and accessories",
-            phone = "+255711000002", email = "sales@demoelectronics.co.tz", verificationStatus = "VERIFIED",
+            phone = "+255711000002", email = "sales@demoelectronics.co.tz", websiteUrl = "https://electronics.vunjabei.co.tz", verificationStatus = "VERIFIED",
             supportsDelivery = true, supportsPickup = true, latitude = -6.7725, longitude = 39.2215,
             address = "Mlimani Mall", city = "Dar es Salaam", region = "Ubungo", buildingName = "Mlimani Block B",
             floor = "Ground", shopNumber = "B-104", street = "Sam Nujoma Rd", landmark = "Opposite UDSM", logoUrl = null,
@@ -1477,51 +1502,73 @@ class MtanavRepository(private val baseUrl: String = ApiConfig.getBaseUrl()) {
         productId: Long?,
         serviceId: Long?,
         query: String?,
+        category: String?,
+        subcategory: String?,
         minPrice: Double?,
         maxPrice: Double?,
         distanceKm: Double?,
         userLat: Double?,
         userLng: Double?,
+        region: String?,
+        district: String?,
+        neighbourhood: String?,
+        inStockOnly: Boolean?,
+        verifiedOnly: Boolean?,
+        promotionsOnly: Boolean?,
+        minRating: Double?,
         availableNow: Boolean?,
         sort: SortOption?
     ): List<BusinessMapDto> {
         val allBusinesses = listOf(
-            BusinessMapDto(1, "Vunjabei Household Shop (Kariakoo)", -6.8182, 39.2778, "Swahili Street / Aggrey", "Dar es Salaam", "Kariakoo Commercial Complex", "A-12", 4.8, 42, null, "Spoon", 2800.0),
-            BusinessMapDto(2, "Vunjabei Electronics Store (Mlimani)", -6.7725, 39.2215, "Mlimani City Mall", "Dar es Salaam", "Mlimani Mall Block B", "B-104", 4.6, 28, null, "Phones", 2400000.0),
+            BusinessMapDto(1, "Vunjabei Household Shop (Kariakoo)", -6.8182, 39.2778, "Swahili Street / Aggrey, Kariakoo", "Dar es Salaam", "Kariakoo Commercial Complex", "A-12", 4.8, 42, null, "Spoon", 2800.0),
+            BusinessMapDto(2, "Vunjabei Electronics Store (Mlimani)", -6.7725, 39.2215, "Mlimani City Mall, Sinza", "Dar es Salaam", "Mlimani Mall Block B", "B-104", 4.6, 28, null, "Phones", 2400000.0),
             BusinessMapDto(3, "Vunjabei Kitchen & Hardware (Sinza)", -6.7845, 39.2280, "Sinza Mori", "Dar es Salaam", "Mori Plaza", "Shop 5", 4.5, 19, null, "Shoes", 35000.0),
             BusinessMapDto(4, "Vunjabei Auto Garage & Car Wash (Mikocheni)", -6.7580, 39.2450, "Mikocheni B", "Dar es Salaam", "Mikocheni Auto Yard", "Yard 1", 4.7, 35, null, "Garage", 80000.0),
-            BusinessMapDto(5, "Vunjabei Printing & Tech Hub (Posta)", -6.8150, 39.2880, "Posta Mpya", "Dar es Salaam", "Samora Tower", "204", 4.4, 15, null, "Phone Repair", 35000.0),
-            BusinessMapDto(6, "Vunjabei Footwear & Fashion (Kariakoo)", -6.8190, 39.2760, "Msimbazi Street", "Dar es Salaam", "Kariakoo Plaza", "G-08", 4.8, 56, null, "Shoes", 45000.0),
+            BusinessMapDto(5, "Vunjabei Printing & Tech Hub (Posta)", -6.8150, 39.2880, "Posta Mpya, Samora Avenue", "Dar es Salaam", "Samora Tower", "204", 4.4, 15, null, "Phone Repair", 35000.0),
+            BusinessMapDto(6, "Vunjabei Footwear & Fashion (Kariakoo)", -6.8190, 39.2760, "Msimbazi Street, Kariakoo", "Dar es Salaam", "Kariakoo Plaza", "G-08", 4.8, 56, null, "Shoes", 45000.0),
             BusinessMapDto(7, "Vunjabei Beauty Salon & Spa (Kinondoni)", -6.7910, 39.2620, "Kinondoni Studio", "Dar es Salaam", "Studio Arcade", "Shop 2", 4.9, 64, null, "Salon", 25000.0)
         )
 
+        val activeSub = subcategory?.trim()?.lowercase() ?: when {
+            productId == 3L -> "phones"
+            productId == 5L -> "shoes"
+            productId == 2L -> "rice"
+            productId == 4L -> "chargers"
+            productId == 1L -> "spoon"
+            serviceId == 2L -> "garage"
+            serviceId == 9L -> "car wash"
+            serviceId == 4L -> "salon"
+            serviceId == 7L -> "phone repair"
+            else -> null
+        }
+
         var filtered = when {
-            productId == 3L || (query != null && query.contains("phone", ignoreCase = true) && !query.contains("repair", ignoreCase = true)) -> {
-                allBusinesses.filter { it.id == 2L }.map { it.copy(matchingItemName = "Phones", startingPrice = 2400000.0) }
-            }
-            productId == 5L || (query != null && query.contains("shoe", ignoreCase = true)) -> {
-                allBusinesses.filter { it.id == 3L || it.id == 6L }.map { it.copy(matchingItemName = "Shoes") }
-            }
-            productId == 2L || (query != null && query.contains("rice", ignoreCase = true)) -> {
-                allBusinesses.filter { it.id == 1L }.map { it.copy(matchingItemName = "Rice", startingPrice = 3500.0) }
-            }
-            productId == 4L || (query != null && query.contains("charger", ignoreCase = true)) -> {
-                allBusinesses.filter { it.id == 2L || it.id == 5L }.map { it.copy(matchingItemName = "Chargers", startingPrice = 25000.0) }
-            }
-            productId == 1L || (query != null && query.contains("spoon", ignoreCase = true)) -> {
-                allBusinesses.filter { it.id == 1L || it.id == 3L }.map { it.copy(matchingItemName = "Spoon", startingPrice = 2800.0) }
-            }
-            serviceId == 2L || (query != null && query.contains("garage", ignoreCase = true)) -> {
-                allBusinesses.filter { it.id == 4L }.map { it.copy(matchingItemName = "Garage", startingPrice = 80000.0) }
-            }
-            serviceId == 9L || (query != null && (query.contains("car wash", ignoreCase = true) || query.contains("wash", ignoreCase = true))) -> {
-                allBusinesses.filter { it.id == 4L }.map { it.copy(matchingItemName = "Car Wash", startingPrice = 15000.0) }
-            }
-            serviceId == 4L || (query != null && query.contains("salon", ignoreCase = true)) -> {
-                allBusinesses.filter { it.id == 7L }.map { it.copy(matchingItemName = "Salon", startingPrice = 25000.0) }
-            }
-            serviceId == 7L || (query != null && (query.contains("phone repair", ignoreCase = true) || query.contains("repair", ignoreCase = true))) -> {
-                allBusinesses.filter { it.id == 5L }.map { it.copy(matchingItemName = "Phone Repair", startingPrice = 35000.0) }
+            activeSub != null -> {
+                when {
+                    activeSub.contains("phone") && !activeSub.contains("repair") ->
+                        allBusinesses.filter { it.id == 2L }.map { it.copy(matchingItemName = "Phones", startingPrice = 2400000.0) }
+                    activeSub.contains("shoe") ->
+                        allBusinesses.filter { it.id == 3L || it.id == 6L }.map { it.copy(matchingItemName = "Shoes") }
+                    activeSub.contains("rice") ->
+                        allBusinesses.filter { it.id == 1L }.map { it.copy(matchingItemName = "Rice", startingPrice = 3500.0) }
+                    activeSub.contains("charger") ->
+                        allBusinesses.filter { it.id == 2L || it.id == 5L }.map { it.copy(matchingItemName = "Chargers", startingPrice = 25000.0) }
+                    activeSub.contains("spoon") ->
+                        allBusinesses.filter { it.id == 1L || it.id == 3L }.map { it.copy(matchingItemName = "Spoon", startingPrice = 2800.0) }
+                    activeSub.contains("garage") ->
+                        allBusinesses.filter { it.id == 4L }.map { it.copy(matchingItemName = "Garage", startingPrice = 80000.0) }
+                    activeSub.contains("wash") ->
+                        allBusinesses.filter { it.id == 4L }.map { it.copy(matchingItemName = "Car Wash", startingPrice = 15000.0) }
+                    activeSub.contains("salon") ->
+                        allBusinesses.filter { it.id == 7L }.map { it.copy(matchingItemName = "Salon", startingPrice = 25000.0) }
+                    activeSub.contains("repair") ->
+                        allBusinesses.filter { it.id == 5L }.map { it.copy(matchingItemName = "Phone Repair", startingPrice = 35000.0) }
+                    else -> allBusinesses.filter {
+                        it.name.lowercase().contains(activeSub) ||
+                        it.address.lowercase().contains(activeSub) ||
+                        (it.matchingItemName?.lowercase()?.contains(activeSub) == true)
+                    }
+                }
             }
             query != null && query.isNotBlank() -> {
                 val q = query.trim().lowercase()
@@ -1530,6 +1577,27 @@ class MtanavRepository(private val baseUrl: String = ApiConfig.getBaseUrl()) {
                 }
             }
             else -> allBusinesses
+        }
+
+        if (!neighbourhood.isNullOrBlank()) {
+            val n = neighbourhood.trim().lowercase()
+            filtered = filtered.filter {
+                it.address.lowercase().contains(n) || it.city.lowercase().contains(n) || it.name.lowercase().contains(n)
+            }
+        }
+
+        if (!district.isNullOrBlank() && district != "All Districts") {
+            val d = district.trim().lowercase()
+            filtered = filtered.filter {
+                it.address.lowercase().contains(d) || it.city.lowercase().contains(d)
+            }
+        }
+
+        if (!region.isNullOrBlank() && region != "All Regions") {
+            val r = region.trim().lowercase()
+            filtered = filtered.filter {
+                it.city.lowercase().contains(r) || it.address.lowercase().contains(r)
+            }
         }
 
         if (minPrice != null) {
@@ -1545,7 +1613,10 @@ class MtanavRepository(private val baseUrl: String = ApiConfig.getBaseUrl()) {
                 calculateDistanceKm(centerLat, centerLng, it.latitude, it.longitude) <= distanceKm
             }
         }
-        if (availableNow == true) {
+        if (minRating != null) {
+            filtered = filtered.filter { it.rating >= minRating }
+        }
+        if (availableNow == true || inStockOnly == true) {
             filtered = filtered.filter { it.supportsDelivery || it.supportsPickup }
         }
 

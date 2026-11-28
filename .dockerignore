@@ -1,0 +1,40 @@
+# flyctl launch added from .gitignore
+# Gradle
+**/.gradle
+**/**/.gradle
+**/build
+**/**/build
+**/.kotlin
+
+# Android / Kotlin generated files
+**/local.properties
+**/*.iml
+**/captures
+**/.externalNativeBuild
+**/.cxx
+
+# Java / Maven
+**/target
+**/**/target
+
+# Node
+**/node_modules
+**/**/node_modules
+
+# IDE
+**/.idea
+**/.vscode
+
+# OS
+**/.DS_Store
+**/Thumbs.db
+
+# Logs
+**/*.log
+
+# flyctl launch added from .idea/.gitignore
+# Default ignored files
+.idea/shelf
+.idea/workspace.xml
+fly.toml
+.git

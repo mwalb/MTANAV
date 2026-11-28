@@ -95,12 +95,21 @@ fun HomeMapScreen(
                 }
 
                 val dtos = repository.getMapBusinesses(
-                    productId = productId,
-                    serviceId = serviceId,
+                    productId = filters.productId ?: productId,
+                    serviceId = filters.serviceId ?: serviceId,
                     query = query,
+                    category = filters.category,
+                    subcategory = filters.subcategory,
                     minPrice = filters.minPrice,
                     maxPrice = filters.maxPrice,
                     distanceKm = filters.distanceKm,
+                    region = filters.region,
+                    district = filters.district,
+                    neighbourhood = filters.neighbourhood,
+                    inStockOnly = filters.inStockOnly,
+                    verifiedOnly = filters.verifiedOnly,
+                    promotionsOnly = filters.promotionsOnly,
+                    minRating = filters.minRating,
                     sort = filters.sortOption
                 )
 
@@ -161,6 +170,11 @@ fun HomeMapScreen(
             is SidebarMode.AllProducts -> SidebarMode.Explore
             is SidebarMode.AllServices -> SidebarMode.Explore
             is SidebarMode.QueryResults -> SidebarMode.Explore
+            SidebarMode.FilterPanel -> {
+                if (filterState.category == "Products") SidebarMode.AllProducts
+                else if (filterState.category == "Services") SidebarMode.AllServices
+                else SidebarMode.Explore
+            }
             SidebarMode.Explore -> SidebarMode.Explore
         }
         sidebarMode = newMode
@@ -194,7 +208,8 @@ fun HomeMapScreen(
                         is SidebarMode.ProductResults -> mode.productName
                         is SidebarMode.ServiceResults -> mode.serviceName
                         is SidebarMode.QueryResults -> mode.query
-                        else -> null
+                        SidebarMode.FilterPanel -> filterState.subcategory ?: filterState.category ?: filterState.neighbourhood ?: "Filtered Locations"
+                        else -> filterState.subcategory ?: filterState.category ?: filterState.neighbourhood
                     },
                     onMarkerSelected = { business -> selectedBusiness = business },
                     onViewShopClicked = { businessId ->
@@ -341,7 +356,8 @@ fun HomeMapScreen(
                         is SidebarMode.ProductResults -> mode.productName
                         is SidebarMode.ServiceResults -> mode.serviceName
                         is SidebarMode.QueryResults -> mode.query
-                        else -> null
+                        SidebarMode.FilterPanel -> filterState.subcategory ?: filterState.category ?: filterState.neighbourhood ?: "Filtered Locations"
+                        else -> filterState.subcategory ?: filterState.category ?: filterState.neighbourhood
                     },
                     onMarkerSelected = { business -> selectedBusiness = business },
                     onViewShopClicked = { businessId ->

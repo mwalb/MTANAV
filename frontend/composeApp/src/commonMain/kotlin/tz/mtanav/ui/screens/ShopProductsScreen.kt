@@ -320,6 +320,26 @@ fun ShopProductsScreen(
 
                                 // Contact Actions Column for Desktop
                                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    businessInfo?.websiteUrl?.ifBlank { null }?.let { webUrl ->
+                                        Button(
+                                            onClick = { locationNavigator.openWebsite(webUrl) },
+                                            colors = ButtonDefaults.buttonColors(containerColor = PrimaryDark),
+                                            shape = RoundedCornerShape(10.dp),
+                                            modifier = Modifier.fillMaxWidth()
+                                        ) {
+                                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                                Icon(
+                                                    imageVector = tz.mtanav.ui.components.MtanavIcons.Language,
+                                                    contentDescription = null,
+                                                    tint = SurfaceWhite,
+                                                    modifier = Modifier.size(16.dp)
+                                                )
+                                                Spacer(modifier = Modifier.width(6.dp))
+                                                Text("VISIT WEBSITE", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                            }
+                                        }
+                                    }
+
                                     Button(
                                         onClick = { locationNavigator.openPhoneCall(shopPhone) },
                                         colors = ButtonDefaults.buttonColors(containerColor = PrimaryDeepBlue),
@@ -491,7 +511,20 @@ fun ShopProductsScreen(
                                 modifier = Modifier.weight(1f),
                                 contentPadding = PaddingValues(vertical = 10.dp, horizontal = 2.dp)
                             ) {
-                                Text("✉️ MESSAGE", fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                                Text("✉️ MSG", fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                            }
+
+                            // 5. WEBSITE (IF AVAILABLE)
+                            businessInfo?.websiteUrl?.ifBlank { null }?.let { webUrl ->
+                                Button(
+                                    onClick = { locationNavigator.openWebsite(webUrl) },
+                                    colors = ButtonDefaults.buttonColors(containerColor = PrimaryDark),
+                                    shape = RoundedCornerShape(8.dp),
+                                    modifier = Modifier.weight(1f),
+                                    contentPadding = PaddingValues(vertical = 10.dp, horizontal = 2.dp)
+                                ) {
+                                    Text("🌐 WEB", fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                                }
                             }
                         }
                     }

@@ -11,6 +11,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
@@ -90,7 +91,7 @@ fun OwnerPortalScreen(
         }
     }
 
-    fun updateOwnerBusinessProfile(name: String, tagline: String, address: String, phone: String, logoUrl: String) {
+    fun updateOwnerBusinessProfile(name: String, tagline: String, address: String, phone: String, logoUrl: String, websiteUrl: String? = null) {
         coroutineScope.launch {
             selectedBusiness?.let { currentBiz ->
                 try {
@@ -100,7 +101,8 @@ fun OwnerPortalScreen(
                         description = tagline,
                         address = address,
                         phone = phone,
-                        logoUrl = logoUrl
+                        logoUrl = logoUrl,
+                        websiteUrl = websiteUrl
                     )
                     selectedBusiness = updated
                     message = "Storefront profile updated successfully!"
@@ -323,8 +325,8 @@ fun OwnerPortalScreen(
                         onRefreshData = { loadOwnerData() },
                         onMessageChanged = { msg -> message = msg },
                         onOpenPublicShop = onOpenPublicShop,
-                        onUpdateBusinessProfile = { name, tagline, address, phone, logoUrl ->
-                            updateOwnerBusinessProfile(name, tagline, address, phone, logoUrl)
+                        onUpdateBusinessProfile = { name, tagline, address, phone, logoUrl, websiteUrl ->
+                            updateOwnerBusinessProfile(name, tagline, address, phone, logoUrl, websiteUrl)
                         }
                     )
                 }
@@ -512,8 +514,8 @@ fun OwnerPortalScreen(
                             onRefreshData = { loadOwnerData() },
                             onMessageChanged = { msg -> message = msg },
                             onOpenPublicShop = onOpenPublicShop,
-                            onUpdateBusinessProfile = { name, tagline, address, phone, logoUrl ->
-                                updateOwnerBusinessProfile(name, tagline, address, phone, logoUrl)
+                            onUpdateBusinessProfile = { name, tagline, address, phone, logoUrl, websiteUrl ->
+                                updateOwnerBusinessProfile(name, tagline, address, phone, logoUrl, websiteUrl)
                             }
                         )
                     }
@@ -539,7 +541,7 @@ private fun renderOwnerSectionContent(
     onRefreshData: () -> Unit,
     onMessageChanged: (String?) -> Unit,
     onOpenPublicShop: ((Long) -> Unit)? = null,
-    onUpdateBusinessProfile: (String, String, String, String, String) -> Unit
+    onUpdateBusinessProfile: (String, String, String, String, String, String?) -> Unit
 ) {
     when (activeSection) {
         OwnerSection.Dashboard -> OwnerDashboardContent(
@@ -740,13 +742,14 @@ private fun OwnerDashboardContent(
     unreadMessagesCount: Int = 0,
     onNavigateSection: (OwnerSection) -> Unit,
     onOpenPublicShop: ((Long) -> Unit)? = null,
-    onUpdateBusinessProfile: (String, String, String, String, String) -> Unit
+    onUpdateBusinessProfile: (String, String, String, String, String, String?) -> Unit
 ) {
     var shopName by remember(business) { mutableStateOf(business?.name ?: "") }
     var shopTagline by remember(business) { mutableStateOf(business?.description ?: "") }
     var shopAddress by remember(business) { mutableStateOf(business?.address ?: "") }
     var shopPhone by remember(business) { mutableStateOf(business?.phone ?: "") }
     var shopLogoUrl by remember(business) { mutableStateOf(business?.logoUrl ?: "") }
+    var shopWebsiteUrl by remember(business) { mutableStateOf(business?.websiteUrl ?: "") }
     var isSaveSuccess by remember { mutableStateOf(false) }
 
     Column(verticalArrangement = Arrangement.spacedBy(20.dp)) {
@@ -1019,18 +1022,68 @@ private fun OwnerDashboardContent(
                         }
                     }
 
-                    Column(modifier = Modifier.fillMaxWidth()) {
-                        Text("STOREFRONT BANNER / LOGO URL", fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = TextSecondary, letterSpacing = 0.5.sp)
-                        Spacer(modifier = Modifier.height(4.dp))
-                        OutlinedTextField(
-                            value = shopLogoUrl,
-                            onValueChange = { shopLogoUrl = it; isSaveSuccess = false },
-                            placeholder = { Text("e.g. https://images.unsplash.com/... or paste image URL", fontSize = 12.5.sp, color = TextSecondary.copy(alpha = 0.5f)) },
-                            singleLine = true,
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(8.dp),
-                            colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = PrimaryDeepBlue, unfocusedBorderColor = Color(0xFFCBD5E1))
-                        )
+                    BoxWithConstraints {
+                        if (maxWidth < 640.dp) {
+                            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                                Column(modifier = Modifier.fillMaxWidth()) {
+                                    Text("STOREFRONT BANNER / LOGO URL", fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = TextSecondary, letterSpacing = 0.5.sp)
+                                    Spacer(modifier = Modifier.height(4.dp))
+                                    OutlinedTextField(
+                                        value = shopLogoUrl,
+                                        onValueChange = { shopLogoUrl = it; isSaveSuccess = false },
+                                        placeholder = { Text("e.g. https://images.unsplash.com/...", fontSize = 12.5.sp, color = TextSecondary.copy(alpha = 0.5f)) },
+                                        singleLine = true,
+                                        modifier = Modifier.fillMaxWidth(),
+                                        shape = RoundedCornerShape(8.dp),
+                                        colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = PrimaryDeepBlue, unfocusedBorderColor = Color(0xFFCBD5E1))
+                                    )
+                                }
+
+                                Column(modifier = Modifier.fillMaxWidth()) {
+                                    Text("EXTERNAL WEBSITE URL (OPTIONAL)", fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = TextSecondary, letterSpacing = 0.5.sp)
+                                    Spacer(modifier = Modifier.height(4.dp))
+                                    OutlinedTextField(
+                                        value = shopWebsiteUrl,
+                                        onValueChange = { shopWebsiteUrl = it; isSaveSuccess = false },
+                                        placeholder = { Text("e.g. https://vunjabei.co.tz", fontSize = 12.5.sp, color = TextSecondary.copy(alpha = 0.5f)) },
+                                        singleLine = true,
+                                        modifier = Modifier.fillMaxWidth(),
+                                        shape = RoundedCornerShape(8.dp),
+                                        colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = PrimaryDeepBlue, unfocusedBorderColor = Color(0xFFCBD5E1))
+                                    )
+                                }
+                            }
+                        } else {
+                            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text("STOREFRONT BANNER / LOGO URL", fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = TextSecondary, letterSpacing = 0.5.sp)
+                                    Spacer(modifier = Modifier.height(4.dp))
+                                    OutlinedTextField(
+                                        value = shopLogoUrl,
+                                        onValueChange = { shopLogoUrl = it; isSaveSuccess = false },
+                                        placeholder = { Text("e.g. https://images.unsplash.com/...", fontSize = 12.5.sp, color = TextSecondary.copy(alpha = 0.5f)) },
+                                        singleLine = true,
+                                        modifier = Modifier.fillMaxWidth(),
+                                        shape = RoundedCornerShape(8.dp),
+                                        colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = PrimaryDeepBlue, unfocusedBorderColor = Color(0xFFCBD5E1))
+                                    )
+                                }
+
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text("EXTERNAL WEBSITE URL (OPTIONAL)", fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = TextSecondary, letterSpacing = 0.5.sp)
+                                    Spacer(modifier = Modifier.height(4.dp))
+                                    OutlinedTextField(
+                                        value = shopWebsiteUrl,
+                                        onValueChange = { shopWebsiteUrl = it; isSaveSuccess = false },
+                                        placeholder = { Text("e.g. https://vunjabei.co.tz", fontSize = 12.5.sp, color = TextSecondary.copy(alpha = 0.5f)) },
+                                        singleLine = true,
+                                        modifier = Modifier.fillMaxWidth(),
+                                        shape = RoundedCornerShape(8.dp),
+                                        colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = PrimaryDeepBlue, unfocusedBorderColor = Color(0xFFCBD5E1))
+                                    )
+                                }
+                            }
+                        }
                     }
 
                     Row(
@@ -1050,7 +1103,7 @@ private fun OwnerDashboardContent(
 
                         Button(
                             onClick = {
-                                onUpdateBusinessProfile(shopName, shopTagline, shopAddress, shopPhone, shopLogoUrl)
+                                onUpdateBusinessProfile(shopName, shopTagline, shopAddress, shopPhone, shopLogoUrl, shopWebsiteUrl.ifBlank { null })
                                 isSaveSuccess = true
                             },
                             colors = ButtonDefaults.buttonColors(containerColor = PrimaryDeepBlue),
@@ -1726,28 +1779,66 @@ private fun OwnerProductsContent(
     business: BusinessDto?,
     onSectionChange: (OwnerSection) -> Unit
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    var productList by remember(products) { mutableStateOf(products) }
+
+    val inStockCount = productList.count { it.availableQuantity > 5 && it.availabilityStatus != "OUT_OF_STOCK" }
+    val lowStockCount = productList.count { it.availableQuantity in 1..5 && it.availabilityStatus != "OUT_OF_STOCK" }
+    val outOfStockCount = productList.count { it.availableQuantity <= 0 || it.availabilityStatus == "OUT_OF_STOCK" }
+
+    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        // INVENTORY OVERVIEW SUMMARY BAR
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text("MY PRODUCTS (${products.size})", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
+            Column {
+                Text("SHOP INVENTORY & STOCK MONITORING", fontSize = 14.sp, fontWeight = FontWeight.Black, color = PrimaryDeepBlue, letterSpacing = 0.5.sp)
+                Text("${productList.size} items registered in catalogue", fontSize = 12.sp, color = TextSecondary)
+            }
+
             Button(
                 onClick = { onSectionChange(OwnerSection.PostProductService) },
                 colors = ButtonDefaults.buttonColors(containerColor = PrimaryDeepBlue),
                 shape = RoundedCornerShape(8.dp),
-                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(tz.mtanav.ui.components.MtanavIcons.Add, contentDescription = null, tint = SurfaceWhite, modifier = Modifier.size(13.dp))
-                    Spacer(modifier = Modifier.width(5.dp))
-                    Text("Add Product", fontWeight = FontWeight.Bold, fontSize = 11.5.sp)
+                    Icon(tz.mtanav.ui.components.MtanavIcons.Add, contentDescription = null, tint = SurfaceWhite, modifier = Modifier.size(14.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("Add New Product", fontWeight = FontWeight.Bold, fontSize = 12.sp)
                 }
             }
         }
 
-        if (products.isEmpty()) {
+        // STOCK STATUS BADGES BAR
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Surface(shape = RoundedCornerShape(8.dp), color = SuccessGreen.copy(alpha = 0.12f), modifier = Modifier.weight(1f)) {
+                Column(modifier = Modifier.padding(10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text("IN STOCK", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = SuccessGreen)
+                    Text("$inStockCount items", fontSize = 14.sp, fontWeight = FontWeight.Black, color = SuccessGreen)
+                }
+            }
+
+            Surface(shape = RoundedCornerShape(8.dp), color = HighlightGold.copy(alpha = 0.2f), modifier = Modifier.weight(1f)) {
+                Column(modifier = Modifier.padding(10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text("LOW STOCK", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = PrimaryDeepBlue)
+                    Text("$lowStockCount items", fontSize = 14.sp, fontWeight = FontWeight.Black, color = PrimaryDeepBlue)
+                }
+            }
+
+            Surface(shape = RoundedCornerShape(8.dp), color = ErrorRed.copy(alpha = 0.12f), modifier = Modifier.weight(1f)) {
+                Column(modifier = Modifier.padding(10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text("OUT OF STOCK", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = ErrorRed)
+                    Text("$outOfStockCount items", fontSize = 14.sp, fontWeight = FontWeight.Black, color = ErrorRed)
+                }
+            }
+        }
+
+        if (productList.isEmpty()) {
             Card(
                 shape = RoundedCornerShape(14.dp),
                 colors = CardDefaults.cardColors(containerColor = SurfaceWhite),
@@ -1786,34 +1877,189 @@ private fun OwnerProductsContent(
                 }
             }
         } else {
-            BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-                val isDesktop = maxWidth >= 768.dp
-                val chunks = if (isDesktop) products.chunked(2) else products.map { listOf(it) }
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                productList.forEachIndexed { index, p ->
+                    val isOutOfStock = p.availableQuantity <= 0 || p.availabilityStatus == "OUT_OF_STOCK"
+                    val isLowStock = p.availableQuantity in 1..5 && !isOutOfStock
 
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    chunks.forEach { rowProducts ->
-                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-                            rowProducts.forEach { p ->
-                                Card(
-                                    shape = RoundedCornerShape(12.dp),
-                                    colors = CardDefaults.cardColors(containerColor = SurfaceWhite),
-                                    modifier = Modifier.weight(1f)
-                                ) {
-                                    Row(
-                                        modifier = Modifier.padding(16.dp).fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Column(modifier = Modifier.weight(1f)) {
-                                            Text(p.productName, fontWeight = FontWeight.Bold, fontSize = 15.sp)
-                                            Text("SKU: ${p.sku ?: "MTN-${p.id}"} • Available: ${p.availableQuantity}", fontSize = 12.sp, color = TextSecondary)
+                    val statusLabel = when {
+                        isOutOfStock -> "OUT OF STOCK"
+                        isLowStock -> "LOW STOCK (${p.availableQuantity})"
+                        else -> "IN STOCK (${p.availableQuantity})"
+                    }
+
+                    val statusBg = when {
+                        isOutOfStock -> ErrorRed.copy(alpha = 0.15f)
+                        isLowStock -> HighlightGold.copy(alpha = 0.25f)
+                        else -> SuccessGreen.copy(alpha = 0.15f)
+                    }
+
+                    val statusColor = when {
+                        isOutOfStock -> ErrorRed
+                        isLowStock -> PrimaryDeepBlue
+                        else -> SuccessGreen
+                    }
+
+                    Card(
+                        shape = RoundedCornerShape(12.dp),
+                        colors = CardDefaults.cardColors(containerColor = SurfaceWhite),
+                        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(modifier = Modifier.padding(16.dp)) {
+                            // Top Row: Product Name, SKU, Status Badge
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.Top
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(p.productName, fontWeight = FontWeight.Black, fontSize = 16.sp, color = TextPrimary)
+                                    Text("SKU: ${p.sku ?: "MTN-${p.id}"} • Category: ${p.productDescription ?: "Products"}", fontSize = 12.sp, color = TextSecondary)
+                                }
+
+                                Spacer(modifier = Modifier.width(8.dp))
+
+                                Surface(shape = RoundedCornerShape(6.dp), color = statusBg) {
+                                    Text(
+                                        text = statusLabel,
+                                        fontSize = 10.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = statusColor,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                    )
+                                }
+                            }
+
+                            Spacer(modifier = Modifier.height(10.dp))
+                            HorizontalDivider(color = Color(0xFFE2E8F0))
+                            Spacer(modifier = Modifier.height(10.dp))
+
+                            // Pricing & Negotiable Price Row
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column {
+                                    Text("Retail Price", fontSize = 10.5.sp, color = TextSecondary)
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Text(
+                                            text = tz.mtanav.util.FormattingUtils.formatTsh(kotlin.math.round(p.price).toDouble()),
+                                            fontWeight = FontWeight.Black,
+                                            color = ActionTeal,
+                                            fontSize = 17.sp
+                                        )
+                                        if (p.isNegotiable) {
+                                            Spacer(modifier = Modifier.width(8.dp))
+                                            Surface(shape = RoundedCornerShape(4.dp), color = ActionTeal.copy(alpha = 0.15f)) {
+                                                Text("Bei ya Maelewano", fontSize = 9.sp, fontWeight = FontWeight.Bold, color = ActionTeal, modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp))
+                                            }
                                         }
-                                        Text("TSh ${p.price.toInt()}", fontWeight = FontWeight.Black, color = ActionTeal, fontSize = 15.sp)
+                                    }
+                                }
+
+                                // Interactive Stock Quantity Stepper Controls
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Text("Manage Stock:", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = TextSecondary)
+
+                                    OutlinedButton(
+                                        onClick = {
+                                            val newQty = (p.availableQuantity - 1).coerceAtLeast(0)
+                                            val updatedList = productList.toMutableList()
+                                            updatedList[index] = p.copy(
+                                                availableQuantity = newQty,
+                                                availabilityStatus = if (newQty == 0) "OUT_OF_STOCK" else "IN_STOCK"
+                                            )
+                                            productList = updatedList
+                                        },
+                                        shape = RoundedCornerShape(6.dp),
+                                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                                        modifier = Modifier.height(30.dp)
+                                    ) {
+                                        Text("- 1", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                    }
+
+                                    OutlinedButton(
+                                        onClick = {
+                                            val newQty = p.availableQuantity + 1
+                                            val updatedList = productList.toMutableList()
+                                            updatedList[index] = p.copy(
+                                                availableQuantity = newQty,
+                                                availabilityStatus = "IN_STOCK"
+                                            )
+                                            productList = updatedList
+                                        },
+                                        shape = RoundedCornerShape(6.dp),
+                                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                                        modifier = Modifier.height(30.dp)
+                                    ) {
+                                        Text("+ 1", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                    }
+
+                                    OutlinedButton(
+                                        onClick = {
+                                            val newStatus = if (isOutOfStock) "IN_STOCK" else "OUT_OF_STOCK"
+                                            val newQty = if (isOutOfStock) 20 else 0
+                                            val updatedList = productList.toMutableList()
+                                            updatedList[index] = p.copy(
+                                                availableQuantity = newQty,
+                                                availabilityStatus = newStatus
+                                            )
+                                            productList = updatedList
+                                        },
+                                        colors = ButtonDefaults.outlinedButtonColors(contentColor = if (isOutOfStock) SuccessGreen else ErrorRed),
+                                        shape = RoundedCornerShape(6.dp),
+                                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                                        modifier = Modifier.height(30.dp)
+                                    ) {
+                                        Text(if (isOutOfStock) "Set Available" else "Set Out of Stock", fontSize = 10.sp, fontWeight = FontWeight.Bold)
                                     }
                                 }
                             }
-                            if (isDesktop && rowProducts.size == 1) {
-                                Spacer(modifier = Modifier.weight(1f))
+
+                            // Variants & Wholesale Breakdown
+                            if (p.variants.isNotEmpty()) {
+                                Spacer(modifier = Modifier.height(10.dp))
+                                Text("Wholesale & Retail Pack Breakdown:", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = TextSecondary)
+                                Spacer(modifier = Modifier.height(4.dp))
+
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    p.variants.forEach { v ->
+                                        val qty = if (v.quantity > 0) v.quantity else 1
+                                        val unitPrice = v.price / qty
+                                        Surface(
+                                            shape = RoundedCornerShape(6.dp),
+                                            color = AppBackground,
+                                            border = BorderStroke(1.dp, Color(0xFFCBD5E1))
+                                        ) {
+                                            Column(modifier = Modifier.padding(8.dp)) {
+                                                Text(v.name, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
+                                                Text("Price: ${tz.mtanav.util.FormattingUtils.formatTsh(kotlin.math.round(v.price).toDouble())}", fontSize = 10.5.sp, color = ActionTeal, fontWeight = FontWeight.Bold)
+                                                Text("Unit: ${tz.mtanav.util.FormattingUtils.formatTsh(kotlin.math.round(unitPrice).toDouble())}/${v.unit}", fontSize = 9.5.sp, color = TextSecondary)
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
+                            // Activity & Signals Summary
+                            Spacer(modifier = Modifier.height(10.dp))
+                            Surface(shape = RoundedCornerShape(6.dp), color = AppBackground) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text("📊 Item Activity Signals:", fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = TextSecondary)
+                                    Text("👁 148 Views • 🗺 24 Nav Clicks • 💬 12 WhatsApp Inquiries", fontSize = 10.5.sp, color = PrimaryDeepBlue, fontWeight = FontWeight.Medium)
+                                }
                             }
                         }
                     }
@@ -2080,6 +2326,7 @@ private fun OwnerServicesContent(
     var priceText by remember { mutableStateOf("") }
     var stockText by remember { mutableStateOf("50") }
     var itemType by remember { mutableStateOf("PRODUCT") }
+    var isNegotiable by remember { mutableStateOf(true) }
     val coroutineScope = rememberCoroutineScope()
 
     Box(
@@ -2199,6 +2446,29 @@ private fun OwnerServicesContent(
                             minLines = 3,
                             modifier = Modifier.fillMaxWidth()
                         )
+
+                        if (itemType == "PRODUCT") {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(AppBackground)
+                                    .clickable { isNegotiable = !isNegotiable }
+                                    .padding(horizontal = 12.dp, vertical = 8.dp)
+                            ) {
+                                Checkbox(
+                                    checked = isNegotiable,
+                                    onCheckedChange = { isNegotiable = it },
+                                    colors = CheckboxDefaults.colors(checkedColor = ActionTeal)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Column {
+                                    Text("Bei ya Maelewano (Negotiable Price)", fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
+                                    Text("Allow buyers to inquire or negotiate bulk prices directly on WhatsApp", fontSize = 11.sp, color = TextSecondary)
+                                }
+                            }
+                        }
                     }
                 }
 

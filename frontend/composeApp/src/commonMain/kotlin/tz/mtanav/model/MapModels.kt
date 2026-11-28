@@ -6,6 +6,7 @@ sealed interface SidebarMode {
     data object Explore : SidebarMode
     data object AllProducts : SidebarMode
     data object AllServices : SidebarMode
+    data object FilterPanel : SidebarMode
     data class ProductResults(
         val productId: Long,
         val productName: String,
@@ -29,12 +30,42 @@ enum class SortOption(val label: String) {
 
 @Serializable
 data class FilterState(
+    val category: String? = null,
+    val subcategory: String? = null,
+    val productId: Long? = null,
+    val serviceId: Long? = null,
+    val useCurrentLocation: Boolean = false,
+    val region: String? = null,
+    val district: String? = null,
+    val neighbourhood: String? = null,
+    val distanceKm: Double? = null,
     val minPrice: Double? = null,
     val maxPrice: Double? = null,
-    val distanceKm: Double? = null,
-    val availableNow: Boolean = false,
-    val sortOption: SortOption = SortOption.NEAREST
-)
+    val sortOption: SortOption = SortOption.NEAREST,
+    val inStockOnly: Boolean = false,
+    val verifiedOnly: Boolean = false,
+    val promotionsOnly: Boolean = false,
+    val minRating: Double? = null
+) {
+    fun activeFilterCount(): Int {
+        var count = 0
+        if (!category.isNullOrBlank() || !subcategory.isNullOrBlank() || productId != null || serviceId != null) count++
+        if (useCurrentLocation) count++
+        if (!region.isNullOrBlank() && region != "All Regions") count++
+        if (!district.isNullOrBlank() && district != "All Districts") count++
+        if (!neighbourhood.isNullOrBlank()) count++
+        if (distanceKm != null) count++
+        if (minPrice != null || maxPrice != null) count++
+        if (sortOption != SortOption.NEAREST) count++
+        if (inStockOnly) count++
+        if (verifiedOnly) count++
+        if (promotionsOnly) count++
+        if (minRating != null) count++
+        return count
+    }
+
+    fun isCleanDefault(): Boolean = activeFilterCount() == 0
+}
 
 @Serializable
 data class MapBusiness(

@@ -20,6 +20,11 @@ actual class LocationNavigator {
         window.open(url, "_blank")
     }
 
+    actual fun openWebsite(url: String) {
+        val formattedUrl = if (!url.startsWith("http://") && !url.startsWith("https://")) "https://$url" else url
+        window.open(formattedUrl, "_blank")
+    }
+
     private fun encodeUri(s: String): String = s.map { c ->
         if (c.isLetterOrDigit() || c in ".-_~") c.toString()
         else "%" + c.code.toString(16).padStart(2, '0').uppercase()

@@ -1,4 +1,4 @@
-app = "mtanav"
+app = "mtanav-3"
 primary_region = "sin"
 
 [build]
@@ -13,8 +13,8 @@ primary_region = "sin"
 
 [[http_service.checks]]
   interval = "30s"
-  timeout = "5s"
-  grace_period = "40s"
+  timeout = "10s"
+  grace_period = "120s"
   method = "GET"
   path = "/api-docs"
 

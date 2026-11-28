@@ -11,12 +11,6 @@ primary_region = "sin"
   auto_stop_machines = "off"
   min_machines_running = 1
 
-[[http_service.checks]]
-  interval = "30s"
-  timeout = "10s"
-  grace_period = "120s"
-  method = "GET"
-  path = "/api-docs"
 
 [[vm]]
   cpu_kind = "shared"

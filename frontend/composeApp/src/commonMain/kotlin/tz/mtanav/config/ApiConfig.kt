@@ -18,7 +18,7 @@ object ApiConfig {
      * Backend API Base URL.
      */
     fun getBaseUrl(): String {
-        return "https://mtanav.fly.dev/api"
+        return "https://mtanav-3.fly.dev/api"
     }
 
     /**

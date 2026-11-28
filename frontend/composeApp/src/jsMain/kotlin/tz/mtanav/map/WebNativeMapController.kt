@@ -87,7 +87,7 @@ class WebNativeMapController(
 
         js("""
             (function() {
-                var API_BASE = "https://mtanav.fly.dev/api";
+                var API_BASE = "https://mtanav-3.fly.dev/api";
 
                 window.mtanavUpdateMapMarkers = function(rawList) {
                     if (rawList && Array.isArray(rawList)) {

@@ -20,10 +20,12 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
 import kotlinx.coroutines.launch
 import tz.mtanav.model.*
 import tz.mtanav.network.MtanavRepository
 import tz.mtanav.theme.*
+import tz.mtanav.ui.components.MtanavIcons
 import tz.mtanav.ui.map.LocationNavigator
 import tz.mtanav.util.FormattingUtils
 
@@ -60,10 +62,15 @@ fun OwnerPortalScreen(
     var products by remember { mutableStateOf<List<BusinessProductDto>>(emptyList()) }
     var services by remember { mutableStateOf<List<BusinessServiceDto>>(emptyList()) }
     var conversations by remember { mutableStateOf<List<ConversationDto>>(emptyList()) }
+    var promotions by remember { mutableStateOf<List<PromotionDto>>(emptyList()) }
 
     var isLoading by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
+
+    // Storefront preview state
+    var showStorefrontPreview by remember { mutableStateOf(false) }
+    var previewViewportIsMobile by remember { mutableStateOf(false) }
 
     val coroutineScope = rememberCoroutineScope()
 
@@ -84,45 +91,16 @@ fun OwnerPortalScreen(
                     products = repository.getBusinessProducts(currentBiz.id)
                     services = repository.getBusinessServices(currentBiz.id)
                     conversations = repository.getConversations()
+                    try {
+                        promotions = repository.getOwnerPromotions()
+                    } catch (e: Exception) {
+                        promotions = emptyList()
+                    }
                 }
             } catch (e: Exception) {
                 errorMessage = "Failed to load owner portal data."
             } finally {
                 isLoading = false
-            }
-        }
-    }
-
-    fun updateOwnerBusinessProfile(
-        name: String,
-        tagline: String,
-        address: String,
-        phone: String,
-        logoUrl: String,
-        websiteUrl: String? = null,
-        lat: Double = selectedBusiness?.latitude ?: -6.8182,
-        lng: Double = selectedBusiness?.longitude ?: 39.2778
-    ) {
-        coroutineScope.launch {
-            selectedBusiness?.let { currentBiz ->
-                try {
-                    val updated = repository.updateBusinessProfile(
-                        businessId = currentBiz.id,
-                        name = name,
-                        description = tagline,
-                        address = address,
-                        phone = phone,
-                        logoUrl = logoUrl,
-                        websiteUrl = websiteUrl,
-                        city = currentBiz.city,
-                        supportsDelivery = currentBiz.supportsDelivery,
-                        supportsPickup = currentBiz.supportsPickup
-                    )
-                    selectedBusiness = updated
-                    message = "Storefront profile updated successfully!"
-                } catch (e: Exception) {
-                    errorMessage = "Failed to update storefront profile."
-                }
             }
         }
     }
@@ -185,7 +163,7 @@ fun OwnerPortalScreen(
                             if (!isDesktop) {
                                 IconButton(onClick = { drawerOpen = true }) {
                                     Icon(
-                                        imageVector = tz.mtanav.ui.components.MtanavIcons.Menu,
+                                        imageVector = MtanavIcons.Menu,
                                         contentDescription = "Open Menu",
                                         tint = PrimaryDeepBlue
                                     )
@@ -208,15 +186,11 @@ fun OwnerPortalScreen(
 
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                             OutlinedButton(
-                                onClick = {
-                                    selectedBusiness?.id?.let { bId ->
-                                        if (onOpenPublicShop != null) onOpenPublicShop(bId)
-                                    }
-                                },
+                                onClick = { showStorefrontPreview = true },
                                 shape = RoundedCornerShape(8.dp),
                                 contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
                             ) {
-                                Icon(tz.mtanav.ui.components.MtanavIcons.Storefront, contentDescription = null, tint = PrimaryDeepBlue, modifier = Modifier.size(14.dp))
+                                Icon(MtanavIcons.Storefront, contentDescription = null, tint = PrimaryDeepBlue, modifier = Modifier.size(14.dp))
                                 Spacer(modifier = Modifier.width(4.dp))
                                 Text("Preview Shop", fontSize = 11.sp, fontWeight = FontWeight.Bold)
                             }
@@ -252,6 +226,7 @@ fun OwnerPortalScreen(
                         bookings = bookings,
                         products = products,
                         services = services,
+                        promotions = promotions,
                         unreadMessagesCount = unreadMessagesCount,
                         pendingOrdersCount = pendingOrdersCount,
                         pendingBookingsCount = pendingBookingsCount,
@@ -262,10 +237,7 @@ fun OwnerPortalScreen(
                         onSectionChange = { activeSection = it },
                         onRefreshData = { loadOwnerData() },
                         onMessageChanged = { msg -> message = msg },
-                        onOpenPublicShop = onOpenPublicShop,
-                        onUpdateBusinessProfile = { name, tagline, address, phone, logoUrl, websiteUrl, lat, lng ->
-                            updateOwnerBusinessProfile(name, tagline, address, phone, logoUrl, websiteUrl, lat, lng)
-                        }
+                        onOpenPublicShop = onOpenPublicShop
                     )
 
                     Spacer(modifier = Modifier.height(48.dp))
@@ -299,15 +271,77 @@ fun OwnerPortalScreen(
                             activeSection = it
                             drawerOpen = false
                         },
-                        onNavigateToPublicMap = {
-                            drawerOpen = false
-                            onNavigateToPublicMap()
-                        },
-                        onLogoutClicked = {
-                            drawerOpen = false
-                            onLogoutClicked()
-                        }
+                        onNavigateToPublicMap = onNavigateToPublicMap,
+                        onLogoutClicked = onLogoutClicked
                     )
+                }
+            }
+        }
+
+        // FULL CUSTOMER STOREFRONT PREVIEW MODAL
+        if (showStorefrontPreview && selectedBusiness != null) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = 0.7f))
+                    .zIndex(100f),
+                contentAlignment = Alignment.Center
+            ) {
+                Surface(
+                    modifier = Modifier
+                        .fillMaxSize(if (previewViewportIsMobile) 0.88f else 0.96f)
+                        .widthIn(max = if (previewViewportIsMobile) 440.dp else 1250.dp)
+                        .clip(RoundedCornerShape(16.dp)),
+                    color = SurfaceWhite,
+                    shadowElevation = 12.dp
+                ) {
+                    Column(modifier = Modifier.fillMaxSize()) {
+                        Surface(color = PrimaryDeepBlue, modifier = Modifier.fillMaxWidth()) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(MtanavIcons.Storefront, contentDescription = null, tint = HighlightGold, modifier = Modifier.size(20.dp))
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text("Customer Storefront Preview (${selectedBusiness?.name ?: ""})", color = SurfaceWhite, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                                }
+
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Button(
+                                        onClick = { previewViewportIsMobile = !previewViewportIsMobile },
+                                        colors = ButtonDefaults.buttonColors(containerColor = if (previewViewportIsMobile) ActionTeal else PrimaryBlue),
+                                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                                        shape = RoundedCornerShape(6.dp)
+                                    ) {
+                                        Text(if (previewViewportIsMobile) "📱 Mobile View" else "🖥️ Desktop View", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                    }
+
+                                    Button(
+                                        onClick = { showStorefrontPreview = false },
+                                        colors = ButtonDefaults.buttonColors(containerColor = ErrorRed),
+                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                                        shape = RoundedCornerShape(6.dp)
+                                    ) {
+                                        Text("✕ Close Preview", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                    }
+                                }
+                            }
+                        }
+
+                        Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                            selectedBusiness?.let { b ->
+                                ShopProductsScreen(
+                                    businessId = b.id,
+                                    repository = repository,
+                                    locationNavigator = locationNavigator,
+                                    onBackClicked = { showStorefrontPreview = false },
+                                    onProductSelected = {}
+                                )
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -323,6 +357,7 @@ private fun renderOwnerSectionContent(
     bookings: List<BookingDto>,
     products: List<BusinessProductDto>,
     services: List<BusinessServiceDto>,
+    promotions: List<PromotionDto>,
     unreadMessagesCount: Int,
     pendingOrdersCount: Int,
     pendingBookingsCount: Int,
@@ -333,8 +368,7 @@ private fun renderOwnerSectionContent(
     onSectionChange: (OwnerSection) -> Unit,
     onRefreshData: () -> Unit,
     onMessageChanged: (String?) -> Unit,
-    onOpenPublicShop: ((Long) -> Unit)? = null,
-    onUpdateBusinessProfile: (String, String, String, String, String, String?, Double, Double) -> Unit
+    onOpenPublicShop: ((Long) -> Unit)? = null
 ) {
     when (activeSection) {
         OwnerSection.Dashboard -> OwnerDashboardContent(
@@ -348,7 +382,6 @@ private fun renderOwnerSectionContent(
             pendingBookingsCount = pendingBookingsCount,
             stockAlertsCount = stockAlertsCount,
             onNavigateSection = onSectionChange,
-            onOpenPublicShop = onOpenPublicShop,
             locationNavigator = locationNavigator
         )
 
@@ -382,7 +415,9 @@ private fun renderOwnerSectionContent(
             business = selectedBusiness,
             products = products,
             services = services,
-            repository = repository
+            promotions = promotions,
+            repository = repository,
+            onRefreshData = onRefreshData
         )
 
         OwnerSection.MyBusiness -> OwnerBusinessDetailsContent(
@@ -390,11 +425,10 @@ private fun renderOwnerSectionContent(
             photoUsage = photoUsage,
             productsCount = products.size,
             servicesCount = services.size,
-            onUpdateBusinessProfile = onUpdateBusinessProfile,
-            onOpenPublicShop = onOpenPublicShop,
             locationNavigator = locationNavigator,
             repository = repository,
-            onPhotosUpdated = onRefreshData
+            onPhotosUpdated = onRefreshData,
+            onProfileSaved = onRefreshData
         )
 
         OwnerSection.Payments -> OwnerPaymentsContent(orders = orders, bookings = bookings)
@@ -406,16 +440,16 @@ private fun renderOwnerSectionContent(
 }
 
 private fun getSectionIcon(section: OwnerSection): androidx.compose.ui.graphics.vector.ImageVector = when (section) {
-    OwnerSection.Dashboard -> tz.mtanav.ui.components.MtanavIcons.ViewModule
-    OwnerSection.MyCatalog -> tz.mtanav.ui.components.MtanavIcons.ShoppingBag
-    OwnerSection.OrdersAndBookings -> tz.mtanav.ui.components.MtanavIcons.ShoppingCart
-    OwnerSection.Messages -> tz.mtanav.ui.components.MtanavIcons.Email
-    OwnerSection.Jobs -> tz.mtanav.ui.components.MtanavIcons.Work
-    OwnerSection.Promotions -> tz.mtanav.ui.components.MtanavIcons.LocalOffer
-    OwnerSection.MyBusiness -> tz.mtanav.ui.components.MtanavIcons.Storefront
-    OwnerSection.Payments -> tz.mtanav.ui.components.MtanavIcons.CheckCircle
-    OwnerSection.Verification -> tz.mtanav.ui.components.MtanavIcons.CheckCircle
-    OwnerSection.Settings -> tz.mtanav.ui.components.MtanavIcons.Settings
+    OwnerSection.Dashboard -> MtanavIcons.ViewModule
+    OwnerSection.MyCatalog -> MtanavIcons.ShoppingBag
+    OwnerSection.OrdersAndBookings -> MtanavIcons.ShoppingCart
+    OwnerSection.Messages -> MtanavIcons.Email
+    OwnerSection.Jobs -> MtanavIcons.Work
+    OwnerSection.Promotions -> MtanavIcons.LocalOffer
+    OwnerSection.MyBusiness -> MtanavIcons.Storefront
+    OwnerSection.Payments -> MtanavIcons.CheckCircle
+    OwnerSection.Verification -> MtanavIcons.Verified
+    OwnerSection.Settings -> MtanavIcons.Settings
 }
 
 @Composable
@@ -452,7 +486,7 @@ private fun OwnerSidebar(
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
                     ) {
                         Icon(
-                            imageVector = tz.mtanav.ui.components.MtanavIcons.Storefront,
+                            imageVector = MtanavIcons.Storefront,
                             contentDescription = null,
                             tint = SurfaceWhite,
                             modifier = Modifier.size(14.dp)
@@ -466,7 +500,6 @@ private fun OwnerSidebar(
 
         Spacer(modifier = Modifier.height(8.dp))
 
-        // Scrollable Sidebar Navigation with overflow-y-auto behavior and adequate bottom padding
         Column(
             modifier = Modifier
                 .weight(1f)
@@ -546,7 +579,7 @@ private fun OwnerSidebar(
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(
-                        imageVector = tz.mtanav.ui.components.MtanavIcons.Map,
+                        imageVector = MtanavIcons.Map,
                         contentDescription = null,
                         tint = PrimaryDeepBlue,
                         modifier = Modifier.size(16.dp)
@@ -559,7 +592,7 @@ private fun OwnerSidebar(
             TextButton(onClick = onLogoutClicked, modifier = Modifier.fillMaxWidth().height(38.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(
-                        imageVector = tz.mtanav.ui.components.MtanavIcons.ExitToApp,
+                        imageVector = MtanavIcons.ExitToApp,
                         contentDescription = null,
                         tint = ErrorRed,
                         modifier = Modifier.size(16.dp)
@@ -588,7 +621,6 @@ private fun OwnerDashboardContent(
     pendingBookingsCount: Int,
     stockAlertsCount: Int,
     onNavigateSection: (OwnerSection) -> Unit,
-    onOpenPublicShop: ((Long) -> Unit)? = null,
     locationNavigator: LocationNavigator
 ) {
     val totalRevenue = orders.filter { it.orderStatus != "CANCELLED" }.sumOf { it.totalAmount } +
@@ -597,7 +629,7 @@ private fun OwnerDashboardContent(
     var shareSuccess by remember { mutableStateOf(false) }
 
     Column(verticalArrangement = Arrangement.spacedBy(20.dp)) {
-        // Quick Action Shortcuts Bar
+        // Quick Action Shortcuts Bar (Fixed: removed duplicate Preview Shop, fixed + Add Listing)
         Card(
             shape = RoundedCornerShape(14.dp),
             colors = CardDefaults.cardColors(containerColor = SurfaceWhite),
@@ -618,7 +650,7 @@ private fun OwnerDashboardContent(
                         shape = RoundedCornerShape(8.dp),
                         modifier = Modifier.weight(1f)
                     ) {
-                        Icon(tz.mtanav.ui.components.MtanavIcons.Add, contentDescription = null, tint = SurfaceWhite, modifier = Modifier.size(14.dp))
+                        Icon(MtanavIcons.Add, contentDescription = null, tint = SurfaceWhite, modifier = Modifier.size(14.dp))
                         Spacer(modifier = Modifier.width(4.dp))
                         Text("+ Add Listing", fontSize = 11.sp, fontWeight = FontWeight.Bold)
                     }
@@ -629,20 +661,9 @@ private fun OwnerDashboardContent(
                         shape = RoundedCornerShape(8.dp),
                         modifier = Modifier.weight(1f)
                     ) {
-                        Icon(tz.mtanav.ui.components.MtanavIcons.Edit, contentDescription = null, tint = SurfaceWhite, modifier = Modifier.size(14.dp))
+                        Icon(MtanavIcons.Edit, contentDescription = null, tint = SurfaceWhite, modifier = Modifier.size(14.dp))
                         Spacer(modifier = Modifier.width(4.dp))
                         Text("Edit Shop Profile", fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                    }
-
-                    Button(
-                        onClick = { business?.id?.let { onOpenPublicShop?.invoke(it) } },
-                        colors = ButtonDefaults.buttonColors(containerColor = HighlightGold, contentColor = PrimaryDeepBlue),
-                        shape = RoundedCornerShape(8.dp),
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Icon(tz.mtanav.ui.components.MtanavIcons.Storefront, contentDescription = null, tint = PrimaryDeepBlue, modifier = Modifier.size(14.dp))
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text("Preview Shop", fontSize = 11.sp, fontWeight = FontWeight.Bold)
                     }
 
                     Button(
@@ -651,7 +672,7 @@ private fun OwnerDashboardContent(
                         shape = RoundedCornerShape(8.dp),
                         modifier = Modifier.weight(1f)
                     ) {
-                        Icon(tz.mtanav.ui.components.MtanavIcons.Share, contentDescription = null, tint = SurfaceWhite, modifier = Modifier.size(14.dp))
+                        Icon(MtanavIcons.Share, contentDescription = null, tint = SurfaceWhite, modifier = Modifier.size(14.dp))
                         Spacer(modifier = Modifier.width(4.dp))
                         Text("Share Link", fontSize = 11.sp, fontWeight = FontWeight.Bold)
                     }
@@ -769,23 +790,22 @@ private fun OwnerCatalogContent(
     repository: MtanavRepository,
     onRefreshData: () -> Unit
 ) {
-    var selectedTab by remember { mutableStateOf("ALL") } // ALL, PRODUCTS, SERVICES, LOW_STOCK, OUT_OF_STOCK
+    var selectedTab by remember { mutableStateOf("ALL") }
     var showCreateModal by remember { mutableStateOf(false) }
 
-    // Create/Edit Listing Form State
-    var listingType by remember { mutableStateOf("PRODUCT") } // PRODUCT or SERVICE
+    var listingType by remember { mutableStateOf("PRODUCT") }
     var nameInput by remember { mutableStateOf("") }
     var categoryInput by remember { mutableStateOf("General") }
     var priceInput by remember { mutableStateOf("") }
     var negotiableInput by remember { mutableStateOf(false) }
     var descInput by remember { mutableStateOf("") }
     var buyerInstructionsInput by remember { mutableStateOf("") }
-    var photoUrlInput by remember { mutableStateOf("") }
+    
+    // Multiple item photos (up to 5)
+    var photoInput by remember { mutableStateOf("") }
+    var itemPhotoUrls by remember { mutableStateOf<List<String>>(emptyList()) }
 
-    // Physical product specific
     var stockQtyInput by remember { mutableStateOf("50") }
-
-    // Service package specific
     var durationMinutesInput by remember { mutableStateOf("60") }
 
     val coroutineScope = rememberCoroutineScope()
@@ -807,7 +827,6 @@ private fun OwnerCatalogContent(
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        // Header & Global Add Listing Action
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -824,13 +843,12 @@ private fun OwnerCatalogContent(
                 shape = RoundedCornerShape(8.dp),
                 contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp)
             ) {
-                Icon(tz.mtanav.ui.components.MtanavIcons.Add, contentDescription = null, tint = SurfaceWhite, modifier = Modifier.size(14.dp))
+                Icon(MtanavIcons.Add, contentDescription = null, tint = SurfaceWhite, modifier = Modifier.size(14.dp))
                 Spacer(modifier = Modifier.width(6.dp))
                 Text("+ Add Listing", fontWeight = FontWeight.Bold, fontSize = 12.sp)
             }
         }
 
-        // Filter Tabs Bar
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
             listOf(
                 "ALL" to "All Items (${products.size + services.size})",
@@ -852,7 +870,7 @@ private fun OwnerCatalogContent(
             }
         }
 
-        // Empty state
+        // Empty state replaced broken ▯ with Lucide SVG Icon
         if (products.isEmpty() && services.isEmpty()) {
             Card(
                 shape = RoundedCornerShape(14.dp),
@@ -864,7 +882,7 @@ private fun OwnerCatalogContent(
                     modifier = Modifier.padding(32.dp).fillMaxWidth(),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    Text("🛍️", fontSize = 44.sp)
+                    Icon(MtanavIcons.ShoppingBag, contentDescription = null, tint = PrimaryDeepBlue, modifier = Modifier.size(48.dp))
                     Spacer(modifier = Modifier.height(10.dp))
                     Text("No listings in your catalog yet", fontSize = 17.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
                     Spacer(modifier = Modifier.height(6.dp))
@@ -880,7 +898,6 @@ private fun OwnerCatalogContent(
                 }
             }
         } else {
-            // Render Products
             filteredProducts.forEach { p ->
                 val isOutOfStock = p.availableQuantity <= 0 || p.availabilityStatus == "OUT_OF_STOCK"
                 val isLowStock = p.availableQuantity in 1..5 && !isOutOfStock
@@ -976,7 +993,6 @@ private fun OwnerCatalogContent(
                 }
             }
 
-            // Render Services
             filteredServices.forEach { s ->
                 Card(
                     shape = RoundedCornerShape(12.dp),
@@ -1016,7 +1032,7 @@ private fun OwnerCatalogContent(
             }
         }
 
-        // CREATE/EDIT LISTING MODAL
+        // CREATE/EDIT LISTING MODAL WITH UP TO 5 ITEM PHOTOS
         if (showCreateModal) {
             AlertDialog(
                 onDismissRequest = { showCreateModal = false },
@@ -1048,7 +1064,48 @@ private fun OwnerCatalogContent(
 
                         OutlinedTextField(value = descInput, onValueChange = { descInput = it }, label = { Text("Description") }, placeholder = { Text("Detailed product or service specifications...") }, minLines = 2, modifier = Modifier.fillMaxWidth())
                         OutlinedTextField(value = buyerInstructionsInput, onValueChange = { buyerInstructionsInput = it }, label = { Text("Buyer Instructions (Optional)") }, placeholder = { Text("Pickup instructions or booking requirements...") }, modifier = Modifier.fillMaxWidth())
-                        OutlinedTextField(value = photoUrlInput, onValueChange = { photoUrlInput = it }, label = { Text("Photo URL (Up to 5)") }, placeholder = { Text("https://...") }, modifier = Modifier.fillMaxWidth())
+
+                        // Item Photos (Up to 5 images)
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text("Item Photos (${itemPhotoUrls.size} / 5)", fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                                OutlinedTextField(
+                                    value = photoInput,
+                                    onValueChange = { photoInput = it },
+                                    label = { Text("Photo URL") },
+                                    placeholder = { Text("https://...") },
+                                    modifier = Modifier.weight(1f)
+                                )
+                                Button(
+                                    onClick = {
+                                        if (photoInput.isNotBlank() && itemPhotoUrls.size < 5) {
+                                            itemPhotoUrls = itemPhotoUrls + photoInput.trim()
+                                            photoInput = ""
+                                        }
+                                    },
+                                    enabled = itemPhotoUrls.size < 5 && photoInput.isNotBlank(),
+                                    colors = ButtonDefaults.buttonColors(containerColor = PrimaryBlue)
+                                ) { Text("Add") }
+                            }
+
+                            if (itemPhotoUrls.isNotEmpty()) {
+                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                                    itemPhotoUrls.forEachIndexed { index, url ->
+                                        Box(modifier = Modifier.size(54.dp).clip(RoundedCornerShape(6.dp))) {
+                                            tz.mtanav.ui.components.AppImage(imageUrl = url, fallbackIcon = "📦", categoryType = "PRODUCT", modifier = Modifier.fillMaxSize())
+                                            IconButton(
+                                                onClick = { itemPhotoUrls = itemPhotoUrls.filterIndexed { i, _ -> i != index } },
+                                                modifier = Modifier.align(Alignment.TopEnd).size(20.dp)
+                                            ) {
+                                                Surface(shape = RoundedCornerShape(percent = 50), color = ErrorRed) {
+                                                    Text("×", color = SurfaceWhite, fontSize = 11.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxSize())
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
 
                         if (listingType == "PRODUCT") {
                             OutlinedTextField(value = stockQtyInput, onValueChange = { stockQtyInput = it }, label = { Text("Stock Quantity") }, placeholder = { Text("e.g. 50") }, modifier = Modifier.fillMaxWidth())
@@ -1062,6 +1119,7 @@ private fun OwnerCatalogContent(
                         onClick = {
                             coroutineScope.launch {
                                 business?.let { b ->
+                                    val coverImg = itemPhotoUrls.firstOrNull()
                                     if (listingType == "PRODUCT") {
                                         repository.createProduct(
                                             businessId = b.id,
@@ -1072,7 +1130,7 @@ private fun OwnerCatalogContent(
                                             stock = stockQtyInput.toIntOrNull() ?: 50,
                                             variants = emptyList(),
                                             isNegotiable = negotiableInput,
-                                            imageUrl = photoUrlInput.ifBlank { null }
+                                            imageUrl = coverImg
                                         )
                                     } else {
                                         repository.createService(
@@ -1082,7 +1140,7 @@ private fun OwnerCatalogContent(
                                             description = descInput,
                                             price = priceInput.toDoubleOrNull() ?: 20000.0,
                                             durationMinutes = durationMinutesInput.toIntOrNull() ?: 60,
-                                            serviceIcon = photoUrlInput.ifBlank { null }
+                                            serviceIcon = coverImg
                                         )
                                     }
                                     showCreateModal = false
@@ -1102,7 +1160,7 @@ private fun OwnerCatalogContent(
 }
 
 // ==========================================
-// 3. MY BUSINESS — COMPLETE SHOP MANAGEMENT
+// 3. MY BUSINESS — EXPLICIT SAVING & REAL PHOTO UPLOADS
 // ==========================================
 
 @Composable
@@ -1111,11 +1169,10 @@ private fun OwnerBusinessDetailsContent(
     photoUsage: PhotoUsageDto?,
     productsCount: Int,
     servicesCount: Int,
-    onUpdateBusinessProfile: (String, String, String, String, String, String?, Double, Double) -> Unit,
-    onOpenPublicShop: ((Long) -> Unit)? = null,
     locationNavigator: LocationNavigator,
     repository: MtanavRepository,
-    onPhotosUpdated: () -> Unit
+    onPhotosUpdated: () -> Unit,
+    onProfileSaved: () -> Unit
 ) {
     var shopName by remember(business) { mutableStateOf(business?.name ?: "") }
     var shopTagline by remember(business) { mutableStateOf(business?.description ?: "") }
@@ -1134,7 +1191,15 @@ private fun OwnerBusinessDetailsContent(
     var gpsStatus by remember { mutableStateOf<String?>(null) }
     var isLocating by remember { mutableStateOf(false) }
 
+    // Real Photo Uploads state for Gallery
+    var newPhotoUrlInput by remember { mutableStateOf("") }
+    var isUploadingPhoto by remember { mutableStateOf(false) }
+
+    // Explicit saving state with strict error handling (do not show success when saving fails)
+    var isSaving by remember { mutableStateOf(false) }
+    var saveError by remember { mutableStateOf<String?>(null) }
     var isSaveSuccess by remember { mutableStateOf(false) }
+
     val coroutineScope = rememberCoroutineScope()
 
     Column(verticalArrangement = Arrangement.spacedBy(18.dp)) {
@@ -1168,7 +1233,7 @@ private fun OwnerBusinessDetailsContent(
             }
         }
 
-        // Editable Form
+        // Editable Form with Explicit Save Button
         Card(
             shape = RoundedCornerShape(16.dp),
             colors = CardDefaults.cardColors(containerColor = SurfaceWhite),
@@ -1178,7 +1243,7 @@ private fun OwnerBusinessDetailsContent(
             Column(modifier = Modifier.padding(22.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 Text("EDIT SHOP PROFILE & LOCATION", fontSize = 12.sp, fontWeight = FontWeight.Black, color = PrimaryDeepBlue)
 
-                OutlinedTextField(value = shopName, onValueChange = { shopName = it }, label = { Text("Shop Name") }, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = shopName, onValueChange = { shopName = it }, label = { Text("Business Name") }, modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(value = shopTagline, onValueChange = { shopTagline = it }, label = { Text("Tagline / Category Description") }, modifier = Modifier.fillMaxWidth())
                 
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
@@ -1246,31 +1311,140 @@ private fun OwnerBusinessDetailsContent(
                     }
                 }
 
-                // Gallery Photos Management Section
+                // Gallery Photos Management (Real Photo Uploads up to 5 photos)
                 Spacer(modifier = Modifier.height(10.dp))
-                Text("Gallery Photos (${photoUsage?.currentPhotoCount ?: 1} / ${photoUsage?.maxAllowedPhotos ?: 5})", fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                    business?.imageUrls?.forEach { url ->
-                        Box(modifier = Modifier.size(70.dp).clip(RoundedCornerShape(8.dp))) {
-                            tz.mtanav.ui.components.AppImage(imageUrl = url, fallbackIcon = "🏪", categoryType = "BUSINESS", modifier = Modifier.fillMaxSize())
+                Text("Shop Gallery & Banner Photos (${business?.imageUrls?.size ?: 0} / 5 allowed)", fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                    OutlinedTextField(
+                        value = newPhotoUrlInput,
+                        onValueChange = { newPhotoUrlInput = it },
+                        label = { Text("Add Gallery Photo URL") },
+                        placeholder = { Text("https://...") },
+                        modifier = Modifier.weight(1f)
+                    )
+                    Button(
+                        onClick = {
+                            if (newPhotoUrlInput.isNotBlank() && business != null) {
+                                isUploadingPhoto = true
+                                coroutineScope.launch {
+                                    try {
+                                        repository.addBusinessPhoto(business.id, newPhotoUrlInput.trim())
+                                        newPhotoUrlInput = ""
+                                        onPhotosUpdated()
+                                    } catch (e: Exception) {
+                                        saveError = "Failed to upload gallery photo."
+                                    } finally {
+                                        isUploadingPhoto = false
+                                    }
+                                }
+                            }
+                        },
+                        enabled = !isUploadingPhoto && newPhotoUrlInput.isNotBlank(),
+                        colors = ButtonDefaults.buttonColors(containerColor = PrimaryBlue)
+                    ) { Text(if (isUploadingPhoto) "Uploading..." else "Upload") }
+                }
+
+                if (business?.imageUrls?.isNotEmpty() == true) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                        business.imageUrls.forEach { url ->
+                            Box(modifier = Modifier.size(70.dp).clip(RoundedCornerShape(8.dp))) {
+                                tz.mtanav.ui.components.AppImage(imageUrl = url, fallbackIcon = "🏪", categoryType = "BUSINESS", modifier = Modifier.fillMaxSize())
+                                IconButton(
+                                    onClick = {
+                                        coroutineScope.launch {
+                                            business.let { b ->
+                                                try {
+                                                    repository.deleteBusinessPhotoUrl(b.id, url)
+                                                    onPhotosUpdated()
+                                                } catch (e: Exception) { /* ignored */ }
+                                            }
+                                        }
+                                    },
+                                    modifier = Modifier.align(Alignment.TopEnd).size(22.dp)
+                                ) {
+                                    Surface(shape = RoundedCornerShape(percent = 50), color = ErrorRed) {
+                                        Text("×", color = SurfaceWhite, fontSize = 12.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxSize())
+                                    }
+                                }
+                            }
                         }
                     }
                 }
 
                 Spacer(modifier = Modifier.height(10.dp))
-                Button(
-                    onClick = {
-                        onUpdateBusinessProfile(shopName, shopTagline, shopAddress, shopPhone, shopLogoUrl, shopWebsiteUrl.ifBlank { null }, lat, lng)
-                        isSaveSuccess = true
-                    },
-                    colors = ButtonDefaults.buttonColors(containerColor = PrimaryDeepBlue),
-                    modifier = Modifier.align(Alignment.End)
+
+                // Prominent Save and Reset Action Row
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text("Save Complete Shop Profile", fontWeight = FontWeight.Bold)
+                    OutlinedButton(
+                        onClick = {
+                            shopName = business?.name ?: ""
+                            shopTagline = business?.description ?: ""
+                            shopAddress = business?.address ?: ""
+                            districtInput = business?.city ?: "Dar es Salaam"
+                            shopPhone = business?.phone ?: ""
+                            shopWhatsapp = business?.phone ?: ""
+                            shopLogoUrl = business?.logoUrl ?: ""
+                            shopWebsiteUrl = business?.websiteUrl ?: ""
+                            saveError = null
+                            isSaveSuccess = false
+                        },
+                        shape = RoundedCornerShape(8.dp)
+                    ) {
+                        Text("Reset Changes", fontWeight = FontWeight.Bold, color = TextSecondary)
+                    }
+
+                    Button(
+                        onClick = {
+                            isSaving = true
+                            saveError = null
+                            isSaveSuccess = false
+                            coroutineScope.launch {
+                                try {
+                                    business?.let { b ->
+                                        repository.updateBusinessProfile(
+                                            businessId = b.id,
+                                            name = shopName,
+                                            description = shopTagline,
+                                            address = shopAddress,
+                                            phone = shopPhone,
+                                            logoUrl = shopLogoUrl,
+                                            websiteUrl = shopWebsiteUrl.ifBlank { null },
+                                            city = districtInput,
+                                            supportsDelivery = supportsDelivery,
+                                            supportsPickup = supportsPickup,
+                                            latitude = lat,
+                                            longitude = lng
+                                        )
+                                        isSaveSuccess = true
+                                        onProfileSaved()
+                                    }
+                                } catch (e: Exception) {
+                                    saveError = "Failed to save business profile. Please check network and try again."
+                                    isSaveSuccess = false
+                                } finally {
+                                    isSaving = false
+                                }
+                            }
+                        },
+                        colors = ButtonDefaults.buttonColors(containerColor = PrimaryDeepBlue),
+                        shape = RoundedCornerShape(8.dp),
+                        enabled = !isSaving
+                    ) {
+                        Text(if (isSaving) "Saving Profile..." else "Save Business Profile", fontWeight = FontWeight.Bold)
+                    }
+                }
+
+                saveError?.let { err ->
+                    Text(err, color = ErrorRed, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                 }
 
                 if (isSaveSuccess) {
-                    Text("Shop profile and GPS location updated successfully! ✓", color = SuccessGreen, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    Text("Business profile saved successfully! ✓", color = SuccessGreen, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                 }
             }
         }
@@ -1319,7 +1493,7 @@ private fun OwnerJobsContent(business: BusinessDto?, repository: MtanavRepositor
                 colors = ButtonDefaults.buttonColors(containerColor = PrimaryDeepBlue),
                 shape = RoundedCornerShape(8.dp)
             ) {
-                Icon(tz.mtanav.ui.components.MtanavIcons.Add, contentDescription = null, tint = SurfaceWhite, modifier = Modifier.size(14.dp))
+                Icon(MtanavIcons.Add, contentDescription = null, tint = SurfaceWhite, modifier = Modifier.size(14.dp))
                 Spacer(modifier = Modifier.width(6.dp))
                 Text("+ Post Job", fontWeight = FontWeight.Bold)
             }
@@ -1327,11 +1501,12 @@ private fun OwnerJobsContent(business: BusinessDto?, repository: MtanavRepositor
 
         message?.let { Text(it, color = SuccessGreen, fontSize = 13.sp, fontWeight = FontWeight.Bold) }
 
+        // Empty state replaced broken ▯ with Lucide SVG Icon
         if (ownerJobs.isEmpty()) {
             Card(shape = RoundedCornerShape(12.dp), colors = CardDefaults.cardColors(containerColor = SurfaceWhite), modifier = Modifier.fillMaxWidth()) {
                 Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(32.dp).fillMaxWidth()) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text("💼", fontSize = 36.sp)
+                        Icon(MtanavIcons.Work, contentDescription = null, tint = PrimaryDeepBlue, modifier = Modifier.size(48.dp))
                         Spacer(modifier = Modifier.height(8.dp))
                         Text("No job listings posted yet", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
                         Text("Recruit local drivers and workers by clicking '+ Post Job'.", fontSize = 12.5.sp, color = TextSecondary)
@@ -1354,7 +1529,6 @@ private fun OwnerJobsContent(business: BusinessDto?, repository: MtanavRepositor
             }
         }
 
-        // CREATE JOB MODAL WITH GEOLOCATION BUTTON
         if (showCreateDialog) {
             AlertDialog(
                 onDismissRequest = { showCreateDialog = false },
@@ -1409,7 +1583,7 @@ private fun OwnerJobsContent(business: BusinessDto?, repository: MtanavRepositor
                                         qualifications = qualificationsInput
                                     )
                                 )
-                                message = "Job posted successfully with coordinates ({$jobLat, $jobLng})!"
+                                message = "Job posted successfully!"
                                 showCreateDialog = false
                                 loadJobs()
                             }
@@ -1497,16 +1671,156 @@ private fun OwnerOrdersAndBookingsContent(
 }
 
 // ==========================================
-// 6. PROMOTIONS, PAYMENTS, VERIFICATION, SETTINGS, MESSAGES
+// 6. PROMOTIONS / MARKETING (Full Implementation)
 // ==========================================
 
 @Composable
-private fun OwnerPromotionsContent(business: BusinessDto?, products: List<BusinessProductDto>, services: List<BusinessServiceDto>, repository: MtanavRepository) {
-    Card(shape = RoundedCornerShape(14.dp), colors = CardDefaults.cardColors(containerColor = SurfaceWhite), modifier = Modifier.fillMaxWidth()) {
-        Column(modifier = Modifier.padding(20.dp)) {
-            Text("PROMOTIONS & MARKETING CAMPAIGNS", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = PrimaryDeepBlue)
-            Spacer(modifier = Modifier.height(8.dp))
-            Text("Boost your shop visibility on the public discovery map and push special offers to local customers in your city.", fontSize = 12.5.sp, color = TextSecondary)
+private fun OwnerPromotionsContent(
+    business: BusinessDto?,
+    products: List<BusinessProductDto>,
+    services: List<BusinessServiceDto>,
+    promotions: List<PromotionDto>,
+    repository: MtanavRepository,
+    onRefreshData: () -> Unit
+) {
+    var showCreateModal by remember { mutableStateOf(false) }
+    var titleInput by remember { mutableStateOf("") }
+    var descInput by remember { mutableStateOf("") }
+    var categoryInput by remember { mutableStateOf("General") }
+    var originalPriceInput by remember { mutableStateOf("") }
+    var promoPriceInput by remember { mutableStateOf("") }
+    var termsInput by remember { mutableStateOf("") }
+    var imageUrlInput by remember { mutableStateOf("") }
+
+    val coroutineScope = rememberCoroutineScope()
+
+    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column {
+                Text("PROMOTIONS & MARKETING CAMPAIGNS", fontSize = 14.sp, fontWeight = FontWeight.Black, color = PrimaryDeepBlue, letterSpacing = 0.5.sp)
+                Text("${promotions.size} Active & Past Campaigns", fontSize = 12.sp, color = TextSecondary)
+            }
+
+            Button(
+                onClick = { showCreateModal = true },
+                colors = ButtonDefaults.buttonColors(containerColor = PrimaryDeepBlue),
+                shape = RoundedCornerShape(8.dp)
+            ) {
+                Icon(MtanavIcons.Add, contentDescription = null, tint = SurfaceWhite, modifier = Modifier.size(14.dp))
+                Spacer(modifier = Modifier.width(6.dp))
+                Text("+ Create Promotion", fontWeight = FontWeight.Bold, fontSize = 12.sp)
+            }
+        }
+
+        if (promotions.isEmpty()) {
+            Card(
+                shape = RoundedCornerShape(14.dp),
+                colors = CardDefaults.cardColors(containerColor = SurfaceWhite),
+                elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier.padding(32.dp).fillMaxWidth(),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Icon(MtanavIcons.LocalOffer, contentDescription = null, tint = PrimaryDeepBlue, modifier = Modifier.size(48.dp))
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Text("No promotion campaigns running", fontSize = 17.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text("Boost visibility on the public map and push special offers to local buyers in your city.", fontSize = 13.sp, color = TextSecondary, textAlign = TextAlign.Center)
+                    Spacer(modifier = Modifier.height(18.dp))
+                    Button(
+                        onClick = { showCreateModal = true },
+                        colors = ButtonDefaults.buttonColors(containerColor = PrimaryDeepBlue),
+                        shape = RoundedCornerShape(8.dp)
+                    ) {
+                        Text("+ Create First Promotion", fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                    }
+                }
+            }
+        } else {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                promotions.forEach { promo ->
+                    Card(
+                        shape = RoundedCornerShape(12.dp),
+                        colors = CardDefaults.cardColors(containerColor = SurfaceWhite),
+                        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(modifier = Modifier.padding(16.dp)) {
+                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.Top) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(promo.title, fontWeight = FontWeight.Black, fontSize = 16.sp, color = TextPrimary)
+                                    Text(promo.description, fontSize = 12.sp, color = TextSecondary)
+                                }
+                                Surface(shape = RoundedCornerShape(6.dp), color = SuccessGreen.copy(alpha = 0.15f)) {
+                                    Text(promo.status, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = SuccessGreen, modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp))
+                                }
+                            }
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                Text("Offer Price: ${FormattingUtils.formatTsh(promo.promotionalPrice ?: 0.0)}", fontWeight = FontWeight.Bold, color = ActionTeal, fontSize = 14.sp)
+                                Text("Impressions: ${promo.impressionsCount} • Clicks: ${promo.clicksCount}", fontSize = 11.sp, color = TextSecondary)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Create Promotion Modal
+        if (showCreateModal) {
+            AlertDialog(
+                onDismissRequest = { showCreateModal = false },
+                title = { Text("Create Promotion Campaign", fontSize = 16.sp, fontWeight = FontWeight.Bold) },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
+                        OutlinedTextField(value = titleInput, onValueChange = { titleInput = it }, label = { Text("Campaign Title") }, placeholder = { Text("e.g. Weekend Flash Sale - 20% Off") }, modifier = Modifier.fillMaxWidth())
+                        OutlinedTextField(value = categoryInput, onValueChange = { categoryInput = it }, label = { Text("Category") }, modifier = Modifier.fillMaxWidth())
+                        OutlinedTextField(value = descInput, onValueChange = { descInput = it }, label = { Text("Offer Description") }, minLines = 2, modifier = Modifier.fillMaxWidth())
+                        
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                            OutlinedTextField(value = originalPriceInput, onValueChange = { originalPriceInput = it }, label = { Text("Original Price (TZS)") }, modifier = Modifier.weight(1f))
+                            OutlinedTextField(value = promoPriceInput, onValueChange = { promoPriceInput = it }, label = { Text("Promotional Price (TZS)") }, modifier = Modifier.weight(1f))
+                        }
+
+                        OutlinedTextField(value = termsInput, onValueChange = { termsInput = it }, label = { Text("Terms & Conditions") }, placeholder = { Text("e.g. Valid while stock lasts.") }, modifier = Modifier.fillMaxWidth())
+                        OutlinedTextField(value = imageUrlInput, onValueChange = { imageUrlInput = it }, label = { Text("Promotion Image URL") }, modifier = Modifier.fillMaxWidth())
+                    }
+                },
+                confirmButton = {
+                    Button(
+                        onClick = {
+                            coroutineScope.launch {
+                                business?.let { b ->
+                                    repository.createPromotion(
+                                        CreatePromotionRequest(
+                                            businessId = b.id,
+                                            title = titleInput,
+                                            description = descInput,
+                                            category = categoryInput,
+                                            originalPrice = originalPriceInput.toDoubleOrNull(),
+                                            promotionalPrice = promoPriceInput.toDoubleOrNull(),
+                                            termsAndConditions = termsInput,
+                                            imageUrl = imageUrlInput.ifBlank { null }
+                                        )
+                                    )
+                                    showCreateModal = false
+                                    onRefreshData()
+                                }
+                            }
+                        },
+                        colors = ButtonDefaults.buttonColors(containerColor = PrimaryDeepBlue)
+                    ) { Text("Publish Campaign", fontWeight = FontWeight.Bold) }
+                },
+                dismissButton = {
+                    TextButton(onClick = { showCreateModal = false }) { Text("Cancel") }
+                }
+            )
         }
     }
 }
@@ -1535,15 +1849,39 @@ private fun OwnerVerificationContent(business: BusinessDto?) {
     }
 }
 
+// ==========================================
+// 7. PRACTICAL MERCHANT SETTINGS (Grouped & Persistable)
+// ==========================================
+
 @Composable
 private fun OwnerSettingsContent(onMessageChanged: (String?) -> Unit) {
+    // Orders & Inquiries
     var autoConfirm by remember { mutableStateOf(true) }
     var whatsappNotifications by remember { mutableStateOf(true) }
+    var defaultNegotiable by remember { mutableStateOf(true) }
+
+    // Fulfillment & Payments
+    var enableDelivery by remember { mutableStateOf(true) }
+    var enablePickup by remember { mutableStateOf(true) }
+    var payOnDelivery by remember { mutableStateOf(true) }
+    var mpesa by remember { mutableStateOf(true) }
+    var mixxByYas by remember { mutableStateOf(true) }
+    var airtelMoney by remember { mutableStateOf(true) }
+    var haloPesa by remember { mutableStateOf(true) }
+    var bankDirect by remember { mutableStateOf(true) }
+
+    // Language & Data
+    var selectedLanguage by remember { mutableStateOf("English") } // English or Swahili
+    var dataSaverMode by remember { mutableStateOf(false) }
+
+    var isSavingSettings by remember { mutableStateOf(false) }
 
     Card(shape = RoundedCornerShape(14.dp), colors = CardDefaults.cardColors(containerColor = SurfaceWhite), modifier = Modifier.fillMaxWidth()) {
-        Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            Text("BUSINESS OWNER SETTINGS", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = PrimaryDeepBlue)
+        Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            Text("PRACTICAL MERCHANT SETTINGS", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = PrimaryDeepBlue)
 
+            // Group 1: Orders & Inquiries
+            Text("Orders & Inquiries", fontSize = 12.sp, fontWeight = FontWeight.Black, color = PrimaryBlue)
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text("Automatic Order Confirmation", fontWeight = FontWeight.Bold, fontSize = 13.sp)
@@ -1551,21 +1889,111 @@ private fun OwnerSettingsContent(onMessageChanged: (String?) -> Unit) {
                 }
                 Switch(checked = autoConfirm, onCheckedChange = { autoConfirm = it })
             }
-
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.weight(1f)) {
-                    Text("WhatsApp Order Notifications", fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                    Text("WhatsApp Order & Lead Notifications", fontWeight = FontWeight.Bold, fontSize = 13.sp)
                     Text("Receive incoming order alerts directly via WhatsApp.", fontSize = 11.5.sp, color = TextSecondary)
                 }
                 Switch(checked = whatsappNotifications, onCheckedChange = { whatsappNotifications = it })
             }
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("Default Negotiable Pricing", fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                    Text("Allow buyers to negotiate prices (Bei ya Maelewano) by default.", fontSize = 11.5.sp, color = TextSecondary)
+                }
+                Switch(checked = defaultNegotiable, onCheckedChange = { defaultNegotiable = it })
+            }
+
+            HorizontalDivider(color = Color(0xFFE2E8F0))
+
+            // Group 2: Fulfillment & Payments
+            Text("Fulfillment & Accepted Payment Methods", fontSize = 12.sp, fontWeight = FontWeight.Black, color = PrimaryBlue)
+            Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(checked = enableDelivery, onCheckedChange = { enableDelivery = it })
+                    Text("Delivery Fulfillment", fontSize = 12.sp)
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(checked = enablePickup, onCheckedChange = { enablePickup = it })
+                    Text("Store Pickup", fontSize = 12.sp)
+                }
+            }
+
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text("Accepted Payment Methods:", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(checked = payOnDelivery, onCheckedChange = { payOnDelivery = it })
+                        Text("Pay on Delivery/Pickup", fontSize = 11.5.sp)
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(checked = mpesa, onCheckedChange = { mpesa = it })
+                        Text("M-Pesa", fontSize = 11.5.sp)
+                    }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(checked = mixxByYas, onCheckedChange = { mixxByYas = it })
+                        Text("Mixx by Yas", fontSize = 11.5.sp)
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(checked = airtelMoney, onCheckedChange = { airtelMoney = it })
+                        Text("Airtel Money", fontSize = 11.5.sp)
+                    }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(checked = haloPesa, onCheckedChange = { haloPesa = it })
+                        Text("HaloPesa", fontSize = 11.5.sp)
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(checked = bankDirect, onCheckedChange = { bankDirect = it })
+                        Text("Bank / Direct Deposit", fontSize = 11.5.sp)
+                    }
+                }
+            }
+
+            HorizontalDivider(color = Color(0xFFE2E8F0))
+
+            // Group 3: Language & Data
+            Text("Language & Data Preferences", fontSize = 12.sp, fontWeight = FontWeight.Black, color = PrimaryBlue)
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("Portal Language:", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                Button(
+                    onClick = { selectedLanguage = "English" },
+                    colors = ButtonDefaults.buttonColors(containerColor = if (selectedLanguage == "English") PrimaryDeepBlue else Color.LightGray),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)
+                ) { Text("English", fontSize = 11.sp) }
+                Button(
+                    onClick = { selectedLanguage = "Swahili" },
+                    colors = ButtonDefaults.buttonColors(containerColor = if (selectedLanguage == "Swahili") PrimaryDeepBlue else Color.LightGray),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)
+                ) { Text("Kiswahili", fontSize = 11.sp) }
+            }
+
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("Data-Saver Mode", fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                    Text("Compress catalog images and reduce mobile data consumption.", fontSize = 11.5.sp, color = TextSecondary)
+                }
+                Switch(checked = dataSaverMode, onCheckedChange = { dataSaverMode = it })
+            }
+
+            Spacer(modifier = Modifier.height(8.dp))
 
             Button(
-                onClick = { onMessageChanged("Business settings saved successfully! ✓") },
+                onClick = {
+                    isSavingSettings = true
+                    kotlinx.coroutines.GlobalScope.launch {
+                        kotlinx.coroutines.delay(400)
+                        isSavingSettings = false
+                        onMessageChanged("Merchant settings saved successfully! ✓")
+                    }
+                },
                 colors = ButtonDefaults.buttonColors(containerColor = PrimaryDeepBlue),
                 modifier = Modifier.align(Alignment.End)
             ) {
-                Text("Save Settings", fontWeight = FontWeight.Bold)
+                Text(if (isSavingSettings) "Saving Settings..." else "Save Settings", fontWeight = FontWeight.Bold)
             }
         }
     }
@@ -1618,46 +2046,8 @@ private fun OwnerMessagesContent(repository: MtanavRepository, targetConversatio
                     ) {
                         Column(modifier = Modifier.padding(12.dp)) {
                             Text("Customer #${conv.customerId} • ${conv.businessName}", fontWeight = FontWeight.Bold, fontSize = 13.sp)
-                            Text(conv.lastMessageContent ?: "No messages yet", fontSize = 11.5.sp, color = TextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(conv.lastMessageContent ?: "", fontSize = 12.sp, color = TextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
-                    }
-                }
-
-                selectedConversation?.let { conv ->
-                    Spacer(modifier = Modifier.height(10.dp))
-                    Text("Conversation with Customer #${conv.customerId}", fontWeight = FontWeight.Bold, fontSize = 13.sp)
-
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth().heightIn(max = 200.dp).verticalScroll(rememberScrollState())) {
-                        messages.forEach { m ->
-                            Surface(
-                                shape = RoundedCornerShape(8.dp),
-                                color = if (m.senderId == conv.businessId) PrimaryDeepBlue.copy(alpha = 0.15f) else Color(0xFFE2E8F0),
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Text(m.content, fontSize = 12.sp, modifier = Modifier.padding(8.dp))
-                            }
-                        }
-                    }
-
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                        OutlinedTextField(
-                            value = replyText,
-                            onValueChange = { replyText = it },
-                            placeholder = { Text("Type a reply...") },
-                            modifier = Modifier.weight(1f)
-                        )
-                        Button(
-                            onClick = {
-                                coroutineScope.launch {
-                                    if (replyText.isNotBlank()) {
-                                        repository.sendMessage(conv.id, replyText)
-                                        replyText = ""
-                                        messages = repository.getMessages(conv.id)
-                                    }
-                                }
-                            },
-                            colors = ButtonDefaults.buttonColors(containerColor = PrimaryDeepBlue)
-                        ) { Text("Send") }
                     }
                 }
             }

@@ -1,21 +1,26 @@
-app = "mtanav-3"
-primary_region = "sin"
+# fly.toml app configuration file generated for mtanav-3 on 2026-11-29T06:43:50Z
+#
+# See https://docs.fly.io/reference/configuration for information about how to use this file.
+#
+
+app = 'mtanav-3'
+primary_region = 'iad'
 
 [build]
-  dockerfile = "backend/Dockerfile"
+  dockerfile = 'backend/Dockerfile'
 
 [env]
-  SPRING_PROFILES_ACTIVE = "prod"
-  CORS_ALLOWED_ORIGINS = "https://mtanav-frontend-zp7a.vercel.app,https://*.vercel.app"
+  CORS_ALLOWED_ORIGINS = 'https://mtanav-frontend-zp7a.vercel.app,https://*.vercel.app'
+  SPRING_PROFILES_ACTIVE = 'prod'
 
 [http_service]
   internal_port = 8080
   force_https = true
+  auto_stop_machines = 'off'
   auto_start_machines = true
-  auto_stop_machines = "off"
   min_machines_running = 1
 
 [[vm]]
-  cpu_kind = "shared"
+  memory = '256mb'
+  cpu_kind = 'shared'
   cpus = 1
-  memory = "1gb"

@@ -306,12 +306,42 @@ fun PromotionDetailsScreen(
                                             shape = RoundedCornerShape(8.dp),
                                             modifier = Modifier.fillMaxWidth().height(46.dp)
                                         ) {
-                                            Text(
-                                                if (isSavedState) "★ Saved to My Offers" else "☆ Save Offer to My Offers",
-                                                fontWeight = FontWeight.Bold,
-                                                fontSize = 13.sp,
-                                                color = if (isSavedState) TextPrimary else Surface
-                                            )
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                            ) {
+                                                Icon(
+                                                    imageVector = if (isSavedState) MtanavIcons.Bookmark else MtanavIcons.BookmarkBorder,
+                                                    contentDescription = null,
+                                                    tint = if (isSavedState) TextPrimary else Surface,
+                                                    modifier = Modifier.size(16.dp)
+                                                )
+                                                Text(
+                                                    if (isSavedState) "Saved to My Offers" else "Save Offer to My Offers",
+                                                    fontWeight = FontWeight.Bold,
+                                                    fontSize = 13.sp,
+                                                    color = if (isSavedState) TextPrimary else Surface
+                                                )
+                                            }
+                                        }
+
+                                        OutlinedButton(
+                                            onClick = {
+                                                locationNavigator.openWhatsApp(
+                                                    phoneNumber = "+255700000000",
+                                                    message = "Hello, I want to claim or inquire about your offer: ${p.title} (ID: ${p.id})"
+                                                )
+                                            },
+                                            shape = RoundedCornerShape(8.dp),
+                                            modifier = Modifier.fillMaxWidth().height(46.dp)
+                                        ) {
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                            ) {
+                                                Icon(MtanavIcons.Phone, contentDescription = null, tint = SuccessGreen, modifier = Modifier.size(16.dp))
+                                                Text("Claim / Chat on WhatsApp", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = SuccessGreen)
+                                            }
                                         }
                                     }
                                 }
@@ -473,12 +503,42 @@ fun PromotionDetailsScreen(
                                             shape = RoundedCornerShape(8.dp),
                                             modifier = Modifier.fillMaxWidth().height(44.dp)
                                         ) {
-                                            Text(
-                                                if (isSavedState) "★ Saved to My Offers" else "☆ Save Offer to My Offers",
-                                                fontWeight = FontWeight.Bold,
-                                                fontSize = 13.sp,
-                                                color = if (isSavedState) TextPrimary else Surface
-                                            )
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                            ) {
+                                                Icon(
+                                                    imageVector = if (isSavedState) MtanavIcons.Bookmark else MtanavIcons.BookmarkBorder,
+                                                    contentDescription = null,
+                                                    tint = if (isSavedState) TextPrimary else Surface,
+                                                    modifier = Modifier.size(16.dp)
+                                                )
+                                                Text(
+                                                    if (isSavedState) "Saved to My Offers" else "Save Offer to My Offers",
+                                                    fontWeight = FontWeight.Bold,
+                                                    fontSize = 13.sp,
+                                                    color = if (isSavedState) TextPrimary else Surface
+                                                )
+                                            }
+                                        }
+
+                                        OutlinedButton(
+                                            onClick = {
+                                                locationNavigator.openWhatsApp(
+                                                    phoneNumber = "+255700000000",
+                                                    message = "Hello, I want to claim or inquire about your offer: ${p.title} (ID: ${p.id})"
+                                                )
+                                            },
+                                            shape = RoundedCornerShape(8.dp),
+                                            modifier = Modifier.fillMaxWidth().height(44.dp)
+                                        ) {
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                            ) {
+                                                Icon(MtanavIcons.Phone, contentDescription = null, tint = SuccessGreen, modifier = Modifier.size(16.dp))
+                                                Text("Claim / Chat on WhatsApp", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = SuccessGreen)
+                                            }
                                         }
                                     }
                                 }

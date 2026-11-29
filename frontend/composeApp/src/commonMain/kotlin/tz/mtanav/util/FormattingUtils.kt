@@ -113,8 +113,8 @@ object FormattingUtils {
         val parsed = parseIsoDate(dateStr) ?: return null
         val targetDays = daysFromCivil(parsed.year, parsed.month, parsed.day)
 
-        // Base current date for calculations (2026-11-16)
-        val currentDays = daysFromCivil(2026, 11, 16)
+        // Base current date for calculations (2026-11-29)
+        val currentDays = daysFromCivil(2026, 11, 29)
         val diffDays = targetDays - currentDays
 
         val verb = if (isDeadline) "Closes" else "Ends"

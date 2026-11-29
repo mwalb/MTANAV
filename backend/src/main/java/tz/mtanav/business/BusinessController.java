@@ -104,4 +104,17 @@ public class BusinessController {
             @Valid @RequestBody AddPhotoRequest request) {
         return ResponseEntity.ok(ApiResponse.success(businessService.addBusinessPhoto(user.getId(), id, request.getImageUrl()), "Photo added successfully"));
     }
+
+    @GetMapping("/{id}/settings")
+    public ResponseEntity<ApiResponse<BusinessSettingsDto>> getBusinessSettings(@AuthenticationPrincipal UserPrincipal user, @PathVariable Long id) {
+        return ResponseEntity.ok(ApiResponse.success(businessService.getBusinessSettings(user.getId(), id)));
+    }
+
+    @PutMapping("/{id}/settings")
+    public ResponseEntity<ApiResponse<BusinessSettingsDto>> updateBusinessSettings(
+            @AuthenticationPrincipal UserPrincipal user,
+            @PathVariable Long id,
+            @RequestBody BusinessSettingsDto request) {
+        return ResponseEntity.ok(ApiResponse.success(businessService.updateBusinessSettings(user.getId(), id, request), "Settings updated successfully"));
+    }
 }

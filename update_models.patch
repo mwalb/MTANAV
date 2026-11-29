@@ -1,0 +1,27 @@
+--- frontend/composeApp/src/commonMain/kotlin/tz/mtanav/model/Models.kt
++++ frontend/composeApp/src/commonMain/kotlin/tz/mtanav/model/Models.kt
+@@ -107,6 +107,24 @@
+     val available: Boolean = true
+ )
+
++@Serializable
++data class BusinessSettingsDto(
++    val businessId: Long = 0,
++    val autoConfirmOrders: Boolean = true,
++    val whatsappNotifications: Boolean = true,
++    val defaultNegotiable: Boolean = false,
++    val lowStockThreshold: Int = 5,
++    val autoOutOfStock: Boolean = true,
++    val acceptedPaymentMethods: String = "Cash on Delivery / Store Pickup",
++    val merchantPaymentNumber: String? = null,
++    val deliveryPricingRule: String = "Calculated / Negotiated via WhatsApp",
++    val deliveryFlatFee: Double? = null,
++    val isPaused: Boolean = false,
++    val pauseNote: String? = null,
++    val displayLanguage: String = "English",
++    val dataSaverMode: Boolean = false
++)
++
+ @Serializable
+ data class CartItem(
+     val businessProductId: Long,

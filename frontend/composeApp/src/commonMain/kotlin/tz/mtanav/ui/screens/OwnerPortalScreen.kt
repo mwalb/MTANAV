@@ -10,6 +10,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -39,6 +40,7 @@ enum class OwnerSection(val title: String) {
     MyBusiness("My Business"),
     Payments("Payments"),
     Verification("Verification"),
+    Profile("Profile"),
     Settings("Settings")
 }
 
@@ -368,7 +370,8 @@ private fun renderOwnerSectionContent(
     onSectionChange: (OwnerSection) -> Unit,
     onRefreshData: () -> Unit,
     onMessageChanged: (String?) -> Unit,
-    onOpenPublicShop: ((Long) -> Unit)? = null
+    onOpenPublicShop: ((Long) -> Unit)? = null,
+    onLogoutClicked: () -> Unit
 ) {
     when (activeSection) {
         OwnerSection.Dashboard -> OwnerDashboardContent(
@@ -382,7 +385,8 @@ private fun renderOwnerSectionContent(
             pendingBookingsCount = pendingBookingsCount,
             stockAlertsCount = stockAlertsCount,
             onNavigateSection = onSectionChange,
-            locationNavigator = locationNavigator
+            locationNavigator = locationNavigator,
+            onOpenPublicShop = onOpenPublicShop
         )
 
         OwnerSection.MyCatalog -> OwnerCatalogContent(
@@ -434,8 +438,8 @@ private fun renderOwnerSectionContent(
         OwnerSection.Payments -> OwnerPaymentsContent(orders = orders, bookings = bookings)
 
         OwnerSection.Verification -> OwnerVerificationContent(business = selectedBusiness)
-
-        OwnerSection.Settings -> OwnerSettingsContent(onMessageChanged = onMessageChanged)
+        OwnerSection.Profile -> OwnerProfileContent(onMessageChanged = onMessageChanged, onLogoutClicked = onLogoutClicked)
+        OwnerSection.Settings -> OwnerSettingsContent(businessId = selectedBusiness?.id, repository = repository, onMessageChanged = onMessageChanged)
     }
 }
 
@@ -621,134 +625,192 @@ private fun OwnerDashboardContent(
     pendingBookingsCount: Int,
     stockAlertsCount: Int,
     onNavigateSection: (OwnerSection) -> Unit,
-    locationNavigator: LocationNavigator
+    locationNavigator: LocationNavigator,
+    onOpenPublicShop: ((Long) -> Unit)? = null
 ) {
     val totalRevenue = orders.filter { it.orderStatus != "CANCELLED" }.sumOf { it.totalAmount } +
             bookings.filter { it.bookingStatus != "CANCELLED" }.sumOf { it.price }
 
     var shareSuccess by remember { mutableStateOf(false) }
 
-    Column(verticalArrangement = Arrangement.spacedBy(20.dp)) {
-        // Quick Action Shortcuts Bar (Fixed: removed duplicate Preview Shop, fixed + Add Listing)
-        Card(
-            shape = RoundedCornerShape(14.dp),
-            colors = CardDefaults.cardColors(containerColor = SurfaceWhite),
-            elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Column(modifier = Modifier.padding(16.dp)) {
-                Text("OPERATIONAL COMMAND CENTER", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = TextSecondary, letterSpacing = 0.5.sp)
-                Spacer(modifier = Modifier.height(10.dp))
+    val lowStockItems = products.filter { it.stockQuantity <= (business?.id?.let { 5 } ?: 5) }
 
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Button(
-                        onClick = { onNavigateSection(OwnerSection.MyCatalog) },
-                        colors = ButtonDefaults.buttonColors(containerColor = PrimaryDeepBlue),
-                        shape = RoundedCornerShape(8.dp),
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Icon(MtanavIcons.Add, contentDescription = null, tint = SurfaceWhite, modifier = Modifier.size(14.dp))
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text("+ Add Listing", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+    Column(verticalArrangement = Arrangement.spacedBy(20.dp), modifier = Modifier.fillMaxWidth()) {
+
+        // KPI grid
+        androidx.compose.foundation.layout.BoxWithConstraints {
+            val isXl = maxWidth >= 1200.dp
+            val isSm = maxWidth >= 600.dp && !isXl
+
+            if (isXl) {
+                Row(horizontalArrangement = Arrangement.spacedBy(16.dp), modifier = Modifier.fillMaxWidth()) {
+                    OwnerKpiCard("ACTIVE LISTINGS", "${products.size + services.size}", "${products.size} Products • ${services.size} Services", PrimaryDeepBlue, { onNavigateSection(OwnerSection.MyCatalog) }, Modifier.weight(1f))
+                    OwnerKpiCard("LOW-STOCK ALERTS", "${lowStockItems.size}", "Items needing restock", if (lowStockItems.isNotEmpty()) ErrorRed else SuccessGreen, { onNavigateSection(OwnerSection.MyCatalog) }, Modifier.weight(1f))
+                    OwnerKpiCard("CUSTOMER LEADS", "${pendingOrdersCount + pendingBookingsCount + unreadMessagesCount}", "Pending orders & messages", HighlightGold, { onNavigateSection(OwnerSection.OrdersAndBookings) }, Modifier.weight(1f))
+                    OwnerKpiCard("ESTIMATED REVENUE", FormattingUtils.formatTsh(totalRevenue), "Total order value", ActionTeal, { onNavigateSection(OwnerSection.Payments) }, Modifier.weight(1f))
+                }
+            } else if (isSm) {
+                Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(16.dp), modifier = Modifier.fillMaxWidth()) {
+                        OwnerKpiCard("ACTIVE LISTINGS", "${products.size + services.size}", "${products.size} Products • ${services.size} Services", PrimaryDeepBlue, { onNavigateSection(OwnerSection.MyCatalog) }, Modifier.weight(1f))
+                        OwnerKpiCard("LOW-STOCK ALERTS", "${lowStockItems.size}", "Items needing restock", if (lowStockItems.isNotEmpty()) ErrorRed else SuccessGreen, { onNavigateSection(OwnerSection.MyCatalog) }, Modifier.weight(1f))
                     }
-
-                    Button(
-                        onClick = { onNavigateSection(OwnerSection.MyBusiness) },
-                        colors = ButtonDefaults.buttonColors(containerColor = PrimaryBlue),
-                        shape = RoundedCornerShape(8.dp),
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Icon(MtanavIcons.Edit, contentDescription = null, tint = SurfaceWhite, modifier = Modifier.size(14.dp))
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text("Edit Shop Profile", fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                    }
-
-                    Button(
-                        onClick = { shareSuccess = true },
-                        colors = ButtonDefaults.buttonColors(containerColor = SuccessGreen),
-                        shape = RoundedCornerShape(8.dp),
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Icon(MtanavIcons.Share, contentDescription = null, tint = SurfaceWhite, modifier = Modifier.size(14.dp))
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text("Share Link", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    Row(horizontalArrangement = Arrangement.spacedBy(16.dp), modifier = Modifier.fillMaxWidth()) {
+                        OwnerKpiCard("CUSTOMER LEADS", "${pendingOrdersCount + pendingBookingsCount + unreadMessagesCount}", "Pending orders & messages", HighlightGold, { onNavigateSection(OwnerSection.OrdersAndBookings) }, Modifier.weight(1f))
+                        OwnerKpiCard("ESTIMATED REVENUE", FormattingUtils.formatTsh(totalRevenue), "Total order value", ActionTeal, { onNavigateSection(OwnerSection.Payments) }, Modifier.weight(1f))
                     }
                 }
-
-                if (shareSuccess) {
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Text("Shop link copied to clipboard! Ready to share with buyers on WhatsApp.", fontSize = 11.5.sp, color = SuccessGreen, fontWeight = FontWeight.Bold)
+            } else {
+                Column(verticalArrangement = Arrangement.spacedBy(16.dp), modifier = Modifier.fillMaxWidth()) {
+                    OwnerKpiCard("ACTIVE LISTINGS", "${products.size + services.size}", "${products.size} Products • ${services.size} Services", PrimaryDeepBlue, { onNavigateSection(OwnerSection.MyCatalog) }, Modifier.fillMaxWidth())
+                    OwnerKpiCard("LOW-STOCK ALERTS", "${lowStockItems.size}", "Items needing restock", if (lowStockItems.isNotEmpty()) ErrorRed else SuccessGreen, { onNavigateSection(OwnerSection.MyCatalog) }, Modifier.fillMaxWidth())
+                    OwnerKpiCard("CUSTOMER LEADS", "${pendingOrdersCount + pendingBookingsCount + unreadMessagesCount}", "Pending orders & messages", HighlightGold, { onNavigateSection(OwnerSection.OrdersAndBookings) }, Modifier.fillMaxWidth())
+                    OwnerKpiCard("ESTIMATED REVENUE", FormattingUtils.formatTsh(totalRevenue), "Total order value", ActionTeal, { onNavigateSection(OwnerSection.Payments) }, Modifier.fillMaxWidth())
                 }
             }
         }
 
-        // Summary KPI Cards grid linking to relevant sections
-        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
-                OwnerKpiCard(
-                    title = "ACTIVE CATALOG",
-                    value = "${products.size + services.size} Items",
-                    subtitle = "${products.size} Products • ${services.size} Services",
-                    color = PrimaryDeepBlue,
-                    onClick = { onNavigateSection(OwnerSection.MyCatalog) },
-                    modifier = Modifier.weight(1f)
-                )
+        // Below KPI Row
+        androidx.compose.foundation.layout.BoxWithConstraints {
+            val isLg = maxWidth >= 1024.dp
 
-                OwnerKpiCard(
-                    title = "STOCK ALERTS",
-                    value = "$stockAlertsCount Items",
-                    subtitle = "Low stock (≤5) or out of stock",
-                    color = if (stockAlertsCount > 0) ErrorRed else SuccessGreen,
-                    onClick = { onNavigateSection(OwnerSection.MyCatalog) },
-                    modifier = Modifier.weight(1f)
-                )
-            }
-
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
-                OwnerKpiCard(
-                    title = "PENDING ORDERS & BOOKINGS",
-                    value = "${pendingOrdersCount + pendingBookingsCount}",
-                    subtitle = "$pendingOrdersCount Orders • $pendingBookingsCount Bookings",
-                    color = PrimaryBlue,
-                    onClick = { onNavigateSection(OwnerSection.OrdersAndBookings) },
-                    modifier = Modifier.weight(1f)
-                )
-
-                OwnerKpiCard(
-                    title = "UNREAD MESSAGES",
-                    value = "$unreadMessagesCount Chats",
-                    subtitle = "Customer inquiries waiting",
-                    color = HighlightGold,
-                    onClick = { onNavigateSection(OwnerSection.Messages) },
-                    modifier = Modifier.weight(1f)
-                )
-            }
-
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
-                OwnerKpiCard(
-                    title = "CUSTOMER ENGAGEMENT",
-                    value = "1,420 Views",
-                    subtitle = "312 Map Clicks • 98 WhatsApp Leads",
-                    color = SuccessGreen,
-                    onClick = { onNavigateSection(OwnerSection.MyBusiness) },
-                    modifier = Modifier.weight(1f)
-                )
-
-                OwnerKpiCard(
-                    title = "REVENUE (TZS)",
-                    value = FormattingUtils.formatTsh(totalRevenue),
-                    subtitle = "Total verified sales & bookings",
-                    color = ActionTeal,
-                    onClick = { onNavigateSection(OwnerSection.Payments) },
-                    modifier = Modifier.weight(1f)
-                )
+            if (isLg) {
+                Row(horizontalArrangement = Arrangement.spacedBy(24.dp), modifier = Modifier.fillMaxWidth()) {
+                    // Left Column (col-span-7 out of 12)
+                    Column(modifier = Modifier.weight(7f), verticalArrangement = Arrangement.spacedBy(20.dp)) {
+                        RecentActivitySection(orders, bookings, lowStockItems, onNavigateSection)
+                    }
+                    // Right Column (col-span-5 out of 12)
+                    Column(modifier = Modifier.weight(5f), verticalArrangement = Arrangement.spacedBy(20.dp)) {
+                        QuickActionsSection(business, onNavigateSection, { shareSuccess = true }, onOpenPublicShop)
+                        if (shareSuccess) {
+                            Text("Shop link copied to clipboard!", color = SuccessGreen, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        }
+                        ShopHealthSection(business, products, services)
+                    }
+                }
+            } else {
+                Column(verticalArrangement = Arrangement.spacedBy(20.dp), modifier = Modifier.fillMaxWidth()) {
+                    QuickActionsSection(onNavigateSection, { shareSuccess = true })
+                    if (shareSuccess) {
+                        Text("Shop link copied to clipboard!", color = SuccessGreen, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    }
+                    RecentActivitySection(orders, bookings, lowStockItems, onNavigateSection)
+                    ShopHealthSection(business, products, services)
+                }
             }
         }
     }
 }
+
+@Composable
+private fun RecentActivitySection(
+    orders: List<OrderDto>,
+    bookings: List<BookingDto>,
+    lowStockItems: List<BusinessProductDto>,
+    onNavigateSection: (OwnerSection) -> Unit
+) {
+    Card(shape = RoundedCornerShape(12.dp), colors = CardDefaults.cardColors(containerColor = SurfaceWhite), modifier = Modifier.fillMaxWidth()) {
+        Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            Text("Recent Activity", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = PrimaryDeepBlue)
+
+            if (orders.isEmpty() && bookings.isEmpty() && lowStockItems.isEmpty()) {
+                Text("No recent activity.", color = TextSecondary, fontSize = 14.sp)
+            } else {
+                val recentOrders = orders.take(3)
+                recentOrders.forEach { order ->
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Column {
+                            Text("Order #${order.id}", fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                            Text("Status: ${order.orderStatus}", fontSize = 12.sp, color = TextSecondary)
+                        }
+                        TextButton(onClick = { onNavigateSection(OwnerSection.OrdersAndBookings) }) {
+                            Text("View", fontSize = 12.sp)
+                        }
+                    }
+                    HorizontalDivider()
+                }
+
+                lowStockItems.take(3).forEach { item ->
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Column {
+                            Text("Low Stock: ${item.name}", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = ErrorRed)
+                            Text("Only ${item.stockQuantity} left", fontSize = 12.sp, color = TextSecondary)
+                        }
+                        TextButton(onClick = { onNavigateSection(OwnerSection.MyCatalog) }) {
+                            Text("Restock", fontSize = 12.sp)
+                        }
+                    }
+                    HorizontalDivider()
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun QuickActionsSection(
+    business: BusinessDto?,
+    onNavigateSection: (OwnerSection) -> Unit,
+    onShare: () -> Unit,
+    onOpenPublicShop: ((Long) -> Unit)? = null
+) {
+    Card(shape = RoundedCornerShape(12.dp), colors = CardDefaults.cardColors(containerColor = SurfaceWhite), modifier = Modifier.fillMaxWidth()) {
+        Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            Text("Quick Actions", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = PrimaryDeepBlue)
+
+            Button(onClick = { onNavigateSection(OwnerSection.MyCatalog) }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = PrimaryDeepBlue)) {
+                Text("+ Add Listing")
+            }
+            Button(onClick = { onNavigateSection(OwnerSection.Promotions) }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = PrimaryBlue)) {
+                Text("Promotions & Marketing")
+            }
+            Button(onClick = { onNavigateSection(OwnerSection.Jobs) }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = ActionTeal)) {
+                Text("Manage Jobs")
+            }
+            Button(onClick = { onNavigateSection(OwnerSection.MyBusiness) }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = HighlightGold, contentColor = PrimaryDeepBlue)) {
+                Text("My Business")
+            }
+            if (business != null && onOpenPublicShop != null) {
+                OutlinedButton(onClick = { onOpenPublicShop(business.id) }, modifier = Modifier.fillMaxWidth()) {
+                    Text("Preview Shop")
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ShopHealthSection(
+    business: BusinessDto?,
+    products: List<BusinessProductDto>,
+    services: List<BusinessServiceDto>
+) {
+    Card(shape = RoundedCornerShape(12.dp), colors = CardDefaults.cardColors(containerColor = SurfaceWhite), modifier = Modifier.fillMaxWidth()) {
+        Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            Text("Shop Health", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = PrimaryDeepBlue)
+
+            var score = 100
+            val issues = mutableListOf<String>()
+
+            if (business?.imageUrls.isNullOrEmpty()) { score -= 20; issues.add("Missing shop photos") }
+            if (products.isEmpty() && services.isEmpty()) { score -= 30; issues.add("No active listings") }
+            if (business?.address.isNullOrBlank()) { score -= 10; issues.add("Missing address") }
+
+            Text("Profile Completeness: $score%", fontWeight = FontWeight.Bold, fontSize = 24.sp, color = if (score > 70) SuccessGreen else ErrorRed)
+
+            if (issues.isNotEmpty()) {
+                Text("To improve:", fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                issues.forEach { issue ->
+                    Text("• $issue", fontSize = 12.sp, color = TextSecondary)
+                }
+            } else {
+                Text("Your shop is in great shape!", color = SuccessGreen, fontSize = 14.sp)
+            }
+        }
+    }
+}
+
 
 @Composable
 private fun OwnerKpiCard(
@@ -887,14 +949,6 @@ private fun OwnerCatalogContent(
                     Text("No listings in your catalog yet", fontSize = 17.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
                     Spacer(modifier = Modifier.height(6.dp))
                     Text("Get discovered by local buyers instantly! Add your physical products or service packages.", fontSize = 13.sp, color = TextSecondary, textAlign = TextAlign.Center)
-                    Spacer(modifier = Modifier.height(18.dp))
-                    Button(
-                        onClick = { showCreateModal = true },
-                        colors = ButtonDefaults.buttonColors(containerColor = PrimaryDeepBlue),
-                        shape = RoundedCornerShape(8.dp)
-                    ) {
-                        Text("+ Add First Listing", fontWeight = FontWeight.Bold, fontSize = 13.sp)
-                    }
                 }
             }
         } else {
@@ -1789,7 +1843,76 @@ private fun OwnerPromotionsContent(
                         }
 
                         OutlinedTextField(value = termsInput, onValueChange = { termsInput = it }, label = { Text("Terms & Conditions") }, placeholder = { Text("e.g. Valid while stock lasts.") }, modifier = Modifier.fillMaxWidth())
-                        OutlinedTextField(value = imageUrlInput, onValueChange = { imageUrlInput = it }, label = { Text("Promotion Image URL") }, modifier = Modifier.fillMaxWidth())
+                        
+                        // Promotion Image Upload & Selection Control
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text("Promotion Banner Image", fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                            OutlinedTextField(
+                                value = imageUrlInput,
+                                onValueChange = { imageUrlInput = it },
+                                label = { Text("Image URL") },
+                                placeholder = { Text("https://...") },
+                                modifier = Modifier.fillMaxWidth()
+                            )
+
+                            // Quick selection from existing product or shop photos
+                            val availablePhotos = (business?.imageUrls ?: emptyList()) + products.mapNotNull { it.imageUrl }
+                            if (availablePhotos.isNotEmpty()) {
+                                Text("Or select from existing shop/product photos:", fontSize = 11.sp, color = TextSecondary)
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
+                                ) {
+                                    availablePhotos.distinct().forEach { photo ->
+                                        Box(
+                                            modifier = Modifier
+                                                .size(50.dp)
+                                                .clip(RoundedCornerShape(6.dp))
+                                                .border(
+                                                    width = if (imageUrlInput == photo) 2.dp else 0.dp,
+                                                    color = if (imageUrlInput == photo) PrimaryDeepBlue else Color.Transparent,
+                                                    shape = RoundedCornerShape(6.dp)
+                                                )
+                                                .clickable { imageUrlInput = photo }
+                                        ) {
+                                            tz.mtanav.ui.components.AppImage(
+                                                imageUrl = photo,
+                                                fallbackIcon = "🖼️",
+                                                categoryType = "PRODUCT",
+                                                modifier = Modifier.fillMaxSize()
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+
+                            // Preview & Remove/Replace
+                            if (imageUrlInput.isNotBlank()) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Box(modifier = Modifier.size(60.dp).clip(RoundedCornerShape(6.dp))) {
+                                        tz.mtanav.ui.components.AppImage(
+                                            imageUrl = imageUrlInput,
+                                            fallbackIcon = "🖼️",
+                                            categoryType = "PRODUCT",
+                                            modifier = Modifier.fillMaxSize()
+                                        )
+                                    }
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text("Image Preview Selected", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = SuccessGreen)
+                                        TextButton(
+                                            onClick = { imageUrlInput = "" },
+                                            contentPadding = PaddingValues(0.dp)
+                                        ) {
+                                            Text("Remove / Replace Image", fontSize = 11.sp, color = ErrorRed)
+                                        }
+                                    }
+                                }
+                            }
+                        }
                     }
                 },
                 confirmButton = {
@@ -1854,151 +1977,396 @@ private fun OwnerVerificationContent(business: BusinessDto?) {
 // ==========================================
 
 @Composable
-private fun OwnerSettingsContent(onMessageChanged: (String?) -> Unit) {
-    // Orders & Inquiries
+private fun OwnerSettingsContent(
+    businessId: Long?,
+    repository: MtanavRepository,
+    onMessageChanged: (String?) -> Unit
+) {
+    if (businessId == null) {
+        Text("Please select a business first.")
+        return
+    }
+
     var autoConfirm by remember { mutableStateOf(true) }
     var whatsappNotifications by remember { mutableStateOf(true) }
     var defaultNegotiable by remember { mutableStateOf(true) }
 
-    // Fulfillment & Payments
-    var enableDelivery by remember { mutableStateOf(true) }
-    var enablePickup by remember { mutableStateOf(true) }
-    var payOnDelivery by remember { mutableStateOf(true) }
-    var mpesa by remember { mutableStateOf(true) }
-    var mixxByYas by remember { mutableStateOf(true) }
-    var airtelMoney by remember { mutableStateOf(true) }
-    var haloPesa by remember { mutableStateOf(true) }
-    var bankDirect by remember { mutableStateOf(true) }
+    var lowStockThreshold by remember { mutableStateOf("5") }
+    var autoOutOfStock by remember { mutableStateOf(true) }
 
-    // Language & Data
-    var selectedLanguage by remember { mutableStateOf("English") } // English or Swahili
+    var payOnDelivery by remember { mutableStateOf(false) }
+    var mpesa by remember { mutableStateOf(false) }
+    var mixxByYas by remember { mutableStateOf(false) }
+    var airtelMoney by remember { mutableStateOf(false) }
+    var haloPesa by remember { mutableStateOf(false) }
+    var azamPesa by remember { mutableStateOf(false) }
+    var bankDirect by remember { mutableStateOf(false) }
+    var merchantPaymentNumber by remember { mutableStateOf("") }
+    
+    var deliveryPricingRule by remember { mutableStateOf("Calculated / Negotiated via WhatsApp") }
+    var deliveryFlatFee by remember { mutableStateOf("") }
+
+    var isPaused by remember { mutableStateOf(false) }
+    var pauseNote by remember { mutableStateOf("") }
+
+    var selectedLanguage by remember { mutableStateOf("English") }
     var dataSaverMode by remember { mutableStateOf(false) }
 
     var isSavingSettings by remember { mutableStateOf(false) }
+    var hasUnsavedChanges by remember { mutableStateOf(false) }
+    var saveError by remember { mutableStateOf<String?>(null) }
+    var isLoaded by remember { mutableStateOf(false) }
 
-    Card(shape = RoundedCornerShape(14.dp), colors = CardDefaults.cardColors(containerColor = SurfaceWhite), modifier = Modifier.fillMaxWidth()) {
-        Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            Text("PRACTICAL MERCHANT SETTINGS", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = PrimaryDeepBlue)
+    val coroutineScope = rememberCoroutineScope()
 
+    LaunchedEffect(businessId) {
+        try {
+            val settings = repository.getBusinessSettings(businessId)
+            autoConfirm = settings.autoConfirmOrders
+            whatsappNotifications = settings.whatsappNotifications
+            defaultNegotiable = settings.defaultNegotiable
+            lowStockThreshold = settings.lowStockThreshold.toString()
+            autoOutOfStock = settings.autoOutOfStock
+            
+            val methods = settings.acceptedPaymentMethods.split(",").map { it.trim() }
+            payOnDelivery = methods.contains("Cash on Delivery / Store Pickup")
+            mpesa = methods.contains("M-Pesa")
+            mixxByYas = methods.contains("Mixx by Yas")
+            airtelMoney = methods.contains("Airtel Money")
+            haloPesa = methods.contains("HaloPesa")
+            azamPesa = methods.contains("AzamPesa")
+            bankDirect = methods.contains("Bank Transfer")
+            
+            merchantPaymentNumber = settings.merchantPaymentNumber ?: ""
+            deliveryPricingRule = settings.deliveryPricingRule.ifBlank { "Calculated / Negotiated via WhatsApp" }
+            deliveryFlatFee = settings.deliveryFlatFee?.let { FormattingUtils.formatTsh(it).replace("TSh ", "").replace(",", "") } ?: ""
+            
+            isPaused = settings.isPaused
+            pauseNote = settings.pauseNote ?: ""
+            selectedLanguage = settings.displayLanguage.ifBlank { "English" }
+            dataSaverMode = settings.dataSaverMode
+            isLoaded = true
+            hasUnsavedChanges = false
+        } catch (e: Exception) {
+            saveError = "Failed to load settings."
+        }
+    }
+
+    // A helper to track changes
+    val currentValues = listOf(
+        autoConfirm, whatsappNotifications, defaultNegotiable, lowStockThreshold, autoOutOfStock,
+        payOnDelivery, mpesa, mixxByYas, airtelMoney, haloPesa, azamPesa, bankDirect,
+        merchantPaymentNumber, deliveryPricingRule, deliveryFlatFee, isPaused, pauseNote,
+        selectedLanguage, dataSaverMode
+    )
+    
+    LaunchedEffect(currentValues) {
+        if (isLoaded) hasUnsavedChanges = true
+    }
+
+    Box(modifier = Modifier.fillMaxSize()) {
+        Column(
+            modifier = Modifier
+                .widthIn(max = 896.dp)
+                .fillMaxWidth()
+                .align(Alignment.TopCenter)
+                .padding(bottom = 96.dp), // pb-24
+            verticalArrangement = Arrangement.spacedBy(24.dp)
+        ) {
             // Group 1: Orders & Inquiries
-            Text("Orders & Inquiries", fontSize = 12.sp, fontWeight = FontWeight.Black, color = PrimaryBlue)
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text("Automatic Order Confirmation", fontWeight = FontWeight.Bold, fontSize = 13.sp)
-                    Text("Instantly accept orders placed by verified customers.", fontSize = 11.5.sp, color = TextSecondary)
-                }
-                Switch(checked = autoConfirm, onCheckedChange = { autoConfirm = it })
-            }
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text("WhatsApp Order & Lead Notifications", fontWeight = FontWeight.Bold, fontSize = 13.sp)
-                    Text("Receive incoming order alerts directly via WhatsApp.", fontSize = 11.5.sp, color = TextSecondary)
-                }
-                Switch(checked = whatsappNotifications, onCheckedChange = { whatsappNotifications = it })
-            }
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text("Default Negotiable Pricing", fontWeight = FontWeight.Bold, fontSize = 13.sp)
-                    Text("Allow buyers to negotiate prices (Bei ya Maelewano) by default.", fontSize = 11.5.sp, color = TextSecondary)
-                }
-                Switch(checked = defaultNegotiable, onCheckedChange = { defaultNegotiable = it })
-            }
-
-            HorizontalDivider(color = Color(0xFFE2E8F0))
-
-            // Group 2: Fulfillment & Payments
-            Text("Fulfillment & Accepted Payment Methods", fontSize = 12.sp, fontWeight = FontWeight.Black, color = PrimaryBlue)
-            Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Checkbox(checked = enableDelivery, onCheckedChange = { enableDelivery = it })
-                    Text("Delivery Fulfillment", fontSize = 12.sp)
-                }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Checkbox(checked = enablePickup, onCheckedChange = { enablePickup = it })
-                    Text("Store Pickup", fontSize = 12.sp)
-                }
-            }
-
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text("Accepted Payment Methods:", fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Checkbox(checked = payOnDelivery, onCheckedChange = { payOnDelivery = it })
-                        Text("Pay on Delivery/Pickup", fontSize = 11.5.sp)
-                    }
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Checkbox(checked = mpesa, onCheckedChange = { mpesa = it })
-                        Text("M-Pesa", fontSize = 11.5.sp)
-                    }
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Checkbox(checked = mixxByYas, onCheckedChange = { mixxByYas = it })
-                        Text("Mixx by Yas", fontSize = 11.5.sp)
-                    }
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Checkbox(checked = airtelMoney, onCheckedChange = { airtelMoney = it })
-                        Text("Airtel Money", fontSize = 11.5.sp)
-                    }
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Checkbox(checked = haloPesa, onCheckedChange = { haloPesa = it })
-                        Text("HaloPesa", fontSize = 11.5.sp)
-                    }
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Checkbox(checked = bankDirect, onCheckedChange = { bankDirect = it })
-                        Text("Bank / Direct Deposit", fontSize = 11.5.sp)
-                    }
-                }
-            }
-
-            HorizontalDivider(color = Color(0xFFE2E8F0))
-
-            // Group 3: Language & Data
-            Text("Language & Data Preferences", fontSize = 12.sp, fontWeight = FontWeight.Black, color = PrimaryBlue)
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("Portal Language:", fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                Button(
-                    onClick = { selectedLanguage = "English" },
-                    colors = ButtonDefaults.buttonColors(containerColor = if (selectedLanguage == "English") PrimaryDeepBlue else Color.LightGray),
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)
-                ) { Text("English", fontSize = 11.sp) }
-                Button(
-                    onClick = { selectedLanguage = "Swahili" },
-                    colors = ButtonDefaults.buttonColors(containerColor = if (selectedLanguage == "Swahili") PrimaryDeepBlue else Color.LightGray),
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)
-                ) { Text("Kiswahili", fontSize = 11.sp) }
-            }
-
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text("Data-Saver Mode", fontWeight = FontWeight.Bold, fontSize = 13.sp)
-                    Text("Compress catalog images and reduce mobile data consumption.", fontSize = 11.5.sp, color = TextSecondary)
-                }
-                Switch(checked = dataSaverMode, onCheckedChange = { dataSaverMode = it })
-            }
-
-            Spacer(modifier = Modifier.height(8.dp))
-
-            Button(
-                onClick = {
-                    isSavingSettings = true
-                    kotlinx.coroutines.GlobalScope.launch {
-                        kotlinx.coroutines.delay(400)
-                        isSavingSettings = false
-                        onMessageChanged("Merchant settings saved successfully! ✓")
-                    }
-                },
-                colors = ButtonDefaults.buttonColors(containerColor = PrimaryDeepBlue),
-                modifier = Modifier.align(Alignment.End)
+            Card(
+                shape = RoundedCornerShape(12.dp),
+                colors = CardDefaults.cardColors(containerColor = SurfaceWhite),
+                border = BorderStroke(1.dp, Color(0xFFE5E7EB)),
+                elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+                modifier = Modifier.fillMaxWidth()
             ) {
-                Text(if (isSavingSettings) "Saving Settings..." else "Save Settings", fontWeight = FontWeight.Bold)
+                Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
+                    Text("Orders & Inquiries", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = PrimaryDeepBlue)
+                    
+                    Row(modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Automatic Order Confirmation", fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                            Text("Automatically confirm eligible incoming orders.", fontSize = 12.sp, color = TextSecondary)
+                        }
+                        Switch(checked = autoConfirm, onCheckedChange = { autoConfirm = it })
+                    }
+                    
+                    Row(modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("WhatsApp Order & Lead Notifications", fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                            Text("Receive supported order and customer inquiry notifications through WhatsApp.", fontSize = 12.sp, color = TextSecondary)
+                        }
+                        Switch(checked = whatsappNotifications, onCheckedChange = { whatsappNotifications = it })
+                    }
+                    
+                    Row(modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Default \"Bei ya Maelewano\" (Negotiable Price) on New Listings", fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                            Text("New listings should default to negotiable pricing.", fontSize = 12.sp, color = TextSecondary)
+                        }
+                        Switch(checked = defaultNegotiable, onCheckedChange = { defaultNegotiable = it })
+                    }
+                }
+            }
+            
+            // Group 2: Inventory & Stock Rules
+            Card(
+                shape = RoundedCornerShape(12.dp),
+                colors = CardDefaults.cardColors(containerColor = SurfaceWhite),
+                border = BorderStroke(1.dp, Color(0xFFE5E7EB)),
+                elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
+                    Text("Inventory & Stock Rules", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = PrimaryDeepBlue)
+                    
+                    OutlinedTextField(
+                        value = lowStockThreshold,
+                        onValueChange = { if (it.isEmpty() || it.all { char -> char.isDigit() }) lowStockThreshold = it },
+                        label = { Text("Low-Stock Alert Threshold") },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    
+                    Row(modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Automatically Mark Zero-Stock Items as Out of Stock", fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                            Text("Automatically mark products with zero available stock as out of stock.", fontSize = 12.sp, color = TextSecondary)
+                        }
+                        Switch(checked = autoOutOfStock, onCheckedChange = { autoOutOfStock = it })
+                    }
+                }
+            }
+
+            // Group 3: Payments & Delivery
+            Card(
+                shape = RoundedCornerShape(12.dp),
+                colors = CardDefaults.cardColors(containerColor = SurfaceWhite),
+                border = BorderStroke(1.dp, Color(0xFFE5E7EB)),
+                elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
+                    Text("Payments & Delivery Defaults (Tanzania)", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = PrimaryDeepBlue)
+                    
+                    Text("Accepted Payment Methods", fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                    
+                    // grid grid-cols-2 sm:grid-cols-3 gap-2.5
+                    Layout(
+                        content = {
+                            PaymentMethodTile("Cash on Delivery / Store Pickup", payOnDelivery) { payOnDelivery = !payOnDelivery }
+                            PaymentMethodTile("M-Pesa", mpesa) { mpesa = !mpesa }
+                            PaymentMethodTile("Mixx by Yas", mixxByYas) { mixxByYas = !mixxByYas }
+                            PaymentMethodTile("Airtel Money", airtelMoney) { airtelMoney = !airtelMoney }
+                            PaymentMethodTile("HaloPesa", haloPesa) { haloPesa = !haloPesa }
+                            PaymentMethodTile("AzamPesa", azamPesa) { azamPesa = !azamPesa }
+                            PaymentMethodTile("Bank Transfer", bankDirect) { bankDirect = !bankDirect }
+                        }
+                    ) { measurables, constraints ->
+                        val isSmall = constraints.maxWidth < 600
+                        val columns = if (isSmall) 2 else 3
+                        val gap = 10.dp.roundToPx()
+                        val itemWidth = (constraints.maxWidth - (columns - 1) * gap) / columns
+                        val placeables = measurables.map { it.measure(constraints.copy(minWidth = itemWidth, maxWidth = itemWidth)) }
+                        
+                        val rows = (placeables.size + columns - 1) / columns
+                        val height = if (placeables.isEmpty()) 0 else rows * placeables.first().height + (rows - 1) * gap
+                        
+                        layout(constraints.maxWidth, height) {
+                            placeables.forEachIndexed { index, placeable ->
+                                val x = (index % columns) * (itemWidth + gap)
+                                val y = (index / columns) * (placeable.height + gap)
+                                placeable.placeRelative(x, y)
+                            }
+                        }
+                    }
+
+                    OutlinedTextField(
+                        value = merchantPaymentNumber,
+                        onValueChange = { merchantPaymentNumber = it },
+                        label = { Text("Merchant Payment / Lipa Namba (Optional)") },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+
+                    Text("Delivery Pricing Rule", fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                        listOf("Free Delivery", "Flat Fee (TZS)", "Calculated / Negotiated via WhatsApp").forEach { rule ->
+                            val isSelected = deliveryPricingRule == rule
+                            Button(
+                                onClick = { deliveryPricingRule = rule },
+                                colors = ButtonDefaults.buttonColors(containerColor = if (isSelected) PrimaryDeepBlue else SurfaceWhite, contentColor = if (isSelected) SurfaceWhite else TextPrimary),
+                                border = if (!isSelected) BorderStroke(1.dp, Color(0xFFCBD5E1)) else null,
+                                shape = RoundedCornerShape(8.dp),
+                                modifier = Modifier.weight(1f),
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp)
+                            ) { Text(rule, fontSize = 11.sp, textAlign = TextAlign.Center) }
+                        }
+                    }
+                    
+                    if (deliveryPricingRule == "Flat Fee (TZS)") {
+                        OutlinedTextField(
+                            value = deliveryFlatFee,
+                            onValueChange = { if (it.isEmpty() || it.all { char -> char.isDigit() }) deliveryFlatFee = it },
+                            label = { Text("Flat Fee (TZS)") },
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                }
+            }
+
+            // Group 4: Store Availability, Language & Data
+            Card(
+                shape = RoundedCornerShape(12.dp),
+                colors = CardDefaults.cardColors(containerColor = SurfaceWhite),
+                border = BorderStroke(1.dp, Color(0xFFE5E7EB)),
+                elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
+                    Text("Store Availability, Language & Data", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = PrimaryDeepBlue)
+                    
+                    Row(modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Temporary Shop Pause (Vacation / Closed Mode)", fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                            Text("Pause incoming orders while keeping the shop visible.", fontSize = 12.sp, color = TextSecondary)
+                        }
+                        Switch(checked = isPaused, onCheckedChange = { isPaused = it })
+                    }
+                    
+                    if (isPaused) {
+                        OutlinedTextField(
+                            value = pauseNote,
+                            onValueChange = { pauseNote = it },
+                            label = { Text("Status Note (Optional)") },
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+
+                    Text("Display Language", fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                        listOf("English", "Kiswahili").forEach { lang ->
+                            val isSelected = selectedLanguage == lang
+                            Button(
+                                onClick = { selectedLanguage = lang },
+                                colors = ButtonDefaults.buttonColors(containerColor = if (isSelected) PrimaryDeepBlue else SurfaceWhite, contentColor = if (isSelected) SurfaceWhite else TextPrimary),
+                                border = if (!isSelected) BorderStroke(1.dp, Color(0xFFCBD5E1)) else null,
+                                shape = RoundedCornerShape(8.dp),
+                                modifier = Modifier.weight(1f),
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp)
+                            ) { Text(lang, fontSize = 12.sp, textAlign = TextAlign.Center) }
+                        }
+                    }
+
+                    Row(modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Data-Saver Mode", fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                            Text("Use lighter image loading on mobile connections.", fontSize = 12.sp, color = TextSecondary)
+                        }
+                        Switch(checked = dataSaverMode, onCheckedChange = { dataSaverMode = it })
+                    }
+                }
+            }
+        }
+        
+        // Sticky Bottom Save Bar
+        Surface(
+            color = Color.White.copy(alpha = 0.95f),
+            border = BorderStroke(1.dp, Color(0xFFE5E7EB)),
+            modifier = Modifier
+                .fillMaxWidth()
+                .align(Alignment.BottomCenter)
+                .zIndex(10f)
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                val statusText = when {
+                    isSavingSettings -> "Saving..."
+                    saveError != null -> saveError!!
+                    hasUnsavedChanges -> "Unsaved changes"
+                    else -> "All settings saved"
+                }
+                
+                Text(
+                    text = statusText,
+                    color = if (saveError != null) ErrorRed else if (hasUnsavedChanges) HighlightGold else TextSecondary,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 14.sp
+                )
+                
+                Button(
+                    onClick = {
+                        isSavingSettings = true
+                        saveError = null
+                        coroutineScope.launch {
+                            try {
+                                val methods = mutableListOf<String>()
+                                if (payOnDelivery) methods.add("Cash on Delivery / Store Pickup")
+                                if (mpesa) methods.add("M-Pesa")
+                                if (mixxByYas) methods.add("Mixx by Yas")
+                                if (airtelMoney) methods.add("Airtel Money")
+                                if (haloPesa) methods.add("HaloPesa")
+                                if (azamPesa) methods.add("AzamPesa")
+                                if (bankDirect) methods.add("Bank Transfer")
+                                
+                                val newSettings = BusinessSettingsDto(
+                                    businessId = businessId,
+                                    autoConfirmOrders = autoConfirm,
+                                    whatsappNotifications = whatsappNotifications,
+                                    defaultNegotiable = defaultNegotiable,
+                                    lowStockThreshold = lowStockThreshold.toIntOrNull() ?: 5,
+                                    autoOutOfStock = autoOutOfStock,
+                                    acceptedPaymentMethods = methods.joinToString(", "),
+                                    merchantPaymentNumber = merchantPaymentNumber.ifBlank { null },
+                                    deliveryPricingRule = deliveryPricingRule,
+                                    deliveryFlatFee = deliveryFlatFee.toDoubleOrNull(),
+                                    isPaused = isPaused,
+                                    pauseNote = pauseNote.ifBlank { null },
+                                    displayLanguage = selectedLanguage,
+                                    dataSaverMode = dataSaverMode
+                                )
+                                repository.updateBusinessSettings(businessId, newSettings)
+                                hasUnsavedChanges = false
+                                onMessageChanged("Merchant settings saved successfully! ✓")
+                            } catch (e: Exception) {
+                                saveError = "Failed to save settings."
+                            } finally {
+                                isSavingSettings = false
+                            }
+                        }
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = PrimaryDeepBlue),
+                    enabled = !isSavingSettings && hasUnsavedChanges
+                ) {
+                    Text("Save Settings", fontWeight = FontWeight.Bold)
+                }
             }
         }
     }
 }
 
+@Composable
+private fun PaymentMethodTile(name: String, selected: Boolean, onClick: () -> Unit) {
+    Surface(
+        shape = RoundedCornerShape(8.dp),
+        color = if (selected) PrimaryDeepBlue.copy(alpha = 0.1f) else SurfaceWhite,
+        border = BorderStroke(1.dp, if (selected) PrimaryDeepBlue else Color(0xFFCBD5E1)),
+        modifier = Modifier.fillMaxWidth().clickable { onClick() }
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Checkbox(checked = selected, onCheckedChange = null)
+            Text(name, fontSize = 12.sp, fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal)
+        }
+    }
+}
 @Composable
 private fun OwnerMessagesContent(repository: MtanavRepository, targetConversationId: Long?) {
     var conversations by remember { mutableStateOf<List<ConversationDto>>(emptyList()) }
@@ -2051,6 +2419,138 @@ private fun OwnerMessagesContent(repository: MtanavRepository, targetConversatio
                     }
                 }
             }
+        }
+    }
+}
+
+
+@Composable
+private fun OwnerProfileContent(
+    onMessageChanged: (String?) -> Unit,
+    onLogoutClicked: () -> Unit
+) {
+    var fullName by remember { mutableStateOf("Admin Owner") }
+    var email by remember { mutableStateOf("owner@mtanav.tz") }
+    var phone by remember { mutableStateOf("+255700000000") }
+    var role by remember { mutableStateOf("Owner") }
+    
+    var currentPassword by remember { mutableStateOf("") }
+    var newPassword by remember { mutableStateOf("") }
+    var confirmPassword by remember { mutableStateOf("") }
+    
+    var emailAlerts by remember { mutableStateOf(true) }
+    var smsAlerts by remember { mutableStateOf(true) }
+    
+    var avatarUrl by remember { mutableStateOf("") }
+    
+    Column(
+        modifier = Modifier.fillMaxWidth().widthIn(max = 896.dp).padding(bottom = 96.dp),
+        verticalArrangement = Arrangement.spacedBy(24.dp)
+    ) {
+        Card(
+            shape = RoundedCornerShape(12.dp),
+            colors = CardDefaults.cardColors(containerColor = SurfaceWhite),
+            border = BorderStroke(1.dp, Color(0xFFE5E7EB)),
+            elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
+                Text("Personal Identity", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = PrimaryDeepBlue)
+                
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                    Box(modifier = Modifier.size(60.dp).clip(RoundedCornerShape(30.dp)).background(Color.LightGray), contentAlignment = Alignment.Center) {
+                        if (avatarUrl.isNotBlank()) {
+                            tz.mtanav.ui.components.AppImage(imageUrl = avatarUrl, fallbackIcon = "👤", categoryType = "PRODUCT", modifier = Modifier.fillMaxSize())
+                        } else {
+                            Icon(MtanavIcons.AccountCircle, contentDescription = null, tint = Color.Gray, modifier = Modifier.size(40.dp))
+                        }
+                    }
+                    OutlinedButton(onClick = { /* Implement Upload Avatar */ }) {
+                        Text("Change Avatar", fontSize = 12.sp)
+                    }
+                }
+                
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
+                    OutlinedTextField(value = fullName, onValueChange = { fullName = it }, label = { Text("Full Name") }, modifier = Modifier.weight(1f))
+                    OutlinedTextField(value = role, onValueChange = { role = it }, label = { Text("Role / Title") }, modifier = Modifier.weight(1f))
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
+                    OutlinedTextField(value = email, onValueChange = { email = it }, label = { Text("Email Address") }, modifier = Modifier.weight(1f))
+                    OutlinedTextField(value = phone, onValueChange = { phone = it }, label = { Text("Primary Phone Number") }, modifier = Modifier.weight(1f))
+                }
+            }
+        }
+        
+        Card(
+            shape = RoundedCornerShape(12.dp),
+            colors = CardDefaults.cardColors(containerColor = SurfaceWhite),
+            border = BorderStroke(1.dp, Color(0xFFE5E7EB)),
+            elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
+                Text("Account Preferences", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = PrimaryDeepBlue)
+                Row(modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Email Alerts", fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                        Text("Receive important updates via email.", fontSize = 12.sp, color = TextSecondary)
+                    }
+                    Switch(checked = emailAlerts, onCheckedChange = { emailAlerts = it })
+                }
+                Row(modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("SMS Alerts", fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                        Text("Receive important updates via SMS.", fontSize = 12.sp, color = TextSecondary)
+                    }
+                    Switch(checked = smsAlerts, onCheckedChange = { smsAlerts = it })
+                }
+            }
+        }
+
+        Card(
+            shape = RoundedCornerShape(12.dp),
+            colors = CardDefaults.cardColors(containerColor = SurfaceWhite),
+            border = BorderStroke(1.dp, Color(0xFFE5E7EB)),
+            elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
+                Text("Account Security", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = PrimaryDeepBlue)
+                
+                Text("Change Password", fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                OutlinedTextField(value = currentPassword, onValueChange = { currentPassword = it }, label = { Text("Current Password") }, modifier = Modifier.fillMaxWidth())
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
+                    OutlinedTextField(value = newPassword, onValueChange = { newPassword = it }, label = { Text("New Password") }, modifier = Modifier.weight(1f))
+                    OutlinedTextField(value = confirmPassword, onValueChange = { confirmPassword = it }, label = { Text("Confirm Password") }, modifier = Modifier.weight(1f))
+                }
+                Button(
+                    onClick = { onMessageChanged("Password updated successfully!") },
+                    colors = ButtonDefaults.buttonColors(containerColor = PrimaryDeepBlue)
+                ) {
+                    Text("Update Password", fontWeight = FontWeight.Bold)
+                }
+                
+                HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
+                
+                Text("Active Sessions", fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                Text("Current device: Linux Desktop (Chrome)", fontSize = 12.sp, color = TextSecondary)
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    OutlinedButton(onClick = { onLogoutClicked() }, colors = ButtonDefaults.outlinedButtonColors(contentColor = ErrorRed)) {
+                        Text("Sign Out", fontWeight = FontWeight.Bold)
+                    }
+                    Button(onClick = { onLogoutClicked() }, colors = ButtonDefaults.buttonColors(containerColor = ErrorRed)) {
+                        Text("Sign Out All Devices", fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+        }
+        
+        Button(
+            onClick = { onMessageChanged("Profile updated successfully!") },
+            colors = ButtonDefaults.buttonColors(containerColor = PrimaryDeepBlue),
+            modifier = Modifier.align(Alignment.End)
+        ) {
+            Text("Save Profile", fontWeight = FontWeight.Bold)
         }
     }
 }

@@ -286,8 +286,25 @@ fun PromotionsScreen(
                         ) {
                             Icon(MtanavIcons.LocalOffer, contentDescription = null, tint = Action, modifier = Modifier.size(36.dp))
                             Spacer(modifier = Modifier.height(8.dp))
-                            Text("No active promotions matching your filter.", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
-                            Text("Check back soon for new deals & discounts from verified shops.", fontSize = 12.sp, color = TextSecondary)
+                            if (selectedCategory != null) {
+                                Text("No active promotions in $selectedCategory yet.", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
+                                Spacer(modifier = Modifier.height(6.dp))
+                                Text("Check back soon for new deals & discounts from verified shops.", fontSize = 12.sp, color = TextSecondary)
+                                Spacer(modifier = Modifier.height(16.dp))
+                                Button(
+                                    onClick = {
+                                        selectedCategory = null
+                                        fetchPromotions()
+                                    },
+                                    colors = ButtonDefaults.buttonColors(containerColor = Primary),
+                                    shape = RoundedCornerShape(8.dp)
+                                ) {
+                                    Text("View All Offers", fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                                }
+                            } else {
+                                Text("No active promotions matching your filter.", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
+                                Text("Check back soon for new deals & discounts from verified shops.", fontSize = 12.sp, color = TextSecondary)
+                            }
                         }
                     }
                 } else {

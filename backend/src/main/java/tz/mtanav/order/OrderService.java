@@ -6,6 +6,8 @@ import org.springframework.transaction.annotation.Transactional;
 import tz.mtanav.business.Business;
 import tz.mtanav.business.BusinessRepository;
 import tz.mtanav.product.*;
+import tz.mtanav.business.BusinessSettings;
+import tz.mtanav.business.BusinessSettingsRepository;
 import tz.mtanav.user.User;
 import tz.mtanav.user.UserRepository;
 
@@ -23,6 +25,7 @@ public class OrderService {
     private final UserRepository userRepository;
     private final BusinessProductRepository businessProductRepository;
     private final ProductVariantRepository productVariantRepository;
+    private final BusinessSettingsRepository businessSettingsRepository;
 
     @Transactional
     public OrderDto createOrder(Long customerId, CreateOrderRequest request) {
@@ -31,6 +34,12 @@ public class OrderService {
 
         Business business = businessRepository.findById(request.getBusinessId())
                 .orElseThrow(() -> new IllegalArgumentException("Business not found: " + request.getBusinessId()));
+
+        
+        BusinessSettings settings = businessSettingsRepository.findById(business.getId()).orElse(null);
+        if (settings != null && settings.isPaused()) {
+            throw new IllegalStateException("Cannot create order. The shop is currently paused.");
+        }
 
         Order order = Order.builder()
                 .customer(customer)

@@ -886,6 +886,37 @@ object MtanavIcons {
         close()
     }
 
+    val Bookmark: ImageVector = buildSvgIcon("Bookmark") {
+        moveTo(17f, 3f)
+        horizontalLineTo(7f)
+        curveTo(5.9f, 3f, 5.01f, 3.9f, 5.01f, 5f)
+        lineTo(5f, 21f)
+        lineTo(12f, 18f)
+        lineTo(19f, 21f)
+        lineTo(19f, 5f)
+        curveTo(19f, 3.9f, 18.1f, 3f, 17f, 3f)
+        close()
+    }
+
+    val BookmarkBorder: ImageVector = buildSvgIcon("BookmarkBorder") {
+        moveTo(17f, 3f)
+        horizontalLineTo(7f)
+        curveTo(5.9f, 3f, 5f, 3.9f, 5f, 5f)
+        verticalLineTo(21f)
+        lineTo(12f, 18f)
+        lineTo(19f, 21f)
+        verticalLineTo(5f)
+        curveTo(19f, 3.9f, 18.1f, 3f, 17f, 3f)
+        close()
+        moveTo(17f, 18f)
+        lineTo(12f, 15.82f)
+        lineTo(7f, 18f)
+        verticalLineTo(5f)
+        horizontalLineTo(17f)
+        verticalLineTo(18f)
+        close()
+    }
+
     fun getVectorForCategoryOrEmoji(iconStr: String?, categoryType: String = "PRODUCT"): ImageVector {
         val str = iconStr?.lowercase() ?: ""
         return when {

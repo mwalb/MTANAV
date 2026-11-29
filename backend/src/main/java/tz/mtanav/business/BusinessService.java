@@ -33,6 +33,7 @@ public class BusinessService {
     private final BusinessServiceRepository businessServiceRepository;
     private final UserRepository userRepository;
     private final AuditLogRepository auditLogRepository;
+    private final BusinessSettingsRepository businessSettingsRepository;
 
     @Value("${mtanav.photo.free-limit:5}")
     private int freePhotoLimit = 5;
@@ -458,5 +459,68 @@ public class BusinessService {
 
         Business saved = businessRepository.save(business);
         return mapToBusinessDto(saved);
+    }
+
+    @Transactional(readOnly = true)
+    public BusinessSettingsDto getBusinessSettings(Long ownerId, Long businessId) {
+        Business business = businessRepository.findById(businessId)
+                .orElseThrow(() -> new IllegalArgumentException("Business not found: " + businessId));
+
+        if (!business.getOwner().getId().equals(ownerId)) {
+            throw new SecurityException("Unauthorized: You do not own this business");
+        }
+
+        BusinessSettings settings = businessSettingsRepository.findById(businessId)
+                .orElseGet(() -> BusinessSettings.builder().businessId(businessId).business(business).build());
+
+        return mapToBusinessSettingsDto(settings);
+    }
+
+    @Transactional
+    public BusinessSettingsDto updateBusinessSettings(Long ownerId, Long businessId, BusinessSettingsDto dto) {
+        Business business = businessRepository.findById(businessId)
+                .orElseThrow(() -> new IllegalArgumentException("Business not found: " + businessId));
+
+        if (!business.getOwner().getId().equals(ownerId)) {
+            throw new SecurityException("Unauthorized: You do not own this business");
+        }
+
+        BusinessSettings settings = businessSettingsRepository.findById(businessId)
+                .orElseGet(() -> BusinessSettings.builder().businessId(businessId).business(business).build());
+
+        settings.setAutoConfirmOrders(dto.isAutoConfirmOrders());
+        settings.setWhatsappNotifications(dto.isWhatsappNotifications());
+        settings.setDefaultNegotiable(dto.isDefaultNegotiable());
+        settings.setLowStockThreshold(dto.getLowStockThreshold());
+        settings.setAutoOutOfStock(dto.isAutoOutOfStock());
+        settings.setAcceptedPaymentMethods(dto.getAcceptedPaymentMethods() != null ? dto.getAcceptedPaymentMethods() : "");
+        settings.setMerchantPaymentNumber(dto.getMerchantPaymentNumber());
+        settings.setDeliveryPricingRule(dto.getDeliveryPricingRule() != null ? dto.getDeliveryPricingRule() : "Calculated / Negotiated via WhatsApp");
+        settings.setDeliveryFlatFee(dto.getDeliveryFlatFee());
+        settings.setPaused(dto.isPaused());
+        settings.setPauseNote(dto.getPauseNote());
+        settings.setDisplayLanguage(dto.getDisplayLanguage() != null ? dto.getDisplayLanguage() : "English");
+        settings.setDataSaverMode(dto.isDataSaverMode());
+
+        return mapToBusinessSettingsDto(businessSettingsRepository.save(settings));
+    }
+
+    private BusinessSettingsDto mapToBusinessSettingsDto(BusinessSettings s) {
+        return BusinessSettingsDto.builder()
+                .businessId(s.getBusinessId())
+                .autoConfirmOrders(s.isAutoConfirmOrders())
+                .whatsappNotifications(s.isWhatsappNotifications())
+                .defaultNegotiable(s.isDefaultNegotiable())
+                .lowStockThreshold(s.getLowStockThreshold())
+                .autoOutOfStock(s.isAutoOutOfStock())
+                .acceptedPaymentMethods(s.getAcceptedPaymentMethods())
+                .merchantPaymentNumber(s.getMerchantPaymentNumber())
+                .deliveryPricingRule(s.getDeliveryPricingRule())
+                .deliveryFlatFee(s.getDeliveryFlatFee())
+                .isPaused(s.isPaused())
+                .pauseNote(s.getPauseNote())
+                .displayLanguage(s.getDisplayLanguage())
+                .dataSaverMode(s.isDataSaverMode())
+                .build();
     }
 }

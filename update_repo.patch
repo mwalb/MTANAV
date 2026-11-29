@@ -1,0 +1,44 @@
+--- frontend/composeApp/src/commonMain/kotlin/tz/mtanav/network/MtanavRepository.kt
++++ frontend/composeApp/src/commonMain/kotlin/tz/mtanav/network/MtanavRepository.kt
+@@ -107,6 +107,7 @@
+         )
+     )
+     private val mockPromotions = mutableListOf<PromotionDto>()
++    private val mockSettings = mutableMapOf<Long, BusinessSettingsDto>()
+
+     init {
+         // Seed initial Orders
+@@ -512,6 +513,32 @@
+         created
+     }
+
++    suspend fun getBusinessSettings(businessId: Long): BusinessSettingsDto = withContext(Dispatchers.Default) {
++        try {
++            val response: ApiResponseWrapper<BusinessSettingsDto> = client.get("$baseUrl/businesses/$businessId/settings") {
++                authToken?.let { header(HttpHeaders.Authorization, "Bearer $it") }
++            }.body()
++            response.data ?: mockSettings.getOrPut(businessId) { BusinessSettingsDto(businessId = businessId) }
++        } catch (e: Exception) {
++            mockSettings.getOrPut(businessId) { BusinessSettingsDto(businessId = businessId) }
++        }
++    }
++
++    suspend fun updateBusinessSettings(businessId: Long, settings: BusinessSettingsDto): BusinessSettingsDto = withContext(Dispatchers.Default) {
++        try {
++            val response: ApiResponseWrapper<BusinessSettingsDto> = client.put("$baseUrl/businesses/$businessId/settings") {
++                contentType(ContentType.Application.Json)
++                authToken?.let { header(HttpHeaders.Authorization, "Bearer $it") }
++                setBody(settings)
++            }.body()
++            val updated = response.data ?: throw Exception("Failed to update settings")
++            mockSettings[businessId] = updated
++            updated
++        } catch (e: Exception) {
++            mockSettings[businessId] = settings
++            settings
++        }
++    }
++
+     suspend fun updateBusinessProfile(
+         businessId: Long,
+         name: String,

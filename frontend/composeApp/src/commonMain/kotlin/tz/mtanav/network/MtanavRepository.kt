@@ -846,6 +846,33 @@ class MtanavRepository(private val baseUrl: String = ApiConfig.getBaseUrl()) {
         created
     }
 
+    suspend fun getBusinessSettings(businessId: Long): BusinessSettingsDto = withContext(Dispatchers.Default) {
+        try {
+            val response: ApiResponseWrapper<BusinessSettingsDto> = client.get("$baseUrl/businesses/$businessId/settings") {
+                authToken?.let { header(HttpHeaders.Authorization, "Bearer $it") }
+            }.body()
+            response.data ?: mockSettings.getOrPut(businessId) { BusinessSettingsDto(businessId = businessId) }
+        } catch (e: Exception) {
+            mockSettings.getOrPut(businessId) { BusinessSettingsDto(businessId = businessId) }
+        }
+    }
+
+    suspend fun updateBusinessSettings(businessId: Long, settings: BusinessSettingsDto): BusinessSettingsDto = withContext(Dispatchers.Default) {
+        try {
+            val response: ApiResponseWrapper<BusinessSettingsDto> = client.put("$baseUrl/businesses/$businessId/settings") {
+                contentType(ContentType.Application.Json)
+                authToken?.let { header(HttpHeaders.Authorization, "Bearer $it") }
+                setBody(settings)
+            }.body()
+            val updated = response.data ?: throw Exception("Failed to update settings")
+            mockSettings[businessId] = updated
+            updated
+        } catch (e: Exception) {
+            mockSettings[businessId] = settings
+            settings
+        }
+    }
+
     suspend fun updateBusinessProfile(
         businessId: Long,
         name: String,

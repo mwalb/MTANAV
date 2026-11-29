@@ -72,14 +72,14 @@ fun App(locationNavigator: LocationNavigator) {
                 }
                 is Screen.RegisterProduct -> {
                     if (isOwner || isAdmin) {
-                        currentScreen = Screen.OwnerPortal(initialSection = OwnerSection.PostProductService)
+                        currentScreen = Screen.OwnerPortal(initialSection = OwnerSection.MyCatalog)
                     } else {
                         currentScreen = Screen.BusinessRegistration(initialBusinessType = "Shop / Products")
                     }
                 }
                 is Screen.RegisterService -> {
                     if (isOwner || isAdmin) {
-                        currentScreen = Screen.OwnerPortal(initialSection = OwnerSection.PostProductService)
+                        currentScreen = Screen.OwnerPortal(initialSection = OwnerSection.MyCatalog)
                     } else {
                         currentScreen = Screen.BusinessRegistration(initialBusinessType = "Service Provider")
                     }
@@ -161,7 +161,7 @@ fun App(locationNavigator: LocationNavigator) {
                             } else {
                                 val roles = repository.currentUser?.roles ?: emptyList()
                                 if (roles.contains("ROLE_BUSINESS_OWNER") || roles.contains("ROLE_OWNER")) {
-                                    currentScreen = Screen.OwnerPortal(initialSection = OwnerSection.PostProductService)
+                                    currentScreen = Screen.OwnerPortal(initialSection = OwnerSection.MyCatalog)
                                 } else {
                                     currentScreen = Screen.BusinessRegistration()
                                 }
@@ -192,7 +192,7 @@ fun App(locationNavigator: LocationNavigator) {
                         val roles = user.roles
                         val isOwner = roles.contains("ROLE_BUSINESS_OWNER") || roles.contains("ROLE_OWNER") || roles.contains("ROLE_SUPER_ADMIN") || roles.contains("ROLE_ADMIN")
                         if (isOwner) {
-                            currentScreen = Screen.OwnerPortal(initialSection = OwnerSection.PostProductService)
+                            currentScreen = Screen.OwnerPortal(initialSection = OwnerSection.MyCatalog)
                         } else {
                             currentScreen = Screen.BusinessRegistration(initialBusinessType = "Shop / Products")
                         }
@@ -207,7 +207,7 @@ fun App(locationNavigator: LocationNavigator) {
                         val roles = user.roles
                         val isOwner = roles.contains("ROLE_BUSINESS_OWNER") || roles.contains("ROLE_OWNER") || roles.contains("ROLE_SUPER_ADMIN") || roles.contains("ROLE_ADMIN")
                         if (isOwner) {
-                            currentScreen = Screen.OwnerPortal(initialSection = OwnerSection.PostProductService)
+                            currentScreen = Screen.OwnerPortal(initialSection = OwnerSection.MyCatalog)
                         } else {
                             currentScreen = Screen.BusinessRegistration(initialBusinessType = "Service Provider")
                         }
@@ -444,6 +444,7 @@ fun App(locationNavigator: LocationNavigator) {
                         } else {
                             OwnerPortalScreen(
                                 repository = repository,
+                                locationNavigator = locationNavigator,
                                 initialSection = screen.initialSection,
                                 targetConversationId = screen.targetConversationId,
                                 onNavigateToPublicMap = { currentScreen = Screen.HomeMap },

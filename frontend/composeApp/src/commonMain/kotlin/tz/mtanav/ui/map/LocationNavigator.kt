@@ -5,5 +5,6 @@ expect class LocationNavigator {
     fun openPhoneCall(phoneNumber: String)
     fun openWhatsApp(phoneNumber: String, message: String)
     fun openWebsite(url: String)
+    fun getCurrentLocation(onSuccess: (latitude: Double, longitude: Double) -> Unit, onError: (message: String) -> Unit)
 }
 

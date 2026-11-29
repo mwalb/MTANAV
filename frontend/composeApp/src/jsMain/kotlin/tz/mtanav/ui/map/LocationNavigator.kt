@@ -25,6 +25,31 @@ actual class LocationNavigator {
         window.open(formattedUrl, "_blank")
     }
 
+    actual fun getCurrentLocation(
+        onSuccess: (latitude: Double, longitude: Double) -> Unit,
+        onError: (message: String) -> Unit
+    ) {
+        js("""
+            if (navigator && navigator.geolocation) {
+                navigator.geolocation.getCurrentPosition(
+                    function(position) {
+                        onSuccess(position.coords.latitude, position.coords.longitude);
+                    },
+                    function(error) {
+                        var msg = "Failed to fetch GPS location";
+                        if (error.code === 1) msg = "Location permission denied";
+                        else if (error.code === 2) msg = "Location position unavailable";
+                        else if (error.code === 3) msg = "Location request timed out";
+                        onError(msg);
+                    },
+                    { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }
+                );
+            } else {
+                onError("Geolocation is not supported by your browser");
+            }
+        """)
+    }
+
     private fun encodeUri(s: String): String = s.map { c ->
         if (c.isLetterOrDigit() || c in ".-_~") c.toString()
         else "%" + c.code.toString(16).padStart(2, '0').uppercase()

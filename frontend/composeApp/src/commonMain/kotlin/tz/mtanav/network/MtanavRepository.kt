@@ -856,10 +856,12 @@ class MtanavRepository(private val baseUrl: String = ApiConfig.getBaseUrl()) {
         websiteUrl: String? = null,
         city: String? = null,
         supportsDelivery: Boolean = true,
-        supportsPickup: Boolean = true
+        supportsPickup: Boolean = true,
+        latitude: Double? = null,
+        longitude: Double? = null
     ): BusinessDto = withContext(Dispatchers.Default) {
         val updated = try {
-            val req = mapOf(
+            val req = mutableMapOf<String, Any?>(
                 "name" to name,
                 "description" to description,
                 "address" to address,
@@ -870,6 +872,9 @@ class MtanavRepository(private val baseUrl: String = ApiConfig.getBaseUrl()) {
                 "supportsDelivery" to supportsDelivery,
                 "supportsPickup" to supportsPickup
             )
+            if (latitude != null) req["latitude"] = latitude
+            if (longitude != null) req["longitude"] = longitude
+
             val response: ApiResponseWrapper<BusinessDto> = client.put("$baseUrl/businesses/$businessId") {
                 contentType(ContentType.Application.Json)
                 authToken?.let { header(HttpHeaders.Authorization, "Bearer $it") }
@@ -889,7 +894,9 @@ class MtanavRepository(private val baseUrl: String = ApiConfig.getBaseUrl()) {
                     websiteUrl = websiteUrl,
                     city = city ?: old.city,
                     supportsDelivery = supportsDelivery,
-                    supportsPickup = supportsPickup
+                    supportsPickup = supportsPickup,
+                    latitude = latitude ?: old.latitude,
+                    longitude = longitude ?: old.longitude
                 )
                 mockBusinesses[idx] = newBiz
                 newBiz
@@ -906,8 +913,8 @@ class MtanavRepository(private val baseUrl: String = ApiConfig.getBaseUrl()) {
                     verificationStatus = "VERIFIED",
                     supportsDelivery = supportsDelivery,
                     supportsPickup = supportsPickup,
-                    latitude = -6.8182,
-                    longitude = 39.2778,
+                    latitude = latitude ?: -6.8182,
+                    longitude = longitude ?: 39.2778,
                     city = city ?: "Dar es Salaam"
                 )
             }

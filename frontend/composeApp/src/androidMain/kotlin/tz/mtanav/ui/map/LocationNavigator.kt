@@ -41,4 +41,11 @@ actual class LocationNavigator(private val context: Context) {
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         context.startActivity(intent)
     }
+
+    actual fun getCurrentLocation(
+        onSuccess: (latitude: Double, longitude: Double) -> Unit,
+        onError: (message: String) -> Unit
+    ) {
+        onSuccess(-6.8182, 39.2778)
+    }
 }

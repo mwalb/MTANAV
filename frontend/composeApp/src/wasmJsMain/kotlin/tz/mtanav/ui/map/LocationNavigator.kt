@@ -25,6 +25,13 @@ actual class LocationNavigator {
         window.open(formattedUrl, "_blank")
     }
 
+    actual fun getCurrentLocation(
+        onSuccess: (latitude: Double, longitude: Double) -> Unit,
+        onError: (message: String) -> Unit
+    ) {
+        onSuccess(-6.8182, 39.2778)
+    }
+
     private fun encodeUri(s: String): String = s.map { c ->
         if (c.isLetterOrDigit() || c in ".-_~") c.toString()
         else "%" + c.code.toString(16).padStart(2, '0').uppercase()

@@ -2,6 +2,7 @@ package tz.mtanav.ui.screens
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -102,7 +103,10 @@ fun OwnerPortalScreen(
                         address = address,
                         phone = phone,
                         logoUrl = logoUrl,
-                        websiteUrl = websiteUrl
+                        websiteUrl = websiteUrl,
+                        city = currentBiz.city,
+                        supportsDelivery = currentBiz.supportsDelivery,
+                        supportsPickup = currentBiz.supportsPickup
                     )
                     selectedBusiness = updated
                     message = "Storefront profile updated successfully!"
@@ -2020,6 +2024,41 @@ private fun OwnerProductsContent(
                                     }
                                 }
                             }
+                            
+                            // Delete/Duplicate actions
+                            Spacer(modifier = Modifier.height(10.dp))
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Button(
+                                    onClick = {
+                                        val updatedList = productList.toMutableList()
+                                        val copy = p.copy(id = (p.id * 100) + 1, productName = p.productName + " (Copy)")
+                                        updatedList.add(index + 1, copy)
+                                        productList = updatedList
+                                    },
+                                    colors = ButtonDefaults.buttonColors(containerColor = PrimaryBlue),
+                                    shape = RoundedCornerShape(8.dp),
+                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
+                                ) {
+                                    Icon(tz.mtanav.ui.components.MtanavIcons.ContentCopy, contentDescription = null, tint = SurfaceWhite, modifier = Modifier.size(14.dp))
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Text("Duplicate", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                }
+                                
+                                Button(
+                                    onClick = {
+                                        val updatedList = productList.toMutableList()
+                                        updatedList.removeAt(index)
+                                        productList = updatedList
+                                    },
+                                    colors = ButtonDefaults.buttonColors(containerColor = ErrorRed),
+                                    shape = RoundedCornerShape(8.dp),
+                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
+                                ) {
+                                    Icon(tz.mtanav.ui.components.MtanavIcons.Delete, contentDescription = null, tint = SurfaceWhite, modifier = Modifier.size(14.dp))
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Text("Delete", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                }
+                            }
 
                             // Variants & Wholesale Breakdown
                             if (p.variants.isNotEmpty()) {
@@ -2159,6 +2198,31 @@ private fun OwnerServicesContent(
                                         }
                                         Text("TSh ${s.price.toInt()}", fontWeight = FontWeight.Black, color = ActionTeal, fontSize = 15.sp)
                                     }
+                                    
+                                    // Delete/Duplicate actions
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+                                        Button(
+                                            onClick = { /* Duplicate service logic */ },
+                                            colors = ButtonDefaults.buttonColors(containerColor = PrimaryBlue),
+                                            shape = RoundedCornerShape(8.dp),
+                                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
+                                        ) {
+                                            Icon(tz.mtanav.ui.components.MtanavIcons.ContentCopy, contentDescription = null, tint = SurfaceWhite, modifier = Modifier.size(14.dp))
+                                            Spacer(modifier = Modifier.width(4.dp))
+                                            Text("Duplicate", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                        }
+                                        
+                                        Button(
+                                            onClick = { /* Delete service logic */ },
+                                            colors = ButtonDefaults.buttonColors(containerColor = ErrorRed),
+                                            shape = RoundedCornerShape(8.dp),
+                                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
+                                        ) {
+                                            Icon(tz.mtanav.ui.components.MtanavIcons.Delete, contentDescription = null, tint = SurfaceWhite, modifier = Modifier.size(14.dp))
+                                            Spacer(modifier = Modifier.width(4.dp))
+                                            Text("Delete", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                        }
+                                    }
                                 }
                             }
                             if (isDesktop && rowServices.size == 1) {
@@ -2232,6 +2296,59 @@ private fun OwnerServicesContent(
             Spacer(modifier = Modifier.height(12.dp))
             Text("Current Photos Uploaded: ${photoUsage?.currentPhotoCount ?: 1} / ${photoUsage?.maxAllowedPhotos ?: 5}", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
             Text("High-quality photos increase buyer inquiries on MTANAV by up to 3x.", fontSize = 12.sp, color = TextSecondary)
+            
+            Spacer(modifier = Modifier.height(24.dp))
+            
+            // Image upload dropzone / button
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(150.dp)
+                    .background(AppBackground, RoundedCornerShape(12.dp))
+                    .border(2.dp, Border, RoundedCornerShape(12.dp))
+                    .clickable { /* Handle photo upload */ },
+                contentAlignment = Alignment.Center
+            ) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Icon(tz.mtanav.ui.components.MtanavIcons.PhotoCamera, contentDescription = null, tint = PrimaryBlue, modifier = Modifier.size(36.dp))
+                    Text("Tap to upload new photo", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
+                    Text("JPG, PNG up to 5MB", fontSize = 12.sp, color = TextSecondary)
+                }
+            }
+            
+            Spacer(modifier = Modifier.height(24.dp))
+            
+            // Render existing photos
+            if ((business?.imageUrls?.size ?: 0) > 0) {
+                Text("Your Uploaded Photos:", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
+                Spacer(modifier = Modifier.height(12.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
+                    business?.imageUrls?.forEach { url ->
+                        Box(
+                            modifier = Modifier
+                                .size(100.dp)
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(PrimaryLight)
+                        ) {
+                            tz.mtanav.ui.components.AppImage(
+                                imageUrl = url,
+                                fallbackIcon = "🏪",
+                                categoryType = "BUSINESS",
+                                modifier = Modifier.fillMaxSize()
+                            )
+                            IconButton(
+                                onClick = { /* Delete photo logic */ },
+                                modifier = Modifier
+                                    .align(Alignment.TopEnd)
+                                    .size(24.dp)
+                                    .background(Color.Black.copy(alpha = 0.5f), RoundedCornerShape(percent = 50))
+                            ) {
+                                Icon(tz.mtanav.ui.components.MtanavIcons.Close, contentDescription = "Delete", tint = Color.White, modifier = Modifier.size(14.dp))
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 }
@@ -2309,8 +2426,26 @@ private fun OwnerServicesContent(
         Column(modifier = Modifier.padding(20.dp)) {
             Text("BUSINESS SETTINGS", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = TextSecondary)
             Spacer(modifier = Modifier.height(8.dp))
-            Text("• Automatic Order Confirmation: Enabled", fontSize = 13.sp)
-            Text("• WhatsApp Order Notifications: Active", fontSize = 13.sp)
+            var autoConfirm by remember { mutableStateOf(true) }
+            var whatsappNotifications by remember { mutableStateOf(true) }
+
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
+                Text("• Automatic Order Confirmation", fontSize = 13.sp)
+                Switch(checked = autoConfirm, onCheckedChange = { autoConfirm = it }, colors = SwitchDefaults.colors(checkedThumbColor = PrimaryDeepBlue, checkedTrackColor = HighlightGold))
+            }
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
+                Text("• WhatsApp Order Notifications", fontSize = 13.sp)
+                Switch(checked = whatsappNotifications, onCheckedChange = { whatsappNotifications = it }, colors = SwitchDefaults.colors(checkedThumbColor = PrimaryDeepBlue, checkedTrackColor = HighlightGold))
+            }
+            Spacer(modifier = Modifier.height(16.dp))
+            Button(
+                onClick = { /* Save Settings */ },
+                colors = ButtonDefaults.buttonColors(containerColor = PrimaryDeepBlue),
+                shape = RoundedCornerShape(8.dp),
+                modifier = Modifier.align(Alignment.End)
+            ) {
+                Text("Save Settings", fontWeight = FontWeight.Bold, fontSize = 12.sp)
+            }
         }
     }
 }
@@ -2371,6 +2506,9 @@ private fun OwnerServicesContent(
                 // 2-COLUMN INPUT GRID FOR DESKTOP/TABLET
                 BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
                     val isTwoColumn = maxWidth >= 540.dp
+                    
+                    val productCategories = tz.mtanav.model.MtanavTaxonomy.getAllProductSubcategories()
+                    val serviceCategories = tz.mtanav.model.MtanavTaxonomy.getAllServiceSubcategories()
 
                     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         if (isTwoColumn) {
@@ -2382,13 +2520,41 @@ private fun OwnerServicesContent(
                                     placeholder = { Text(if (itemType == "PRODUCT") "e.g., Kyela Super Rice - 25kg Bag" else "e.g., Engine Oil Change Service") },
                                     modifier = Modifier.weight(1f)
                                 )
-                                OutlinedTextField(
-                                    value = category,
-                                    onValueChange = { category = it },
-                                    label = { Text("Category") },
-                                    placeholder = { Text(if (itemType == "PRODUCT") "e.g., Cereals & Foodstuffs" else "e.g., Auto Maintenance") },
-                                    modifier = Modifier.weight(1f)
-                                )
+                                // Category Dropdown (Simplified as TextField for brevity, recommend using ExposedDropdownMenuBox)
+                                var expandedCategory by remember { mutableStateOf(false) }
+                                Box(modifier = Modifier.weight(1f)) {
+                                    OutlinedTextField(
+                                        value = category,
+                                        onValueChange = { category = it },
+                                        label = { Text("Category") },
+                                        placeholder = { Text(if (itemType == "PRODUCT") "e.g., Rice" else "e.g., Car Wash & Detailing") },
+                                        modifier = Modifier.fillMaxWidth().clickable { expandedCategory = true },
+                                        readOnly = true,
+                                        trailingIcon = {
+                                            Icon(
+                                                imageVector = tz.mtanav.ui.components.MtanavIcons.ArrowForward,
+                                                contentDescription = null,
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                        }
+                                    )
+                                    DropdownMenu(
+                                        expanded = expandedCategory,
+                                        onDismissRequest = { expandedCategory = false },
+                                        modifier = Modifier.fillMaxWidth(0.5f)
+                                    ) {
+                                        val cats = if (itemType == "PRODUCT") productCategories else serviceCategories
+                                        cats.forEach { cat ->
+                                            DropdownMenuItem(
+                                                text = { Text(cat) },
+                                                onClick = {
+                                                    category = cat
+                                                    expandedCategory = false
+                                                }
+                                            )
+                                        }
+                                    }
+                                }
                             }
 
                             Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
@@ -2415,13 +2581,40 @@ private fun OwnerServicesContent(
                                 placeholder = { Text(if (itemType == "PRODUCT") "e.g., Kyela Super Rice - 25kg Bag" else "e.g., Engine Oil Change Service") },
                                 modifier = Modifier.fillMaxWidth()
                             )
-                            OutlinedTextField(
-                                value = category,
-                                onValueChange = { category = it },
-                                label = { Text("Category") },
-                                placeholder = { Text(if (itemType == "PRODUCT") "e.g., Cereals & Foodstuffs" else "e.g., Auto Maintenance") },
-                                modifier = Modifier.fillMaxWidth()
-                            )
+                            var expandedCategory by remember { mutableStateOf(false) }
+                            Box(modifier = Modifier.fillMaxWidth()) {
+                                OutlinedTextField(
+                                    value = category,
+                                    onValueChange = { category = it },
+                                    label = { Text("Category") },
+                                    placeholder = { Text(if (itemType == "PRODUCT") "e.g., Rice" else "e.g., Car Wash & Detailing") },
+                                    modifier = Modifier.fillMaxWidth().clickable { expandedCategory = true },
+                                    readOnly = true,
+                                    trailingIcon = {
+                                        Icon(
+                                            imageVector = tz.mtanav.ui.components.MtanavIcons.ArrowForward,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    }
+                                )
+                                DropdownMenu(
+                                    expanded = expandedCategory,
+                                    onDismissRequest = { expandedCategory = false },
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    val cats = if (itemType == "PRODUCT") productCategories else serviceCategories
+                                    cats.forEach { cat ->
+                                        DropdownMenuItem(
+                                            text = { Text(cat) },
+                                            onClick = {
+                                                category = cat
+                                                expandedCategory = false
+                                            }
+                                        )
+                                    }
+                                }
+                            }
                             OutlinedTextField(
                                 value = priceText,
                                 onValueChange = { priceText = it },

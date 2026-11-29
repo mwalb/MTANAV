@@ -34,4 +34,5 @@ public class CreateBusinessRequest {
     private String street;
     private String landmark;
     private String logoUrl;
+    private String websiteUrl;
 }

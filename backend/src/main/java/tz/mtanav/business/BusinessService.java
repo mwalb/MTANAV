@@ -271,6 +271,7 @@ public class BusinessService {
                 .street(request.getStreet())
                 .landmark(request.getLandmark())
                 .logoUrl(request.getLogoUrl())
+                .websiteUrl(request.getWebsiteUrl())
                 .rating(0.0)
                 .reviewCount(0)
                 .paidPhotoAllowance(0)
@@ -422,10 +423,40 @@ public class BusinessService {
                 .street(b.getStreet())
                 .landmark(b.getLandmark())
                 .logoUrl(b.getLogoUrl())
+                .websiteUrl(b.getWebsiteUrl())
                 .rating(b.getRating())
                 .reviewCount(b.getReviewCount())
                 .paidPhotoAllowance(b.getPaidPhotoAllowance())
                 .imageUrls(imageUrls)
                 .build();
+    }
+
+    @Transactional
+    public BusinessDto updateBusinessProfile(Long ownerId, Long businessId, CreateBusinessRequest request) {
+        Business business = businessRepository.findById(businessId)
+                .orElseThrow(() -> new IllegalArgumentException("Business not found: " + businessId));
+
+        if (!business.getOwner().getId().equals(ownerId)) {
+            throw new SecurityException("Unauthorized: You do not own this business");
+        }
+
+        if (request.getName() != null && !request.getName().isBlank()) {
+            business.setName(request.getName());
+        }
+        business.setDescription(request.getDescription());
+        business.setPhone(request.getPhone());
+        if (request.getAddress() != null && !request.getAddress().isBlank()) {
+            business.setAddress(request.getAddress());
+        }
+        if (request.getCity() != null && !request.getCity().isBlank()) {
+            business.setCity(request.getCity());
+        }
+        business.setLogoUrl(request.getLogoUrl());
+        business.setWebsiteUrl(request.getWebsiteUrl());
+        business.setSupportsDelivery(request.isSupportsDelivery());
+        business.setSupportsPickup(request.isSupportsPickup());
+
+        Business saved = businessRepository.save(business);
+        return mapToBusinessDto(saved);
     }
 }

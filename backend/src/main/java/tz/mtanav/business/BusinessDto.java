@@ -33,6 +33,7 @@ public class BusinessDto {
     private String street;
     private String landmark;
     private String logoUrl;
+    private String websiteUrl;
     private Double rating;
     private Integer reviewCount;
     private Integer paidPhotoAllowance;

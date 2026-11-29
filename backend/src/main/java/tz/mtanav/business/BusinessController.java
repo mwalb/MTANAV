@@ -76,6 +76,14 @@ public class BusinessController {
         return ResponseEntity.ok(ApiResponse.success(businessService.createBusiness(user.getId(), request), "Business created successfully"));
     }
 
+    @PutMapping("/{id}")
+    public ResponseEntity<ApiResponse<BusinessDto>> updateBusiness(
+            @AuthenticationPrincipal UserPrincipal user,
+            @PathVariable Long id,
+            @RequestBody CreateBusinessRequest request) {
+        return ResponseEntity.ok(ApiResponse.success(businessService.updateBusinessProfile(user.getId(), id, request), "Business updated successfully"));
+    }
+
     @GetMapping("/{id}/photo-usage")
     public ResponseEntity<ApiResponse<PhotoUsageDto>> getPhotoUsage(@PathVariable Long id) {
         return ResponseEntity.ok(ApiResponse.success(businessService.getPhotoUsage(id)));

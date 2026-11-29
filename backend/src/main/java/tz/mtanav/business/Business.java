@@ -85,6 +85,9 @@ public class Business {
     @Column(name = "logo_url", length = 500)
     private String logoUrl;
 
+    @Column(name = "website_url", length = 300)
+    private String websiteUrl;
+
     @Builder.Default
     private Double rating = 0.0;
 

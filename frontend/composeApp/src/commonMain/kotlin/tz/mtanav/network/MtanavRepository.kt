@@ -662,7 +662,9 @@ class MtanavRepository(private val baseUrl: String = ApiConfig.getBaseUrl()) {
         description: String,
         price: Double,
         stock: Int,
-        variants: List<ProductVariantDto>
+        variants: List<ProductVariantDto>,
+        isNegotiable: Boolean = false,
+        imageUrl: String? = null
     ): BusinessProductDto = withContext(Dispatchers.Default) {
         val newProduct = BusinessProductDto(
             id = (mockProducts.size + 100).toLong(),
@@ -673,10 +675,59 @@ class MtanavRepository(private val baseUrl: String = ApiConfig.getBaseUrl()) {
             productDescription = description,
             price = price,
             availableQuantity = stock,
+            availabilityStatus = if (stock <= 0) "OUT_OF_STOCK" else "IN_STOCK",
+            isNegotiable = isNegotiable,
+            imageUrl = imageUrl,
             variants = variants
         )
         mockProducts.add(newProduct)
         newProduct
+    }
+
+    suspend fun updateProduct(
+        productId: Long,
+        name: String,
+        description: String,
+        price: Double,
+        stock: Int,
+        variants: List<ProductVariantDto>,
+        isNegotiable: Boolean = false,
+        imageUrl: String? = null
+    ): BusinessProductDto = withContext(Dispatchers.Default) {
+        val idx = mockProducts.indexOfFirst { it.id == productId }
+        if (idx != -1) {
+            val old = mockProducts[idx]
+            val updated = old.copy(
+                productName = name,
+                productDescription = description,
+                price = price,
+                availableQuantity = stock,
+                availabilityStatus = if (stock <= 0) "OUT_OF_STOCK" else "IN_STOCK",
+                isNegotiable = isNegotiable,
+                imageUrl = imageUrl ?: old.imageUrl,
+                variants = variants
+            )
+            mockProducts[idx] = updated
+            updated
+        } else {
+            throw Exception("Product not found")
+        }
+    }
+
+    suspend fun deleteProduct(productId: Long): Boolean = withContext(Dispatchers.Default) {
+        mockProducts.removeAll { it.id == productId }
+        true
+    }
+
+    suspend fun duplicateProduct(productId: Long): BusinessProductDto = withContext(Dispatchers.Default) {
+        val original = mockProducts.firstOrNull { it.id == productId }
+            ?: throw Exception("Product not found")
+        val copy = original.copy(
+            id = (mockProducts.size + 101).toLong(),
+            productName = "${original.productName} (Copy)"
+        )
+        mockProducts.add(copy)
+        copy
     }
 
     suspend fun createService(
@@ -685,7 +736,8 @@ class MtanavRepository(private val baseUrl: String = ApiConfig.getBaseUrl()) {
         name: String,
         description: String,
         price: Double,
-        durationMinutes: Int
+        durationMinutes: Int,
+        serviceIcon: String? = null
     ): BusinessServiceDto = withContext(Dispatchers.Default) {
         val newService = BusinessServiceDto(
             id = (mockServices.size + 100).toLong(),
@@ -696,10 +748,52 @@ class MtanavRepository(private val baseUrl: String = ApiConfig.getBaseUrl()) {
             serviceDescription = description,
             price = price,
             durationMinutes = durationMinutes,
+            serviceIcon = serviceIcon,
             available = true
         )
         mockServices.add(newService)
         newService
+    }
+
+    suspend fun updateService(
+        serviceId: Long,
+        name: String,
+        description: String,
+        price: Double,
+        durationMinutes: Int,
+        serviceIcon: String? = null
+    ): BusinessServiceDto = withContext(Dispatchers.Default) {
+        val idx = mockServices.indexOfFirst { it.id == serviceId }
+        if (idx != -1) {
+            val old = mockServices[idx]
+            val updated = old.copy(
+                serviceName = name,
+                serviceDescription = description,
+                price = price,
+                durationMinutes = durationMinutes,
+                serviceIcon = serviceIcon ?: old.serviceIcon
+            )
+            mockServices[idx] = updated
+            updated
+        } else {
+            throw Exception("Service not found")
+        }
+    }
+
+    suspend fun deleteService(serviceId: Long): Boolean = withContext(Dispatchers.Default) {
+        mockServices.removeAll { it.id == serviceId }
+        true
+    }
+
+    suspend fun duplicateService(serviceId: Long): BusinessServiceDto = withContext(Dispatchers.Default) {
+        val original = mockServices.firstOrNull { it.id == serviceId }
+            ?: throw Exception("Service not found")
+        val copy = original.copy(
+            id = (mockServices.size + 101).toLong(),
+            serviceName = "${original.serviceName} (Copy)"
+        )
+        mockServices.add(copy)
+        copy
     }
 
     suspend fun getMyBusinesses(): List<BusinessDto> = withContext(Dispatchers.Default) {
@@ -759,7 +853,10 @@ class MtanavRepository(private val baseUrl: String = ApiConfig.getBaseUrl()) {
         address: String,
         phone: String?,
         logoUrl: String?,
-        websiteUrl: String? = null
+        websiteUrl: String? = null,
+        city: String? = null,
+        supportsDelivery: Boolean = true,
+        supportsPickup: Boolean = true
     ): BusinessDto = withContext(Dispatchers.Default) {
         val updated = try {
             val req = mapOf(
@@ -768,7 +865,10 @@ class MtanavRepository(private val baseUrl: String = ApiConfig.getBaseUrl()) {
                 "address" to address,
                 "phone" to phone,
                 "logoUrl" to logoUrl,
-                "websiteUrl" to websiteUrl
+                "websiteUrl" to websiteUrl,
+                "city" to (city ?: "Dar es Salaam"),
+                "supportsDelivery" to supportsDelivery,
+                "supportsPickup" to supportsPickup
             )
             val response: ApiResponseWrapper<BusinessDto> = client.put("$baseUrl/businesses/$businessId") {
                 contentType(ContentType.Application.Json)
@@ -786,7 +886,10 @@ class MtanavRepository(private val baseUrl: String = ApiConfig.getBaseUrl()) {
                     address = address,
                     phone = phone,
                     logoUrl = logoUrl,
-                    websiteUrl = websiteUrl
+                    websiteUrl = websiteUrl,
+                    city = city ?: old.city,
+                    supportsDelivery = supportsDelivery,
+                    supportsPickup = supportsPickup
                 )
                 mockBusinesses[idx] = newBiz
                 newBiz
@@ -801,15 +904,53 @@ class MtanavRepository(private val baseUrl: String = ApiConfig.getBaseUrl()) {
                     logoUrl = logoUrl,
                     websiteUrl = websiteUrl,
                     verificationStatus = "VERIFIED",
-                    supportsDelivery = true,
-                    supportsPickup = true,
+                    supportsDelivery = supportsDelivery,
+                    supportsPickup = supportsPickup,
                     latitude = -6.8182,
                     longitude = 39.2778,
-                    city = "Dar es Salaam"
+                    city = city ?: "Dar es Salaam"
                 )
             }
         }
         updated
+    }
+
+    suspend fun addBusinessPhotoUrl(businessId: Long, imageUrl: String): BusinessDto = withContext(Dispatchers.Default) {
+        val biz = mockBusinesses.firstOrNull { it.id == businessId }
+        val updatedImages = (biz?.imageUrls ?: listOf("https://images.unsplash.com/photo-1555396273-367ea4eb4db5?auto=format&fit=crop&w=600&q=80")) + imageUrl
+        val idx = mockBusinesses.indexOfFirst { it.id == businessId }
+        if (idx != -1) {
+            val updated = mockBusinesses[idx].copy(imageUrls = updatedImages)
+            mockBusinesses[idx] = updated
+            updated
+        } else {
+            BusinessDto(
+                id = businessId,
+                ownerId = currentUser?.id ?: 2L,
+                name = "My Shop",
+                verificationStatus = "VERIFIED",
+                supportsDelivery = true,
+                supportsPickup = true,
+                latitude = -6.8182,
+                longitude = 39.2778,
+                address = "Kariakoo",
+                city = "Dar es Salaam",
+                imageUrls = updatedImages
+            )
+        }
+    }
+
+    suspend fun deleteBusinessPhotoUrl(businessId: Long, imageUrl: String): BusinessDto = withContext(Dispatchers.Default) {
+        val idx = mockBusinesses.indexOfFirst { it.id == businessId }
+        if (idx != -1) {
+            val old = mockBusinesses[idx]
+            val updatedList = old.imageUrls.filter { it != imageUrl }
+            val updated = old.copy(imageUrls = updatedList)
+            mockBusinesses[idx] = updated
+            updated
+        } else {
+            throw Exception("Business not found")
+        }
     }
 
     suspend fun getPhotoUsage(businessId: Long): PhotoUsageDto = withContext(Dispatchers.Default) {

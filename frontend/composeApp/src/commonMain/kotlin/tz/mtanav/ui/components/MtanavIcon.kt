@@ -164,6 +164,45 @@ object MtanavIcons {
         verticalLineTo(20f)
         close()
     }
+    
+    val ViewModule: ImageVector = buildSvgIcon("ViewModule") {
+        moveTo(4f, 11f)
+        horizontalLineTo(9f)
+        verticalLineTo(5f)
+        horizontalLineTo(4f)
+        verticalLineTo(11f)
+        close()
+        moveTo(4f, 18f)
+        horizontalLineTo(9f)
+        verticalLineTo(12f)
+        horizontalLineTo(4f)
+        verticalLineTo(18f)
+        close()
+        moveTo(10f, 18f)
+        horizontalLineTo(15f)
+        verticalLineTo(12f)
+        horizontalLineTo(10f)
+        verticalLineTo(18f)
+        close()
+        moveTo(16f, 18f)
+        horizontalLineTo(21f)
+        verticalLineTo(12f)
+        horizontalLineTo(16f)
+        verticalLineTo(18f)
+        close()
+        moveTo(10f, 11f)
+        horizontalLineTo(15f)
+        verticalLineTo(5f)
+        horizontalLineTo(10f)
+        verticalLineTo(11f)
+        close()
+        moveTo(16f, 5f)
+        verticalLineTo(11f)
+        horizontalLineTo(21f)
+        verticalLineTo(5f)
+        horizontalLineTo(16f)
+        close()
+    }
 
     val LocationOn: ImageVector = buildSvgIcon("LocationOn") {
         moveTo(12f, 2f)
@@ -767,6 +806,57 @@ object MtanavIcons {
         verticalLineTo(9f)
         horizontalLineTo(19f)
         verticalLineTo(20f)
+        close()
+    }
+
+    val PhotoCamera: ImageVector = buildSvgIcon("PhotoCamera") {
+        moveTo(12f, 12f)
+        curveTo(13.66f, 12f, 15f, 10.66f, 15f, 9f)
+        curveTo(15f, 7.34f, 13.66f, 6f, 12f, 6f)
+        curveTo(10.34f, 6f, 9f, 7.34f, 9f, 9f)
+        curveTo(9f, 10.66f, 10.34f, 12f, 12f, 12f)
+        close()
+        moveTo(9f, 2f)
+        lineTo(7.17f, 4f)
+        horizontalLineTo(4f)
+        curveTo(2.9f, 4f, 2f, 4.9f, 2f, 6f)
+        verticalLineTo(18f)
+        curveTo(2f, 19.1f, 2.9f, 20f, 4f, 20f)
+        horizontalLineTo(20f)
+        curveTo(21.1f, 20f, 22f, 19.1f, 22f, 18f)
+        verticalLineTo(6f)
+        curveTo(22f, 4.9f, 21.1f, 4f, 20f, 4f)
+        horizontalLineTo(16.83f)
+        lineTo(15f, 2f)
+        horizontalLineTo(9f)
+        close()
+    }
+
+    val Settings: ImageVector = Build
+    val Package: ImageVector = ShoppingCart
+
+    val Verified: ImageVector = CheckCircle
+    val Published: ImageVector = ViewModule
+
+    val ContentCopy: ImageVector = buildSvgIcon("ContentCopy") {
+        moveTo(16f, 1f)
+        horizontalLineTo(4f)
+        curveTo(2.9f, 1f, 2f, 1.9f, 2f, 3f)
+        verticalLineTo(17f)
+        horizontalLineTo(4f)
+        verticalLineTo(3f)
+        horizontalLineTo(16f)
+        verticalLineTo(1f)
+        close()
+        moveTo(19f, 5f)
+        horizontalLineTo(8f)
+        curveTo(6.9f, 5f, 6f, 5.9f, 6f, 7f)
+        verticalLineTo(21f)
+        curveTo(6f, 22.1f, 6.9f, 23f, 8f, 23f)
+        horizontalLineTo(19f)
+        curveTo(20.1f, 23f, 21f, 22.1f, 21f, 21f)
+        verticalLineTo(7f)
+        curveTo(21f, 5.9f, 20.1f, 5f, 19f, 5f)
         close()
     }
 

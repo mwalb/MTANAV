@@ -58,6 +58,7 @@ CREATE TABLE businesses (
     street VARCHAR(150),
     landmark VARCHAR(150),
     logo_url VARCHAR(500),
+    website_url VARCHAR(300),
     rating DOUBLE PRECISION DEFAULT 0.0,
     review_count INT DEFAULT 0,
     created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,

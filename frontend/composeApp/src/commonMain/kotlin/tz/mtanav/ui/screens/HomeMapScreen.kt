@@ -1,25 +1,50 @@
 package tz.mtanav.ui.screens
 
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.input.key.*
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import tz.mtanav.model.*
 import tz.mtanav.network.MtanavRepository
-import tz.mtanav.theme.*
-import tz.mtanav.ui.components.MtanavIcons
-import tz.mtanav.ui.components.Sidebar
+import tz.mtanav.theme.AppBackground
+import tz.mtanav.theme.SurfaceWhite
+import tz.mtanav.theme.TextPrimary
+import tz.mtanav.theme.TextSecondary
+import tz.mtanav.ui.components.*
 import tz.mtanav.ui.map.LocationNavigator
 import tz.mtanav.ui.map.MapCanvas
+import tz.mtanav.util.FormattingUtils
+
+private enum class MobileSheetSnap {
+    PEEK,
+    HALF,
+    FULL
+}
 
 @Composable
 fun HomeMapScreen(
@@ -38,14 +63,13 @@ fun HomeMapScreen(
     onRegisterServiceRequested: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
+    val language = MtanavLocale.current
+
     var sidebarMode by remember { mutableStateOf<SidebarMode>(SidebarMode.Explore) }
     var searchQuery by remember { mutableStateOf("") }
-    var productSearchQuery by remember { mutableStateOf("") }
-    var serviceSearchQuery by remember { mutableStateOf("") }
     var filterState by remember { mutableStateOf(FilterState()) }
+    var showFilterModal by remember { mutableStateOf(false) }
 
-    var quickProducts by remember { mutableStateOf<List<QuickProductDto>>(emptyList()) }
-    var quickServices by remember { mutableStateOf<List<CategoryDto>>(emptyList()) }
     var allProducts by remember { mutableStateOf<List<ProductDto>>(emptyList()) }
     var allServices by remember { mutableStateOf<List<CategoryDto>>(emptyList()) }
 
@@ -55,7 +79,14 @@ fun HomeMapScreen(
     var error by remember { mutableStateOf<String?>(null) }
 
     var currentUser by remember { mutableStateOf(repository.currentUser) }
-    var drawerOpen by remember { mutableStateOf(false) }
+
+    // Mobile search suggestions state
+    var mobileSuggestions by remember { mutableStateOf<List<SearchSuggestionDto>>(emptyList()) }
+    var showMobileSuggestions by remember { mutableStateOf(false) }
+    var isMobileSuggestionsLoading by remember { mutableStateOf(false) }
+
+    // Mobile bottom sheet snap state
+    var mobileSheetSnap by remember { mutableStateOf(MobileSheetSnap.PEEK) }
 
     val coroutineScope = rememberCoroutineScope()
 
@@ -67,30 +98,29 @@ fun HomeMapScreen(
             isLoading = true
             error = null
             try {
-                val productId: Long?
-                val serviceId: Long?
-                val query: String?
+                var productId: Long? = null
+                var serviceId: Long? = null
+                var query: String? = null
+                var keywords: List<String>? = null
 
                 when (mode) {
+                    is SidebarMode.AllProducts -> {
+                        keywords = mode.selectedCategory?.keywords
+                    }
+                    is SidebarMode.AllServices -> {
+                        keywords = mode.selectedCategory?.keywords
+                    }
                     is SidebarMode.ProductResults -> {
                         productId = mode.productId
-                        serviceId = null
-                        query = null
                     }
                     is SidebarMode.ServiceResults -> {
-                        productId = null
                         serviceId = mode.serviceId
-                        query = null
                     }
                     is SidebarMode.QueryResults -> {
-                        productId = null
-                        serviceId = null
                         query = mode.query
                     }
-                    else -> {
-                        productId = null
-                        serviceId = null
-                        query = if (searchQuery.isNotBlank()) searchQuery else null
+                    SidebarMode.Explore -> {
+                        query = searchQuery.takeIf { it.isNotBlank() }
                     }
                 }
 
@@ -110,15 +140,42 @@ fun HomeMapScreen(
                     verifiedOnly = filters.verifiedOnly,
                     promotionsOnly = filters.promotionsOnly,
                     minRating = filters.minRating,
-                    sort = filters.sortOption
+                    sort = filters.sortOption,
+                    keywords = keywords
                 )
 
                 businesses = dtos.map { it.toMapBusiness() }
-                selectedBusiness = businesses.firstOrNull()
+                selectedBusiness = null
             } catch (e: Exception) {
-                error = "Failed to load businesses. Please try again."
+                error = MtanavStrings.failedToLoad(language)
             } finally {
                 isLoading = false
+            }
+        }
+    }
+
+    fun launchWhatsApp(business: MapBusiness) {
+        val known = business.whatsapp?.takeIf { it.isNotBlank() } ?: business.phone?.takeIf { it.isNotBlank() }
+        val itemName = business.matchingProduct ?: business.matchingService
+        val message = MtanavStrings.whatsappInquiryMessage(business.name, itemName, language)
+        if (known != null) {
+            locationNavigator.openWhatsApp(MtanavStrings.normalizeTzPhone(known), message)
+        } else {
+            coroutineScope.launch {
+                val resolved = repository.getBusinessPhone(business.id) ?: "+255711000001"
+                locationNavigator.openWhatsApp(MtanavStrings.normalizeTzPhone(resolved), message)
+            }
+        }
+    }
+
+    fun launchCall(business: MapBusiness) {
+        val known = business.phone?.takeIf { it.isNotBlank() } ?: business.whatsapp?.takeIf { it.isNotBlank() }
+        if (known != null) {
+            locationNavigator.openPhoneCall(MtanavStrings.normalizeTzPhone(known))
+        } else {
+            coroutineScope.launch {
+                val resolved = repository.getBusinessPhone(business.id) ?: "+255711000001"
+                locationNavigator.openPhoneCall(MtanavStrings.normalizeTzPhone(resolved))
             }
         }
     }
@@ -126,21 +183,34 @@ fun HomeMapScreen(
     LaunchedEffect(Unit) {
         isLoading = true
         try {
-            quickProducts = repository.getQuickProducts()
-            quickServices = repository.getQuickServices()
             allProducts = repository.getAllProducts()
             allServices = repository.getAllServices()
             loadBusinesses(SidebarMode.Explore, filterState)
         } catch (e: Exception) {
-            error = "Could not initialize data."
+            error = MtanavStrings.failedToLoad(language)
         } finally {
             isLoading = false
         }
     }
 
+    LaunchedEffect(searchQuery) {
+        val trimmed = searchQuery.trim()
+        if (trimmed.length >= 2) {
+            isMobileSuggestionsLoading = true
+            delay(260)
+            mobileSuggestions = repository.getSearchSuggestions(trimmed)
+            isMobileSuggestionsLoading = false
+        } else {
+            mobileSuggestions = emptyList()
+            showMobileSuggestions = false
+            isMobileSuggestionsLoading = false
+        }
+    }
+
     fun handleSearchSubmit() {
-        if (searchQuery.isBlank()) return
         val q = searchQuery.trim()
+        if (q.isEmpty()) return
+        showMobileSuggestions = false
 
         val matchingProduct = allProducts.firstOrNull { it.name.equals(q, ignoreCase = true) }
         val matchingService = allServices.firstOrNull { it.name.equals(q, ignoreCase = true) }
@@ -163,171 +233,107 @@ fun HomeMapScreen(
         loadBusinesses(newMode, filterState)
     }
 
+    fun handleSuggestionSelected(suggestion: SearchSuggestionDto) {
+        showMobileSuggestions = false
+        when (suggestion.type.uppercase()) {
+            "PRODUCT" -> {
+                val pId = suggestion.targetId ?: suggestion.id
+                val newMode = SidebarMode.ProductResults(
+                    productId = pId,
+                    productName = suggestion.name,
+                    icon = "📦"
+                )
+                sidebarMode = newMode
+                loadBusinesses(newMode, filterState)
+            }
+            "SERVICE" -> {
+                val sId = suggestion.targetId ?: suggestion.id
+                val newMode = SidebarMode.ServiceResults(
+                    serviceId = sId,
+                    serviceName = suggestion.name,
+                    icon = "⚙️"
+                )
+                sidebarMode = newMode
+                loadBusinesses(newMode, filterState)
+            }
+            "BUSINESS" -> {
+                val bId = suggestion.businessId ?: suggestion.id
+                onViewShopClicked(bId, null, null)
+            }
+            else -> {
+                searchQuery = suggestion.name
+                handleSearchSubmit()
+            }
+        }
+    }
+
     fun handleBackNavigation() {
         val newMode = when (sidebarMode) {
-            is SidebarMode.ProductResults -> SidebarMode.AllProducts
-            is SidebarMode.ServiceResults -> SidebarMode.AllServices
+            is SidebarMode.ProductResults -> SidebarMode.AllProducts()
+            is SidebarMode.ServiceResults -> SidebarMode.AllServices()
             is SidebarMode.AllProducts -> SidebarMode.Explore
             is SidebarMode.AllServices -> SidebarMode.Explore
             is SidebarMode.QueryResults -> SidebarMode.Explore
-            SidebarMode.FilterPanel -> {
-                if (filterState.category == "Products") SidebarMode.AllProducts
-                else if (filterState.category == "Services") SidebarMode.AllServices
-                else SidebarMode.Explore
-            }
             SidebarMode.Explore -> SidebarMode.Explore
         }
         sidebarMode = newMode
+        searchQuery = ""
         loadBusinesses(newMode, filterState)
     }
 
-    BoxWithConstraints(
-        modifier = modifier
-            .fillMaxSize()
-            .onKeyEvent { event ->
-                if (drawerOpen && event.type == KeyEventType.KeyDown && event.key == Key.Escape) {
-                    drawerOpen = false
-                    true
-                } else {
-                    false
-                }
-            }
-    ) {
+    val activeFilterTitle = when (val mode = sidebarMode) {
+        is SidebarMode.AllProducts -> mode.selectedCategory?.label(language) ?: MtanavStrings.products(language)
+        is SidebarMode.AllServices -> mode.selectedCategory?.label(language) ?: MtanavStrings.services(language)
+        is SidebarMode.ProductResults -> mode.productName
+        is SidebarMode.ServiceResults -> mode.serviceName
+        is SidebarMode.QueryResults -> mode.query
+        SidebarMode.Explore -> filterState.neighbourhood ?: filterState.district ?: filterState.region
+    }
+
+    BoxWithConstraints(modifier = modifier.fillMaxSize()) {
         val isDesktop = maxWidth >= 1024.dp
 
         if (isDesktop) {
-            // DESKTOP LAYOUT (>= 1024px):
-            // In HTML flexbox, #compose-root.with-map is fixed 384px on left, #map-root is flex: 1 on right.
-            // Compose canvas fills #compose-root (384px) rendering ONLY the Sidebar!
-            // MapCanvas initializes native Google Maps in #map-root. ZERO Compose overlay or icons on the map!
-            Box(modifier = Modifier.fillMaxSize()) {
-                MapCanvas(
-                    businesses = businesses,
-                    selectedBusiness = selectedBusiness,
-                    activeFilterTitle = when (val mode = sidebarMode) {
-                        is SidebarMode.ProductResults -> mode.productName
-                        is SidebarMode.ServiceResults -> mode.serviceName
-                        is SidebarMode.QueryResults -> mode.query
-                        SidebarMode.FilterPanel -> filterState.subcategory ?: filterState.category ?: filterState.neighbourhood ?: "Filtered Locations"
-                        else -> filterState.subcategory ?: filterState.category ?: filterState.neighbourhood
-                    },
-                    onMarkerSelected = { business -> selectedBusiness = business },
-                    onViewShopClicked = { businessId ->
-                        val activeProductId = (sidebarMode as? SidebarMode.ProductResults)?.productId
-                        val activeServiceId = (sidebarMode as? SidebarMode.ServiceResults)?.serviceId
-                        onViewShopClicked(businessId, activeProductId, activeServiceId)
-                    },
-                    onNavigateClicked = { target ->
-                        locationNavigator.launchGoogleMapsNavigation(
-                            latitude = target.latitude,
-                            longitude = target.longitude,
-                            businessName = target.name
-                        )
-                    },
-                    onHamburgerClicked = {},
-                    onSearchClicked = {},
-                    onOpenProductsRequested = {
-                        sidebarMode = SidebarMode.AllProducts
-                        loadBusinesses(SidebarMode.AllProducts, filterState)
-                    },
-                    onOpenServicesRequested = {
-                        sidebarMode = SidebarMode.AllServices
-                        loadBusinesses(SidebarMode.AllServices, filterState)
-                    },
-                    onOpenPromotionsRequested = onOpenPromotionsRequested,
-                    onOpenJobsRequested = onOpenJobsRequested,
-                    onOpenEarnRequested = onOpenEarnRequested,
-                    onSearchSubmitted = { query ->
-                        if (query.isNotBlank()) {
-                            searchQuery = query
-                            handleSearchSubmit()
-                        }
-                    },
-                    onAuthRequested = onAuthRequested,
-                    isDrawerOpen = true,
-                    modifier = Modifier.fillMaxSize()
-                )
-
+            // ============================================================
+            // DESKTOP LAYOUT (>= 1024dp): Fixed 360dp Sidebar + Map + Marker Popup Card
+            // ============================================================
+            Row(modifier = Modifier.fillMaxSize()) {
                 Sidebar(
                     sidebarMode = sidebarMode,
+                    language = language,
                     currentUser = currentUser,
                     repository = repository,
-                    allProducts = allProducts,
-                    allServices = allServices,
                     filterState = filterState,
                     searchQuery = searchQuery,
-                    productSearchQuery = productSearchQuery,
-                    serviceSearchQuery = serviceSearchQuery,
-                    resultCount = businesses.size,
+                    businesses = businesses,
+                    selectedBusiness = selectedBusiness,
                     isLoading = isLoading,
                     error = error,
-                    onCloseDrawerRequested = null,
+                    onLanguageChange = { MtanavLocale.current = it },
                     onSearchQueryChange = { searchQuery = it },
-                    onProductSearchQueryChange = { productSearchQuery = it },
-                    onServiceSearchQueryChange = { serviceSearchQuery = it },
                     onSearchSubmitted = { handleSearchSubmit() },
+                    onSuggestionSelected = { handleSuggestionSelected(it) },
+                    onOpenFilters = { showFilterModal = true },
                     onModeChange = { mode ->
                         sidebarMode = mode
                         loadBusinesses(mode, filterState)
                     },
-                    onProductSelected = { product ->
-                        val newMode = SidebarMode.ProductResults(
-                            productId = product.id,
-                            productName = product.name,
-                            icon = product.quickProductIcon ?: "📦"
-                        )
-                        sidebarMode = newMode
-                        loadBusinesses(newMode, filterState)
-                    },
-                    onServiceSelected = { service ->
-                        val newMode = SidebarMode.ServiceResults(
-                            serviceId = service.id,
-                            serviceName = service.name,
-                            icon = service.icon ?: "⚙️"
-                        )
-                        sidebarMode = newMode
-                        loadBusinesses(newMode, filterState)
-                    },
-                    onSuggestionSelected = { suggestion ->
-                        when (suggestion.type.uppercase()) {
-                            "PRODUCT" -> {
-                                val pId = suggestion.targetId ?: suggestion.id
-                                val newMode = SidebarMode.ProductResults(
-                                    productId = pId,
-                                    productName = suggestion.name,
-                                    icon = "📦"
-                                )
-                                sidebarMode = newMode
-                                loadBusinesses(newMode, filterState)
-                            }
-                            "SERVICE" -> {
-                                val sId = suggestion.targetId ?: suggestion.id
-                                val newMode = SidebarMode.ServiceResults(
-                                    serviceId = sId,
-                                    serviceName = suggestion.name,
-                                    icon = "⚙️"
-                                )
-                                sidebarMode = newMode
-                                loadBusinesses(newMode, filterState)
-                            }
-                            "BUSINESS" -> {
-                                val bId = suggestion.businessId ?: suggestion.id
-                                onViewShopClicked(bId, null, null)
-                            }
-                            else -> {
-                                searchQuery = suggestion.name
-                                handleSearchSubmit()
-                            }
-                        }
-                    },
-                    onApplyFilter = { newFilterState ->
-                        filterState = newFilterState
-                        loadBusinesses(sidebarMode, newFilterState)
-                    },
+                    onBusinessClicked = { biz -> selectedBusiness = biz },
+                    onWhatsAppClicked = { biz -> launchWhatsApp(biz) },
+                    onCallClicked = { biz -> launchCall(biz) },
                     onClearFilters = {
                         filterState = FilterState()
-                        loadBusinesses(sidebarMode, FilterState())
+                        searchQuery = ""
+                        val resetMode = when (sidebarMode) {
+                            is SidebarMode.AllProducts -> SidebarMode.AllProducts(null)
+                            is SidebarMode.AllServices -> SidebarMode.AllServices(null)
+                            is SidebarMode.QueryResults -> SidebarMode.Explore
+                            else -> sidebarMode
+                        }
+                        sidebarMode = resetMode
+                        loadBusinesses(resetMode, FilterState())
                     },
+                    onRetry = { loadBusinesses(sidebarMode, filterState) },
                     onBackClicked = { handleBackNavigation() },
                     onAuthRequested = onAuthRequested,
                     onOwnerDashboardRequested = onOpenOwnerDashboard,
@@ -341,25 +347,127 @@ fun HomeMapScreen(
                     onOpenJobsRequested = onOpenJobsRequested,
                     onOpenPromotionsRequested = onOpenPromotionsRequested,
                     onOpenEarnRequested = onOpenEarnRequested,
-                    modifier = Modifier.fillMaxSize()
+                    modifier = Modifier.width(360.dp).fillMaxHeight()
                 )
+
+                Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
+                    MapCanvas(
+                        businesses = businesses,
+                        selectedBusiness = selectedBusiness,
+                        activeFilterTitle = activeFilterTitle,
+                        onMarkerSelected = { business -> selectedBusiness = business },
+                        onViewShopClicked = { businessId ->
+                            val activeProductId = (sidebarMode as? SidebarMode.ProductResults)?.productId
+                            val activeServiceId = (sidebarMode as? SidebarMode.ServiceResults)?.serviceId
+                            onViewShopClicked(businessId, activeProductId, activeServiceId)
+                        },
+                        onNavigateClicked = { target ->
+                            locationNavigator.launchGoogleMapsNavigation(
+                                latitude = target.latitude,
+                                longitude = target.longitude,
+                                businessName = target.name
+                            )
+                        },
+                        onOpenProductsRequested = {
+                            sidebarMode = SidebarMode.AllProducts()
+                            loadBusinesses(SidebarMode.AllProducts(), filterState)
+                        },
+                        onOpenServicesRequested = {
+                            sidebarMode = SidebarMode.AllServices()
+                            loadBusinesses(SidebarMode.AllServices(), filterState)
+                        },
+                        onOpenPromotionsRequested = onOpenPromotionsRequested,
+                        onOpenJobsRequested = onOpenJobsRequested,
+                        onOpenEarnRequested = onOpenEarnRequested,
+                        onSearchSubmitted = { query ->
+                            if (query.isNotBlank()) {
+                                searchQuery = query
+                                handleSearchSubmit()
+                            }
+                        },
+                        onAuthRequested = onAuthRequested,
+                        onMapClicked = { selectedBusiness = null },
+                        isDrawerOpen = false,
+                        modifier = Modifier.fillMaxSize()
+                    )
+
+                    selectedBusiness?.let { biz ->
+                        MapMarkerPopupCard(
+                            business = biz,
+                            language = language,
+                            onWhatsAppClicked = { launchWhatsApp(it) },
+                            onCallClicked = { launchCall(it) },
+                            onViewShopClicked = { businessId ->
+                                val activeProductId = (sidebarMode as? SidebarMode.ProductResults)?.productId
+                                val activeServiceId = (sidebarMode as? SidebarMode.ServiceResults)?.serviceId
+                                onViewShopClicked(businessId, activeProductId, activeServiceId)
+                            },
+                            onNavigateClicked = { target ->
+                                locationNavigator.launchGoogleMapsNavigation(
+                                    latitude = target.latitude,
+                                    longitude = target.longitude,
+                                    businessName = target.name
+                                )
+                            },
+                            onDismiss = { selectedBusiness = null },
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .padding(16.dp)
+                        )
+                    }
+                }
             }
         } else {
-            // MOBILE / SMALL SCREEN LAYOUT (< 1024px):
-            // Native Google Maps fills #map-root. Native Google Maps control renders native Hamburger Button.
-            // NO Compose icons or layers on top of the map when drawer is closed.
+            // ============================================================
+            // MOBILE-FIRST LAYOUT (< 1024dp): Google Maps / Bolt style
+            // Top: Floating Search + Filter + SW|EN
+            // Middle: Full-screen Map + Marker Popup Card
+            // Bottom: Swipe-up Sheet (Quick Categories + Nearby Results) + 4-tab Nav Bar
+            // ============================================================
+            val density = LocalDensity.current
+            val bottomNavHeight = 60.dp
+            val sheetPeekDp = 176.dp
+            val sheetHalfDp = (maxHeight * 0.50f).coerceAtLeast(sheetPeekDp + 48.dp)
+            val sheetFullDp = (maxHeight - bottomNavHeight - 82.dp).coerceAtLeast(sheetHalfDp)
+
+            val targetSheetHeight = when (mobileSheetSnap) {
+                MobileSheetSnap.PEEK -> sheetPeekDp
+                MobileSheetSnap.HALF -> sheetHalfDp
+                MobileSheetSnap.FULL -> sheetFullDp
+            }
+            var dragOffsetDp by remember { mutableStateOf(0.dp) }
+            val animatedSheetHeight by animateDpAsState(
+                targetValue = (targetSheetHeight + dragOffsetDp).coerceIn(sheetPeekDp, sheetFullDp),
+                animationSpec = tween(durationMillis = if (dragOffsetDp == 0.dp) 220 else 0)
+            )
+
+            val isServicesActive = sidebarMode is SidebarMode.AllServices
+            val activeBroadCategory = when (val m = sidebarMode) {
+                is SidebarMode.AllProducts -> m.selectedCategory
+                is SidebarMode.AllServices -> m.selectedCategory
+                else -> null
+            }
+            val activeCategories = if (isServicesActive) {
+                MtanavTaxonomy.BroadServiceCategories
+            } else {
+                MtanavTaxonomy.BroadProductCategories
+            }
+            val activeFilterCount = filterState.activeFilterCount()
+            val isFiltered = activeFilterCount > 0 || activeBroadCategory != null ||
+                sidebarMode is SidebarMode.QueryResults ||
+                sidebarMode is SidebarMode.ProductResults ||
+                sidebarMode is SidebarMode.ServiceResults
+
             Box(modifier = Modifier.fillMaxSize()) {
+                // 1. FULL-SCREEN INTERACTIVE MAP
                 MapCanvas(
                     businesses = businesses,
                     selectedBusiness = selectedBusiness,
-                    activeFilterTitle = when (val mode = sidebarMode) {
-                        is SidebarMode.ProductResults -> mode.productName
-                        is SidebarMode.ServiceResults -> mode.serviceName
-                        is SidebarMode.QueryResults -> mode.query
-                        SidebarMode.FilterPanel -> filterState.subcategory ?: filterState.category ?: filterState.neighbourhood ?: "Filtered Locations"
-                        else -> filterState.subcategory ?: filterState.category ?: filterState.neighbourhood
+                    activeFilterTitle = activeFilterTitle,
+                    onMarkerSelected = { business ->
+                        selectedBusiness = business
+                        mobileSheetSnap = MobileSheetSnap.PEEK
                     },
-                    onMarkerSelected = { business -> selectedBusiness = business },
                     onViewShopClicked = { businessId ->
                         val activeProductId = (sidebarMode as? SidebarMode.ProductResults)?.productId
                         val activeServiceId = (sidebarMode as? SidebarMode.ServiceResults)?.serviceId
@@ -372,15 +480,13 @@ fun HomeMapScreen(
                             businessName = target.name
                         )
                     },
-                    onHamburgerClicked = { drawerOpen = true },
-                    onSearchClicked = { drawerOpen = true },
                     onOpenProductsRequested = {
-                        sidebarMode = SidebarMode.AllProducts
-                        loadBusinesses(SidebarMode.AllProducts, filterState)
+                        sidebarMode = SidebarMode.AllProducts()
+                        loadBusinesses(SidebarMode.AllProducts(), filterState)
                     },
                     onOpenServicesRequested = {
-                        sidebarMode = SidebarMode.AllServices
-                        loadBusinesses(SidebarMode.AllServices, filterState)
+                        sidebarMode = SidebarMode.AllServices()
+                        loadBusinesses(SidebarMode.AllServices(), filterState)
                     },
                     onOpenPromotionsRequested = onOpenPromotionsRequested,
                     onOpenJobsRequested = onOpenJobsRequested,
@@ -392,158 +498,592 @@ fun HomeMapScreen(
                         }
                     },
                     onAuthRequested = onAuthRequested,
-                    isDrawerOpen = drawerOpen,
+                    onMapClicked = { selectedBusiness = null },
+                    isDrawerOpen = false,
                     modifier = Modifier.fillMaxSize()
                 )
 
-                // SLIDE-OUT SIDEBAR NAVIGATION DRAWER OVERLAY (ONLY RENDERED WHEN OPEN)
-                if (drawerOpen) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .background(Color.Black.copy(alpha = 0.5f))
-                            .clickable { drawerOpen = false }
-                    )
-
-                    Surface(
-                        shape = RoundedCornerShape(topEnd = 16.dp, bottomEnd = 16.dp),
-                        color = Color.Transparent,
-                        shadowElevation = 16.dp,
-                        modifier = Modifier
-                            .width(384.dp)
-                            .fillMaxHeight()
-                            .align(Alignment.CenterStart)
-                            .clickable(enabled = false) {}
+                // 2. TOP FLOATING BAR: Search + Filter Icon + SW | EN Toggle
+                Column(
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 10.dp)
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.fillMaxWidth()
                     ) {
-                        Sidebar(
-                            sidebarMode = sidebarMode,
-                            currentUser = currentUser,
-                            repository = repository,
-                            allProducts = allProducts,
-                            allServices = allServices,
-                            filterState = filterState,
-                            searchQuery = searchQuery,
-                            productSearchQuery = productSearchQuery,
-                            serviceSearchQuery = serviceSearchQuery,
-                            resultCount = businesses.size,
-                            isLoading = isLoading,
-                            error = error,
-                            onCloseDrawerRequested = { drawerOpen = false },
-                            onSearchQueryChange = { searchQuery = it },
-                            onProductSearchQueryChange = { productSearchQuery = it },
-                            onServiceSearchQueryChange = { serviceSearchQuery = it },
-                            onSearchSubmitted = {
-                                drawerOpen = false
-                                handleSearchSubmit()
-                            },
-                            onModeChange = { mode ->
-                                drawerOpen = false
-                                sidebarMode = mode
-                                loadBusinesses(mode, filterState)
-                            },
-                            onProductSelected = { product ->
-                                drawerOpen = false
-                                val newMode = SidebarMode.ProductResults(
-                                    productId = product.id,
-                                    productName = product.name,
-                                    icon = product.quickProductIcon ?: "📦"
+                        Surface(
+                            shape = RoundedCornerShape(24.dp),
+                            color = SurfaceWhite,
+                            shadowElevation = 6.dp,
+                            modifier = Modifier.weight(1f).height(48.dp)
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.padding(horizontal = 12.dp)
+                            ) {
+                                Icon(
+                                    imageVector = MtanavIcons.Search,
+                                    contentDescription = null,
+                                    tint = BrandGreenPrimary,
+                                    modifier = Modifier.size(18.dp)
                                 )
-                                sidebarMode = newMode
-                                loadBusinesses(newMode, filterState)
-                            },
-                            onServiceSelected = { service ->
-                                drawerOpen = false
-                                val newMode = SidebarMode.ServiceResults(
-                                    serviceId = service.id,
-                                    serviceName = service.name,
-                                    icon = service.icon ?: "⚙️"
-                                )
-                                sidebarMode = newMode
-                                loadBusinesses(newMode, filterState)
-                            },
-                            onSuggestionSelected = { suggestion ->
-                                drawerOpen = false
-                                when (suggestion.type.uppercase()) {
-                                    "PRODUCT" -> {
-                                        val pId = suggestion.targetId ?: suggestion.id
-                                        val newMode = SidebarMode.ProductResults(
-                                            productId = pId,
-                                            productName = suggestion.name,
-                                            icon = "📦"
+                                OutlinedTextField(
+                                    value = searchQuery,
+                                    onValueChange = {
+                                        searchQuery = it
+                                        showMobileSuggestions = it.trim().length >= 2
+                                    },
+                                    placeholder = {
+                                        Text(
+                                            text = MtanavStrings.searchPlaceholder(language),
+                                            fontSize = 12.sp,
+                                            color = TextSecondary,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
                                         )
-                                        sidebarMode = newMode
-                                        loadBusinesses(newMode, filterState)
-                                    }
-                                    "SERVICE" -> {
-                                        val sId = suggestion.targetId ?: suggestion.id
-                                        val newMode = SidebarMode.ServiceResults(
-                                            serviceId = sId,
-                                            serviceName = suggestion.name,
-                                            icon = "⚙️"
-                                        )
-                                        sidebarMode = newMode
-                                        loadBusinesses(newMode, filterState)
-                                    }
-                                    "BUSINESS" -> {
-                                        val bId = suggestion.businessId ?: suggestion.id
-                                        onViewShopClicked(bId, null, null)
-                                    }
-                                    else -> {
-                                        searchQuery = suggestion.name
+                                    },
+                                    singleLine = true,
+                                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                                    keyboardActions = KeyboardActions(onSearch = {
                                         handleSearchSubmit()
+                                        mobileSheetSnap = MobileSheetSnap.HALF
+                                    }),
+                                    modifier = Modifier.weight(1f),
+                                    colors = OutlinedTextFieldDefaults.colors(
+                                        focusedBorderColor = Color.Transparent,
+                                        unfocusedBorderColor = Color.Transparent
+                                    )
+                                )
+                                if (searchQuery.isNotBlank()) {
+                                    IconButton(
+                                        onClick = {
+                                            searchQuery = ""
+                                            showMobileSuggestions = false
+                                            val resetMode = if (isServicesActive) SidebarMode.AllServices() else SidebarMode.AllProducts()
+                                            sidebarMode = resetMode
+                                            loadBusinesses(resetMode, filterState)
+                                        },
+                                        modifier = Modifier.size(26.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = MtanavIcons.Close,
+                                            contentDescription = "Clear",
+                                            tint = TextSecondary,
+                                            modifier = Modifier.size(15.dp)
+                                        )
                                     }
                                 }
-                            },
-                            onApplyFilter = { newFilterState ->
-                                drawerOpen = false
-                                filterState = newFilterState
-                                loadBusinesses(sidebarMode, newFilterState)
-                            },
-                            onClearFilters = {
-                                drawerOpen = false
-                                filterState = FilterState()
-                                loadBusinesses(sidebarMode, FilterState())
-                            },
-                            onBackClicked = { handleBackNavigation() },
-                            onAuthRequested = {
-                                drawerOpen = false
-                                onAuthRequested()
-                            },
-                            onOwnerDashboardRequested = {
-                                drawerOpen = false
-                                onOpenOwnerDashboard()
-                            },
-                            onCustomerPortalRequested = {
-                                drawerOpen = false
-                                onOpenCustomerPortal()
-                            },
-                            onAdminDashboardRequested = {
-                                drawerOpen = false
-                                onOpenAdminDashboard()
-                            },
-                            onLogoutRequested = {
-                                drawerOpen = false
-                                repository.authToken = null
-                                repository.currentUser = null
-                                currentUser = null
-                            },
-                            onOpenJobsRequested = {
-                                drawerOpen = false
-                                onOpenJobsRequested()
-                            },
-                            onOpenPromotionsRequested = {
-                                drawerOpen = false
-                                onOpenPromotionsRequested()
-                            },
-                            onOpenEarnRequested = {
-                                drawerOpen = false
-                                onOpenEarnRequested()
-                            },
-                            modifier = Modifier.fillMaxSize()
+                            }
+                        }
+
+                        // Filter icon button with active count badge
+                        Box(modifier = Modifier.size(48.dp)) {
+                            Surface(
+                                shape = RoundedCornerShape(24.dp),
+                                color = BrandGreenDark,
+                                border = BorderStroke(1.dp, BrandGold.copy(alpha = 0.7f)),
+                                shadowElevation = 6.dp,
+                                modifier = Modifier.fillMaxSize().clickable { showFilterModal = true }
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        imageVector = MtanavIcons.FilterList,
+                                        contentDescription = MtanavStrings.filter(language),
+                                        tint = BrandGold,
+                                        modifier = Modifier.size(22.dp)
+                                    )
+                                }
+                            }
+                            FilterCountBadge(
+                                count = activeFilterCount,
+                                modifier = Modifier.align(Alignment.TopEnd).offset(x = 2.dp, y = (-2).dp)
+                            )
+                        }
+
+                        // Compact SW | EN toggle
+                        LanguageTogglePill(
+                            language = language,
+                            onLanguageChange = { MtanavLocale.current = it }
                         )
+                    }
+
+                    // Mobile live suggestions dropdown
+                    if (showMobileSuggestions && searchQuery.trim().length >= 2) {
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = SurfaceWhite,
+                            shadowElevation = 8.dp,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(modifier = Modifier.padding(8.dp)) {
+                                if (isMobileSuggestionsLoading) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        modifier = Modifier.padding(8.dp)
+                                    ) {
+                                        CircularProgressIndicator(modifier = Modifier.size(14.dp), strokeWidth = 2.dp, color = BrandGreenPrimary)
+                                        Spacer(modifier = Modifier.width(8.dp))
+                                        Text(MtanavStrings.searching(language), fontSize = 11.5.sp, color = TextSecondary)
+                                    }
+                                } else if (mobileSuggestions.isEmpty()) {
+                                    Text(
+                                        text = MtanavStrings.noSuggestions(language),
+                                        fontSize = 12.sp,
+                                        color = TextSecondary,
+                                        modifier = Modifier.padding(8.dp)
+                                    )
+                                } else {
+                                    mobileSuggestions.take(6).forEach { suggestion ->
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .clip(RoundedCornerShape(8.dp))
+                                                .background(AppBackground)
+                                                .clickable {
+                                                    handleSuggestionSelected(suggestion)
+                                                    mobileSheetSnap = MobileSheetSnap.HALF
+                                                }
+                                                .padding(horizontal = 10.dp, vertical = 8.dp)
+                                        ) {
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Text(
+                                                    text = suggestion.name,
+                                                    fontSize = 12.5.sp,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = TextPrimary,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                                suggestion.businessName?.let {
+                                                    Text(it, fontSize = 10.5.sp, color = TextSecondary, maxLines = 1)
+                                                }
+                                            }
+                                            suggestion.price?.let { p ->
+                                                Text(
+                                                    text = FormattingUtils.formatTsh(p),
+                                                    fontSize = 11.sp,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = BrandGreenPrimary
+                                                )
+                                            }
+                                        }
+                                        Spacer(modifier = Modifier.height(4.dp))
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // 3. MAP MARKER POPUP CARD (when a marker or card is selected)
+                selectedBusiness?.let { biz ->
+                    MapMarkerPopupCard(
+                        business = biz,
+                        language = language,
+                        onWhatsAppClicked = { launchWhatsApp(it) },
+                        onCallClicked = { launchCall(it) },
+                        onViewShopClicked = { businessId ->
+                            val activeProductId = (sidebarMode as? SidebarMode.ProductResults)?.productId
+                            val activeServiceId = (sidebarMode as? SidebarMode.ServiceResults)?.serviceId
+                            onViewShopClicked(businessId, activeProductId, activeServiceId)
+                        },
+                        onNavigateClicked = { target ->
+                            locationNavigator.launchGoogleMapsNavigation(
+                                latitude = target.latitude,
+                                longitude = target.longitude,
+                                businessName = target.name
+                            )
+                        },
+                        onDismiss = { selectedBusiness = null },
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .padding(
+                                start = 12.dp,
+                                end = 12.dp,
+                                bottom = bottomNavHeight + sheetPeekDp + 10.dp
+                            )
+                    )
+                }
+
+                // 4. SWIPE-UP BOTTOM SHEET (Quick Categories + Nearby Results)
+                Surface(
+                    shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
+                    color = BrandGreenDark,
+                    shadowElevation = 16.dp,
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .padding(bottom = bottomNavHeight)
+                        .fillMaxWidth()
+                        .height(animatedSheetHeight)
+                ) {
+                    Column(modifier = Modifier.fillMaxSize()) {
+                        // Draggable sheet handle + Products/Services toggle + Account button
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    mobileSheetSnap = when (mobileSheetSnap) {
+                                        MobileSheetSnap.PEEK -> MobileSheetSnap.HALF
+                                        MobileSheetSnap.HALF -> MobileSheetSnap.FULL
+                                        MobileSheetSnap.FULL -> MobileSheetSnap.PEEK
+                                    }
+                                }
+                                .pointerInput(sheetPeekDp, sheetHalfDp, sheetFullDp) {
+                                    detectVerticalDragGestures(
+                                        onDragEnd = {
+                                            val endHeight = (targetSheetHeight + dragOffsetDp).coerceIn(sheetPeekDp, sheetFullDp)
+                                            val distPeek = kotlin.math.abs((endHeight - sheetPeekDp).value)
+                                            val distHalf = kotlin.math.abs((endHeight - sheetHalfDp).value)
+                                            val distFull = kotlin.math.abs((endHeight - sheetFullDp).value)
+                                            mobileSheetSnap = when {
+                                                distPeek <= distHalf && distPeek <= distFull -> MobileSheetSnap.PEEK
+                                                distHalf <= distFull -> MobileSheetSnap.HALF
+                                                else -> MobileSheetSnap.FULL
+                                            }
+                                            dragOffsetDp = 0.dp
+                                        },
+                                        onDragCancel = { dragOffsetDp = 0.dp },
+                                        onVerticalDrag = { _, dragAmount ->
+                                            val deltaDp = with(density) { (-dragAmount).toDp() }
+                                            dragOffsetDp += deltaDp
+                                        }
+                                    )
+                                }
+                                .padding(horizontal = 12.dp, vertical = 8.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .width(40.dp)
+                                    .height(5.dp)
+                                    .clip(RoundedCornerShape(3.dp))
+                                    .background(SurfaceWhite.copy(alpha = 0.4f))
+                            )
+
+                            Spacer(modifier = Modifier.height(10.dp))
+
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                // Segmented toggle: Products | Services (Bidhaa | Huduma)
+                                Surface(
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = SurfaceWhite.copy(alpha = 0.12f),
+                                    modifier = Modifier.weight(1f).height(40.dp)
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxSize().padding(3.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        listOf(
+                                            false to MtanavStrings.products(language),
+                                            true to MtanavStrings.services(language)
+                                        ).forEach { (isSrv, label) ->
+                                            val active = isServicesActive == isSrv
+                                            Box(
+                                                contentAlignment = Alignment.Center,
+                                                modifier = Modifier
+                                                    .weight(1f)
+                                                    .fillMaxHeight()
+                                                    .clip(RoundedCornerShape(9.dp))
+                                                    .background(if (active) BrandGold else Color.Transparent)
+                                                    .clickable {
+                                                        val newMode = if (isSrv) SidebarMode.AllServices() else SidebarMode.AllProducts()
+                                                        sidebarMode = newMode
+                                                        searchQuery = ""
+                                                        loadBusinesses(newMode, filterState)
+                                                        mobileSheetSnap = MobileSheetSnap.HALF
+                                                    }
+                                            ) {
+                                                Text(
+                                                    text = label,
+                                                    fontSize = 13.sp,
+                                                    fontWeight = FontWeight.ExtraBold,
+                                                    color = if (active) BrandGreenDark else SurfaceWhite
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+
+                                // Account icon button
+                                Surface(
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = SurfaceWhite.copy(alpha = 0.1f),
+                                    border = BorderStroke(1.dp, SurfaceWhite.copy(alpha = 0.25f)),
+                                    modifier = Modifier
+                                        .size(40.dp)
+                                        .clickable {
+                                            val user = currentUser
+                                            if (user == null) onAuthRequested()
+                                            else if (user.roles.contains("ROLE_SUPER_ADMIN") || user.roles.contains("ROLE_ADMIN")) onOpenAdminDashboard()
+                                            else if (user.roles.contains("ROLE_BUSINESS_OWNER")) onOpenOwnerDashboard()
+                                            else onOpenCustomerPortal()
+                                        }
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Icon(
+                                            imageVector = MtanavIcons.Person,
+                                            contentDescription = MtanavStrings.signInRegister(language),
+                                            tint = BrandGold,
+                                            modifier = Modifier.size(20.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        // Quick broad category icons row (no subtitles)
+                        BroadCategoryRow(
+                            categories = activeCategories,
+                            selectedCategory = activeBroadCategory,
+                            language = language,
+                            onCategoryClick = { cat ->
+                                val nextCat = if (activeBroadCategory?.id == cat.id) null else cat
+                                val newMode = if (cat.isService) SidebarMode.AllServices(nextCat) else SidebarMode.AllProducts(nextCat)
+                                sidebarMode = newMode
+                                searchQuery = ""
+                                loadBusinesses(newMode, filterState)
+                                mobileSheetSnap = MobileSheetSnap.HALF
+                            },
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
+                        )
+
+                        Spacer(modifier = Modifier.height(6.dp))
+
+                        // Nearby header + Show all + count badge
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 4.dp)
+                        ) {
+                            Text(
+                                text = MtanavStrings.nearby(language).uppercase(),
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = SurfaceWhite.copy(alpha = 0.65f),
+                                letterSpacing = 1.sp,
+                                modifier = Modifier.weight(1f)
+                            )
+                            if (isFiltered) {
+                                Surface(
+                                    shape = RoundedCornerShape(999.dp),
+                                    color = Color.Transparent,
+                                    border = BorderStroke(1.dp, SurfaceWhite.copy(alpha = 0.4f)),
+                                    modifier = Modifier.clickable {
+                                        filterState = FilterState()
+                                        searchQuery = ""
+                                        val resetMode = if (isServicesActive) SidebarMode.AllServices(null) else SidebarMode.AllProducts(null)
+                                        sidebarMode = resetMode
+                                        loadBusinesses(resetMode, FilterState())
+                                    }
+                                ) {
+                                    Text(
+                                        text = MtanavStrings.showAll(language),
+                                        fontSize = 10.5.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = SurfaceWhite,
+                                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
+                                    )
+                                }
+                            }
+                            Surface(
+                                shape = RoundedCornerShape(999.dp),
+                                color = SurfaceWhite.copy(alpha = 0.15f)
+                            ) {
+                                Text(
+                                    text = if (isLoading) "…" else businesses.size.toString(),
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = BrandGold,
+                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
+                                )
+                            }
+                        }
+
+                        // Nearby scrollable results list
+                        when {
+                            isLoading -> {
+                                Box(
+                                    contentAlignment = Alignment.Center,
+                                    modifier = Modifier.fillMaxWidth().weight(1f)
+                                ) {
+                                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                        CircularProgressIndicator(color = BrandGold, strokeWidth = 2.5.dp, modifier = Modifier.size(24.dp))
+                                        Spacer(modifier = Modifier.height(8.dp))
+                                        Text(MtanavStrings.loading(language), fontSize = 12.sp, color = SurfaceWhite.copy(alpha = 0.85f))
+                                    }
+                                }
+                            }
+                            error != null -> {
+                                Box(
+                                    contentAlignment = Alignment.Center,
+                                    modifier = Modifier.fillMaxWidth().weight(1f).padding(16.dp)
+                                ) {
+                                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                        Text(MtanavStrings.failedToLoad(language), fontSize = 12.5.sp, color = SurfaceWhite, textAlign = TextAlign.Center)
+                                        Spacer(modifier = Modifier.height(8.dp))
+                                        Button(
+                                            onClick = { loadBusinesses(sidebarMode, filterState) },
+                                            colors = ButtonDefaults.buttonColors(containerColor = BrandGold),
+                                            shape = RoundedCornerShape(8.dp)
+                                        ) {
+                                            Text(MtanavStrings.retry(language), color = BrandGreenDark, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                                        }
+                                    }
+                                }
+                            }
+                            businesses.isEmpty() -> {
+                                Box(
+                                    contentAlignment = Alignment.Center,
+                                    modifier = Modifier.fillMaxWidth().weight(1f).padding(16.dp)
+                                ) {
+                                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                        Text(MtanavStrings.noResults(language), fontSize = 13.sp, fontWeight = FontWeight.Bold, color = SurfaceWhite, textAlign = TextAlign.Center)
+                                        Spacer(modifier = Modifier.height(4.dp))
+                                        Text(MtanavStrings.noResultsHint(language), fontSize = 11.5.sp, color = SurfaceWhite.copy(alpha = 0.75f), textAlign = TextAlign.Center)
+                                    }
+                                }
+                            }
+                            else -> {
+                                LazyColumn(
+                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                                    modifier = Modifier.weight(1f).fillMaxWidth()
+                                ) {
+                                    items(businesses, key = { it.id }) { biz ->
+                                        NearbyBusinessRowCard(
+                                            business = biz,
+                                            language = language,
+                                            isSelected = selectedBusiness?.id == biz.id,
+                                            onClick = {
+                                                selectedBusiness = biz
+                                                mobileSheetSnap = MobileSheetSnap.PEEK
+                                            },
+                                            onWhatsAppClicked = { launchWhatsApp(biz) },
+                                            onCallClicked = { launchCall(biz) }
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // 5. FIXED 4-TAB BOTTOM NAVIGATION BAR: Explore | Deals | Jobs | Earn
+                Surface(
+                    color = BrandGreenDeep,
+                    shadowElevation = 8.dp,
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .fillMaxWidth()
+                        .height(bottomNavHeight)
+                ) {
+                    Column(modifier = Modifier.fillMaxSize()) {
+                        HorizontalDivider(color = BrandGold.copy(alpha = 0.35f), thickness = 1.dp)
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.fillMaxSize()
+                        ) {
+                            BottomNavTab(
+                                label = MtanavStrings.tabExplore(language),
+                                icon = MtanavIcons.Explore,
+                                active = true,
+                                onClick = {
+                                    mobileSheetSnap = if (mobileSheetSnap == MobileSheetSnap.PEEK) MobileSheetSnap.HALF else MobileSheetSnap.PEEK
+                                },
+                                modifier = Modifier.weight(1f)
+                            )
+                            BottomNavTab(
+                                label = MtanavStrings.tabDeals(language),
+                                icon = MtanavIcons.LocalOffer,
+                                active = false,
+                                onClick = onOpenPromotionsRequested,
+                                modifier = Modifier.weight(1f)
+                            )
+                            BottomNavTab(
+                                label = MtanavStrings.tabJobs(language),
+                                icon = MtanavIcons.Work,
+                                active = false,
+                                onClick = onOpenJobsRequested,
+                                modifier = Modifier.weight(1f)
+                            )
+                            BottomNavTab(
+                                label = MtanavStrings.tabEarn(language),
+                                icon = MtanavIcons.Monetization,
+                                active = false,
+                                onClick = onOpenEarnRequested,
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
                     }
                 }
             }
         }
+
+        // Collapsible Filter Modal triggered solely by the Filter icon button next to the search bar
+        if (showFilterModal) {
+            FilterModal(
+                initialFilter = filterState,
+                language = language,
+                onApply = { newFilters ->
+                    filterState = newFilters
+                    showFilterModal = false
+                    loadBusinesses(sidebarMode, newFilters)
+                    if (!isDesktop) {
+                        mobileSheetSnap = MobileSheetSnap.HALF
+                    }
+                },
+                onClear = {
+                    filterState = FilterState()
+                    loadBusinesses(sidebarMode, FilterState())
+                },
+                onDismiss = { showFilterModal = false }
+            )
+        }
+    }
+}
+
+@Composable
+private fun BottomNavTab(
+    label: String,
+    icon: ImageVector,
+    active: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val tint = if (active) BrandGold else SurfaceWhite.copy(alpha = 0.7f)
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+        modifier = modifier
+            .fillMaxHeight()
+            .clickable(onClick = onClick)
+            .padding(vertical = 6.dp)
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = label,
+            tint = tint,
+            modifier = Modifier.size(22.dp)
+        )
+        Spacer(modifier = Modifier.height(2.dp))
+        Text(
+            text = label,
+            fontSize = 11.sp,
+            fontWeight = if (active) FontWeight.ExtraBold else FontWeight.SemiBold,
+            color = tint,
+            maxLines = 1
+        )
     }
 }

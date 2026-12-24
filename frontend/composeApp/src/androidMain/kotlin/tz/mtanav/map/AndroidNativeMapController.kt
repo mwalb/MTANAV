@@ -19,7 +19,8 @@ class AndroidNativeMapController(
     private val context: Context,
     private val onBusinessSelected: (MapBusiness) -> Unit,
     private val onViewShopClicked: (Long) -> Unit,
-    private val onNavigateClicked: (MapBusiness) -> Unit
+    private val onNavigateClicked: (MapBusiness) -> Unit,
+    private val onMapClicked: () -> Unit = {}
 ) : NativeMapController {
 
     private var googleMap: GoogleMap? = null
@@ -47,52 +48,40 @@ class AndroidNativeMapController(
                 }
 
                 val titleView = TextView(context).apply {
-                    text = "${business?.name ?: marker.title ?: ""}  [✓ VERIFIED]"
+                    val badge = if (business?.verified == true) "  ✓" else ""
+                    text = "${business?.name ?: marker.title ?: ""}$badge"
                     textSize = 14f
-                    setTextColor(Color.parseColor("#114B3F"))
+                    setTextColor(Color.parseColor("#124E4A"))
                     setTypeface(null, android.graphics.Typeface.BOLD)
                 }
                 layout.addView(titleView)
 
                 val detailsText = if (business != null) {
-                    "⭐ ${business.rating} (${business.reviewCount} reviews) • ${business.address}"
+                    "⭐ ${business.rating} (${business.reviewCount}) • ${business.address}"
                 } else {
                     marker.snippet ?: ""
                 }
                 val subtitleView = TextView(context).apply {
                     text = detailsText
                     textSize = 12f
-                    setTextColor(Color.parseColor("#667085"))
-                    setPadding(0, 4, 0, 6)
+                    setTextColor(Color.parseColor("#64748B"))
+                    setPadding(0, 4, 0, 4)
                 }
                 layout.addView(subtitleView)
 
-                val topItemsText = when (business?.id) {
-                    1L -> "🏷️ Top: Spoons from TSh 2,800 • Kyela Rice from TSh 3,500"
-                    2L -> "🏷️ Top: Phones from TSh 2.4M • Chargers from TSh 25,000"
-                    3L -> "🏷️ Top: Pans from TSh 18,000 • Shoes from TSh 35,000"
-                    4L -> "🏷️ Top: Service from TSh 80,000 • Car Wash from TSh 15,000"
-                    5L -> "🏷️ Top: Phone Repair from TSh 35,000"
-                    6L -> "🏷️ Top: Leather Shoes from TSh 45,000"
-                    7L -> "🏷️ Top: Hair Salon from TSh 25,000"
-                    else -> business?.matchingProduct?.let { "🏷️ Top: $it" } ?: "🏷️ Top: Verified Shop Items"
+                val itemName = business?.matchingProduct ?: business?.matchingService
+                if (!itemName.isNullOrBlank()) {
+                    val priceSuffix = business?.price?.let { p ->
+                        if (p > 0.0) " • TSh ${p.toLong()}" else ""
+                    } ?: ""
+                    val itemView = TextView(context).apply {
+                        text = "$itemName$priceSuffix"
+                        textSize = 11.5f
+                        setTextColor(Color.parseColor("#176B65"))
+                        setTypeface(null, android.graphics.Typeface.BOLD)
+                    }
+                    layout.addView(itemView)
                 }
-                val topItemsView = TextView(context).apply {
-                    text = topItemsText
-                    textSize = 11.5f
-                    setTextColor(Color.parseColor("#114B3F"))
-                    setTypeface(null, android.graphics.Typeface.BOLD)
-                    setPadding(0, 0, 0, 8)
-                }
-                layout.addView(topItemsView)
-
-                val actionHintView = TextView(context).apply {
-                    text = "Tap window to View Shop"
-                    textSize = 11f
-                    setTextColor(Color.parseColor("#00A896"))
-                    setTypeface(null, android.graphics.Typeface.BOLD)
-                }
-                layout.addView(actionHintView)
 
                 return layout
             }
@@ -112,6 +101,11 @@ class AndroidNativeMapController(
             if (business != null) {
                 onViewShopClicked(business.id)
             }
+        }
+
+        googleMap?.setOnMapClickListener {
+            clearSelection()
+            onMapClicked()
         }
 
         ApiConfig.log("MAP_ANDROID", "MAP INITIALIZED")

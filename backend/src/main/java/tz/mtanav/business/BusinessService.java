@@ -81,11 +81,56 @@ public class BusinessService {
             Boolean hasPromotions,
             Boolean availableNow,
             String sort) {
+        return getMapBusinesses(productId, serviceId, query, minPrice, maxPrice, minRating, maxDistanceKm, userLat, userLng,
+                region, district, area, verifiedOnly, inStockOnly, freeOnly, hasPromotions, availableNow, sort, null);
+    }
+
+    /**
+     * Same as the overload above, plus an optional list of {@code keywords}. When keywords are given (and no explicit
+     * product/service id or query is set) a business matches if its name, a product or a service matches ANY keyword.
+     * This powers the broad one-tap categories (Electronics, Fashion, ...) in the apps.
+     */
+    @Transactional(readOnly = true)
+    public List<BusinessMapDto> getMapBusinesses(
+            Long productId,
+            Long serviceId,
+            String query,
+            BigDecimal minPrice,
+            BigDecimal maxPrice,
+            Double minRating,
+            Double maxDistanceKm,
+            Double userLat,
+            Double userLng,
+            String region,
+            String district,
+            String area,
+            Boolean verifiedOnly,
+            Boolean inStockOnly,
+            Boolean freeOnly,
+            Boolean hasPromotions,
+            Boolean availableNow,
+            String sort,
+            List<String> keywords) {
 
         List<Business> businesses;
         String matchingItemName = null;
 
-        if (productId != null) {
+        boolean hasQuery = query != null && !query.trim().isEmpty();
+        List<String> cleanKeywords = keywords == null ? List.of() : keywords.stream()
+                .filter(k -> k != null && !k.trim().isEmpty())
+                .map(String::trim)
+                .distinct()
+                .collect(Collectors.toList());
+
+        if (productId == null && serviceId == null && !hasQuery && !cleanKeywords.isEmpty()) {
+            java.util.Map<Long, Business> merged = new java.util.LinkedHashMap<>();
+            for (String keyword : cleanKeywords) {
+                for (Business match : businessRepository.searchBusinesses(keyword)) {
+                    merged.putIfAbsent(match.getId(), match);
+                }
+            }
+            businesses = new java.util.ArrayList<>(merged.values());
+        } else if (productId != null) {
             Product product = productRepository.findById(productId).orElse(null);
             matchingItemName = product != null ? product.getName() : null;
             businesses = businessRepository.findBusinessesSellingProduct(productId);
@@ -93,7 +138,7 @@ public class BusinessService {
             ServiceEntity service = serviceRepository.findById(serviceId).orElse(null);
             matchingItemName = service != null ? service.getName() : null;
             businesses = businessRepository.findBusinessesProvidingService(serviceId);
-        } else if (query != null && !query.trim().isEmpty()) {
+        } else if (hasQuery) {
             String trimmedQuery = query.trim();
 
             var productOpt = productRepository.findByNameIgnoreCase(trimmedQuery);
@@ -119,7 +164,7 @@ public class BusinessService {
 
         final String finalItemName = matchingItemName;
         List<BusinessMapDto> dtoList = businesses.stream()
-                .map(b -> mapToBusinessMapDto(b, productId, serviceId, finalItemName))
+                .map(b -> mapToBusinessMapDto(b, productId, serviceId, finalItemName, cleanKeywords))
                 .collect(Collectors.toList());
 
         // Apply filters with AND logic
@@ -364,7 +409,17 @@ public class BusinessService {
     }
 
     private BusinessMapDto mapToBusinessMapDto(Business b, Long productId, Long serviceId, String matchingItemName) {
+        return mapToBusinessMapDto(b, productId, serviceId, matchingItemName, List.of());
+    }
+
+    private BusinessMapDto mapToBusinessMapDto(
+            Business b,
+            Long productId,
+            Long serviceId,
+            String matchingItemName,
+            List<String> cleanKeywords) {
         BigDecimal startingPrice = null;
+        String resolvedItemName = matchingItemName;
 
         if (productId != null) {
             startingPrice = businessProductRepository.findByBusinessIdAndProductId(b.getId(), productId)
@@ -376,6 +431,39 @@ public class BusinessService {
                     .findFirst()
                     .map(BusinessServiceEntity::getPrice)
                     .orElse(null);
+        } else if (cleanKeywords != null && !cleanKeywords.isEmpty()) {
+            List<String> lowerKeywords = cleanKeywords.stream()
+                    .map(String::toLowerCase)
+                    .collect(Collectors.toList());
+
+            BusinessProduct matchedProduct = businessProductRepository.findByBusinessId(b.getId()).stream()
+                    .filter(bp -> bp.getAvailabilityStatus() == tz.mtanav.product.ProductAvailability.IN_STOCK)
+                    .filter(bp -> bp.getProduct() != null && bp.getProduct().getName() != null)
+                    .filter(bp -> {
+                        String pName = bp.getProduct().getName().toLowerCase();
+                        return lowerKeywords.stream().anyMatch(pName::contains);
+                    })
+                    .findFirst()
+                    .orElse(null);
+
+            if (matchedProduct != null) {
+                resolvedItemName = matchedProduct.getProduct().getName();
+                startingPrice = matchedProduct.getPrice();
+            } else {
+                BusinessServiceEntity matchedService = businessServiceRepository.findByBusinessId(b.getId()).stream()
+                        .filter(BusinessServiceEntity::isAvailable)
+                        .filter(bs -> bs.getService() != null && bs.getService().getName() != null)
+                        .filter(bs -> {
+                            String sName = bs.getService().getName().toLowerCase();
+                            return lowerKeywords.stream().anyMatch(sName::contains);
+                        })
+                        .findFirst()
+                        .orElse(null);
+                if (matchedService != null) {
+                    resolvedItemName = matchedService.getService().getName();
+                    startingPrice = matchedService.getPrice();
+                }
+            }
         }
 
         return BusinessMapDto.builder()
@@ -390,10 +478,11 @@ public class BusinessService {
                 .rating(b.getRating())
                 .reviewCount(b.getReviewCount())
                 .logoUrl(b.getLogoUrl())
-                .matchingItemName(matchingItemName)
+                .matchingItemName(resolvedItemName)
                 .startingPrice(startingPrice)
                 .supportsDelivery(b.isSupportsDelivery())
                 .supportsPickup(b.isSupportsPickup())
+                .phone(b.getPhone())
                 .build();
     }
 

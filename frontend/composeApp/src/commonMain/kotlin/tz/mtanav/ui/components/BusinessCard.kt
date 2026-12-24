@@ -13,6 +13,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import tz.mtanav.model.BusinessMapDto
+import tz.mtanav.model.MtanavLocale
+import tz.mtanav.model.MtanavStrings
 import tz.mtanav.theme.*
 
 @Composable
@@ -20,8 +22,11 @@ fun BusinessCard(
     business: BusinessMapDto,
     onViewShopClicked: (Long) -> Unit,
     onNavigateClicked: (BusinessMapDto) -> Unit,
+    onWhatsAppClicked: ((BusinessMapDto) -> Unit)? = null,
+    onCallClicked: ((BusinessMapDto) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
+    val language = MtanavLocale.current
     Card(
         modifier = modifier
             .fillMaxWidth()
@@ -120,6 +125,56 @@ fun BusinessCard(
                 Spacer(modifier = Modifier.height(12.dp))
             }
 
+            if (onWhatsAppClicked != null || onCallClicked != null) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    if (onWhatsAppClicked != null) {
+                        Button(
+                            onClick = { onWhatsAppClicked(business) },
+                            modifier = Modifier.weight(1f).height(42.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = WhatsAppGreen,
+                                contentColor = WhatsAppInk
+                            ),
+                            shape = RoundedCornerShape(8.dp)
+                        ) {
+                            Icon(
+                                imageVector = MtanavIcons.Chat,
+                                contentDescription = null,
+                                tint = WhatsAppInk,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = MtanavStrings.whatsapp(language),
+                                fontWeight = FontWeight.Black,
+                                fontSize = 13.sp,
+                                color = WhatsAppInk
+                            )
+                        }
+                    }
+                    if (onCallClicked != null) {
+                        OutlinedButton(
+                            onClick = { onCallClicked(business) },
+                            shape = RoundedCornerShape(8.dp),
+                            contentPadding = PaddingValues(0.dp),
+                            modifier = Modifier.size(width = 48.dp, height = 42.dp)
+                        ) {
+                            Icon(
+                                imageVector = MtanavIcons.Phone,
+                                contentDescription = MtanavStrings.call(language),
+                                tint = BrandGreenDark,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                    }
+                }
+                Spacer(modifier = Modifier.height(8.dp))
+            }
+
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -131,7 +186,7 @@ fun BusinessCard(
                     shape = RoundedCornerShape(8.dp)
                 ) {
                     Text(
-                        text = "VIEW SHOP",
+                        text = MtanavStrings.viewShop(language),
                         fontWeight = FontWeight.Bold,
                         fontSize = 13.sp
                     )
@@ -140,13 +195,14 @@ fun BusinessCard(
                 Button(
                     onClick = { onNavigateClicked(business) },
                     modifier = Modifier.weight(1f),
-                    colors = ButtonDefaults.buttonColors(containerColor = ActionTeal),
+                    colors = ButtonDefaults.buttonColors(containerColor = BrandGold),
                     shape = RoundedCornerShape(8.dp)
                 ) {
                     Text(
-                        text = "NAVIGATE",
+                        text = MtanavStrings.navigate(language),
                         fontWeight = FontWeight.Bold,
-                        fontSize = 13.sp
+                        fontSize = 13.sp,
+                        color = BrandGreenDark
                     )
                 }
             }

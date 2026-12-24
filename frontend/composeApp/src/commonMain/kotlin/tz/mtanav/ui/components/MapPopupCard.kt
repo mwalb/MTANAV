@@ -1,0 +1,545 @@
+package tz.mtanav.ui.components
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.*
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import tz.mtanav.model.AppLanguage
+import tz.mtanav.model.BroadCategory
+import tz.mtanav.model.MapBusiness
+import tz.mtanav.model.MtanavStrings
+import tz.mtanav.theme.SurfaceWhite
+import tz.mtanav.theme.TextPrimary
+import tz.mtanav.theme.TextSecondary
+import tz.mtanav.util.FormattingUtils
+
+internal val BrandGreenDark = Color(0xFF124E4A)
+internal val BrandGreenDeep = Color(0xFF0E3D3A)
+internal val BrandGreenPrimary = Color(0xFF176B65)
+internal val BrandGreenLight = Color(0xFFE4F3F0)
+internal val BrandGold = Color(0xFFE8AD4A)
+internal val WhatsAppGreen = Color(0xFF25D366)
+internal val WhatsAppInk = Color(0xFF073B1C)
+
+/**
+ * Compact SW | EN language toggle pill for desktop header and mobile floating bar.
+ */
+@Composable
+fun LanguageTogglePill(
+    language: AppLanguage,
+    onLanguageChange: (AppLanguage) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        shape = RoundedCornerShape(999.dp),
+        color = BrandGreenDark,
+        border = BorderStroke(1.dp, BrandGold.copy(alpha = 0.65f)),
+        shadowElevation = 2.dp,
+        modifier = modifier
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.padding(2.dp)
+        ) {
+            listOf(AppLanguage.SW to "SW", AppLanguage.EN to "EN").forEach { (lang, label) ->
+                val isActive = language == lang
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(if (isActive) BrandGold else Color.Transparent)
+                        .clickable { onLanguageChange(lang) }
+                        .padding(horizontal = 9.dp, vertical = 5.dp)
+                ) {
+                    Text(
+                        text = label,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Black,
+                        color = if (isActive) BrandGreenDark else SurfaceWhite,
+                        letterSpacing = 0.4.sp
+                    )
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Map marker popup card with direct WhatsApp & Call actions right above VIEW SHOP & NAVIGATE.
+ */
+@Composable
+fun MapMarkerPopupCard(
+    business: MapBusiness,
+    language: AppLanguage,
+    onWhatsAppClicked: (MapBusiness) -> Unit,
+    onCallClicked: (MapBusiness) -> Unit,
+    onViewShopClicked: (Long) -> Unit,
+    onNavigateClicked: (MapBusiness) -> Unit,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = SurfaceWhite,
+        shadowElevation = 12.dp,
+        border = BorderStroke(1.dp, BrandGreenLight),
+        modifier = modifier.fillMaxWidth().widthIn(max = 420.dp)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            // Header row: name + verified + close
+            Row(
+                verticalAlignment = Alignment.Top,
+                horizontalArrangement = Arrangement.SpaceBetween,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text(
+                            text = business.name,
+                            fontSize = 15.5.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = BrandGreenDark,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false)
+                        )
+                        if (business.verified) {
+                            Surface(
+                                shape = RoundedCornerShape(4.dp),
+                                color = BrandGreenLight
+                            ) {
+                                Text(
+                                    text = MtanavStrings.verifiedBadge(language),
+                                    fontSize = 9.5.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = BrandGreenPrimary,
+                                    modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp)
+                                )
+                            }
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = "⭐ ${business.rating} (${business.reviewCount}) • ${business.address}",
+                        fontSize = 12.sp,
+                        color = TextSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+
+                IconButton(
+                    onClick = onDismiss,
+                    modifier = Modifier.size(28.dp)
+                ) {
+                    Icon(
+                        imageVector = MtanavIcons.Close,
+                        contentDescription = "Close",
+                        tint = TextSecondary,
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
+            }
+
+            // Matching item & price badge
+            val itemName = business.matchingProduct ?: business.matchingService
+            if (!itemName.isNullOrBlank()) {
+                Surface(
+                    shape = RoundedCornerShape(8.dp),
+                    color = BrandGreenLight,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                    ) {
+                        Text(
+                            text = itemName,
+                            fontSize = 12.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = BrandGreenPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
+                        business.price?.let { p ->
+                            if (p > 0.0) {
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = FormattingUtils.formatTsh(p),
+                                    fontSize = 12.5.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = BrandGreenDark
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Prominent Direct Contact Row: Green WhatsApp + Call Icon
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Button(
+                    onClick = { onWhatsAppClicked(business) },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = WhatsAppGreen,
+                        contentColor = WhatsAppInk
+                    ),
+                    shape = RoundedCornerShape(10.dp),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+                    modifier = Modifier.weight(1f).height(42.dp)
+                ) {
+                    Icon(
+                        imageVector = MtanavIcons.Chat,
+                        contentDescription = null,
+                        tint = WhatsAppInk,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = MtanavStrings.whatsapp(language),
+                        fontSize = 13.5.sp,
+                        fontWeight = FontWeight.Black,
+                        color = WhatsAppInk
+                    )
+                }
+
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = BrandGreenLight,
+                    border = BorderStroke(1.dp, BrandGreenPrimary.copy(alpha = 0.5f)),
+                    modifier = Modifier
+                        .size(width = 48.dp, height = 42.dp)
+                        .clickable { onCallClicked(business) }
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = MtanavIcons.Phone,
+                            contentDescription = MtanavStrings.call(language),
+                            tint = BrandGreenDark,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                }
+            }
+
+            // Secondary action row: VIEW SHOP & NAVIGATE
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Button(
+                    onClick = { onViewShopClicked(business.id) },
+                    colors = ButtonDefaults.buttonColors(containerColor = BrandGreenDark),
+                    shape = RoundedCornerShape(10.dp),
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                    modifier = Modifier.weight(1f).height(38.dp)
+                ) {
+                    Text(
+                        text = MtanavStrings.viewShop(language),
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = SurfaceWhite,
+                        maxLines = 1
+                    )
+                }
+
+                Button(
+                    onClick = { onNavigateClicked(business) },
+                    colors = ButtonDefaults.buttonColors(containerColor = BrandGold),
+                    shape = RoundedCornerShape(10.dp),
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                    modifier = Modifier.weight(1f).height(38.dp)
+                ) {
+                    Text(
+                        text = MtanavStrings.navigate(language),
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = BrandGreenDark,
+                        maxLines = 1
+                    )
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Compact scrollable nearby business card used in both desktop sidebar and mobile bottom sheet.
+ */
+@Composable
+fun NearbyBusinessRowCard(
+    business: MapBusiness,
+    language: AppLanguage,
+    isSelected: Boolean,
+    onClick: () -> Unit,
+    onWhatsAppClicked: () -> Unit,
+    onCallClicked: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        shape = RoundedCornerShape(12.dp),
+        color = if (isSelected) BrandGreenPrimary.copy(alpha = 0.65f) else SurfaceWhite.copy(alpha = 0.09f),
+        border = BorderStroke(
+            width = if (isSelected) 1.5.dp else 1.dp,
+            color = if (isSelected) BrandGold else SurfaceWhite.copy(alpha = 0.12f)
+        ),
+        modifier = modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+    ) {
+        Column(
+            modifier = Modifier.padding(11.dp),
+            verticalArrangement = Arrangement.spacedBy(7.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.Top,
+                horizontalArrangement = Arrangement.SpaceBetween,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = business.name,
+                        fontSize = 13.5.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = SurfaceWhite,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = "⭐ ${business.rating} (${business.reviewCount}) • ${business.address}",
+                        fontSize = 11.sp,
+                        color = SurfaceWhite.copy(alpha = 0.78f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    val itemName = business.matchingProduct ?: business.matchingService
+                    if (!itemName.isNullOrBlank()) {
+                        val priceText = business.price?.takeIf { it > 0.0 }?.let { " • ${FormattingUtils.formatTsh(it)}" } ?: ""
+                        Text(
+                            text = "$itemName$priceText",
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = BrandGold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            }
+
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Button(
+                    onClick = onWhatsAppClicked,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = WhatsAppGreen,
+                        contentColor = WhatsAppInk
+                    ),
+                    shape = RoundedCornerShape(8.dp),
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                    modifier = Modifier.weight(1f).height(36.dp)
+                ) {
+                    Icon(
+                        imageVector = MtanavIcons.Chat,
+                        contentDescription = null,
+                        tint = WhatsAppInk,
+                        modifier = Modifier.size(15.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = MtanavStrings.whatsapp(language),
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Black,
+                        color = WhatsAppInk
+                    )
+                }
+
+                Surface(
+                    shape = RoundedCornerShape(8.dp),
+                    color = SurfaceWhite.copy(alpha = 0.14f),
+                    border = BorderStroke(1.dp, SurfaceWhite.copy(alpha = 0.35f)),
+                    modifier = Modifier
+                        .size(width = 42.dp, height = 36.dp)
+                        .clickable(onClick = onCallClicked)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = MtanavIcons.Phone,
+                            contentDescription = MtanavStrings.call(language),
+                            tint = SurfaceWhite,
+                            modifier = Modifier.size(17.dp)
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * 4-column broad category grid (icon + short label, no subtitles) for desktop sidebar.
+ */
+@Composable
+fun BroadCategoryGrid(
+    categories: List<BroadCategory>,
+    selectedCategory: BroadCategory?,
+    language: AppLanguage,
+    onCategoryClick: (BroadCategory) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Column(
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = modifier.fillMaxWidth()
+    ) {
+        categories.chunked(4).forEach { rowItems ->
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                rowItems.forEach { cat ->
+                    val isSelected = selectedCategory?.id == cat.id
+                    CategoryIconTile(
+                        category = cat,
+                        language = language,
+                        isSelected = isSelected,
+                        onClick = { onCategoryClick(cat) },
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+                repeat(4 - rowItems.size) {
+                    Spacer(modifier = Modifier.weight(1f))
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Horizontal scrollable quick category icons (no subtitles) for mobile bottom sheet.
+ */
+@Composable
+fun BroadCategoryRow(
+    categories: List<BroadCategory>,
+    selectedCategory: BroadCategory?,
+    language: AppLanguage,
+    onCategoryClick: (BroadCategory) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState())
+    ) {
+        categories.forEach { cat ->
+            val isSelected = selectedCategory?.id == cat.id
+            CategoryIconTile(
+                category = cat,
+                language = language,
+                isSelected = isSelected,
+                onClick = { onCategoryClick(cat) },
+                modifier = Modifier.width(74.dp)
+            )
+        }
+    }
+}
+
+@Composable
+private fun CategoryIconTile(
+    category: BroadCategory,
+    language: AppLanguage,
+    isSelected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        shape = RoundedCornerShape(12.dp),
+        color = if (isSelected) BrandGold.copy(alpha = 0.22f) else SurfaceWhite.copy(alpha = 0.08f),
+        border = BorderStroke(
+            width = 1.5.dp,
+            color = if (isSelected) BrandGold else SurfaceWhite.copy(alpha = 0.12f)
+        ),
+        modifier = modifier
+            .heightIn(min = 68.dp)
+            .clickable(onClick = onClick)
+    ) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
+            modifier = Modifier.padding(horizontal = 4.dp, vertical = 8.dp)
+        ) {
+            Text(text = category.icon, fontSize = 22.sp)
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                text = category.label(language),
+                fontSize = 10.5.sp,
+                fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.Bold,
+                color = if (isSelected) BrandGold else SurfaceWhite,
+                textAlign = TextAlign.Center,
+                maxLines = 2,
+                lineHeight = 12.sp,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
+/**
+ * Circular badge displaying active filter count.
+ */
+@Composable
+fun FilterCountBadge(
+    count: Int,
+    modifier: Modifier = Modifier
+) {
+    if (count > 0) {
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = modifier
+                .sizeIn(minWidth = 18.dp, minHeight = 18.dp)
+                .clip(CircleShape)
+                .background(BrandGold)
+                .padding(horizontal = 4.dp)
+        ) {
+            Text(
+                text = count.toString(),
+                fontSize = 10.sp,
+                fontWeight = FontWeight.Black,
+                color = BrandGreenDark
+            )
+        }
+    }
+}

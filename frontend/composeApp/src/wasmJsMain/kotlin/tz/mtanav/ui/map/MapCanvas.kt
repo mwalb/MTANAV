@@ -23,6 +23,7 @@ actual fun MapCanvas(
     onOpenEarnRequested: () -> Unit,
     onSearchSubmitted: (String) -> Unit,
     onAuthRequested: () -> Unit,
+    onMapClicked: () -> Unit,
     isDrawerOpen: Boolean,
     modifier: Modifier
 ) {

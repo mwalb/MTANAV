@@ -4,6 +4,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -239,7 +240,8 @@ fun OwnerPortalScreen(
                         onSectionChange = { activeSection = it },
                         onRefreshData = { loadOwnerData() },
                         onMessageChanged = { msg -> message = msg },
-                        onOpenPublicShop = onOpenPublicShop
+                        onOpenPublicShop = onOpenPublicShop,
+                        onLogoutClicked = onLogoutClicked
                     )
 
                     Spacer(modifier = Modifier.height(48.dp))
@@ -453,6 +455,7 @@ private fun getSectionIcon(section: OwnerSection): androidx.compose.ui.graphics.
     OwnerSection.MyBusiness -> MtanavIcons.Storefront
     OwnerSection.Payments -> MtanavIcons.CheckCircle
     OwnerSection.Verification -> MtanavIcons.Verified
+    OwnerSection.Profile -> MtanavIcons.Person
     OwnerSection.Settings -> MtanavIcons.Settings
 }
 
@@ -633,7 +636,7 @@ private fun OwnerDashboardContent(
 
     var shareSuccess by remember { mutableStateOf(false) }
 
-    val lowStockItems = products.filter { it.stockQuantity <= (business?.id?.let { 5 } ?: 5) }
+    val lowStockItems = products.filter { it.availableQuantity <= (business?.id?.let { 5 } ?: 5) }
 
     Column(verticalArrangement = Arrangement.spacedBy(20.dp), modifier = Modifier.fillMaxWidth()) {
 
@@ -691,7 +694,7 @@ private fun OwnerDashboardContent(
                 }
             } else {
                 Column(verticalArrangement = Arrangement.spacedBy(20.dp), modifier = Modifier.fillMaxWidth()) {
-                    QuickActionsSection(onNavigateSection, { shareSuccess = true })
+                    QuickActionsSection(business, onNavigateSection, { shareSuccess = true }, onOpenPublicShop)
                     if (shareSuccess) {
                         Text("Shop link copied to clipboard!", color = SuccessGreen, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                     }
@@ -734,8 +737,8 @@ private fun RecentActivitySection(
                 lowStockItems.take(3).forEach { item ->
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                         Column {
-                            Text("Low Stock: ${item.name}", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = ErrorRed)
-                            Text("Only ${item.stockQuantity} left", fontSize = 12.sp, color = TextSecondary)
+                            Text("Low Stock: ${item.productName}", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = ErrorRed)
+                            Text("Only ${item.availableQuantity} left", fontSize = 12.sp, color = TextSecondary)
                         }
                         TextButton(onClick = { onNavigateSection(OwnerSection.MyCatalog) }) {
                             Text("Restock", fontSize = 12.sp)
@@ -2462,7 +2465,7 @@ private fun OwnerProfileContent(
                         if (avatarUrl.isNotBlank()) {
                             tz.mtanav.ui.components.AppImage(imageUrl = avatarUrl, fallbackIcon = "👤", categoryType = "PRODUCT", modifier = Modifier.fillMaxSize())
                         } else {
-                            Icon(MtanavIcons.AccountCircle, contentDescription = null, tint = Color.Gray, modifier = Modifier.size(40.dp))
+                            Icon(MtanavIcons.Person, contentDescription = null, tint = Color.Gray, modifier = Modifier.size(40.dp))
                         }
                     }
                     OutlinedButton(onClick = { /* Implement Upload Avatar */ }) {

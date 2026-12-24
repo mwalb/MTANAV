@@ -4,9 +4,8 @@ import kotlinx.serialization.Serializable
 
 sealed interface SidebarMode {
     data object Explore : SidebarMode
-    data object AllProducts : SidebarMode
-    data object AllServices : SidebarMode
-    data object FilterPanel : SidebarMode
+    data class AllProducts(val selectedCategory: BroadCategory? = null) : SidebarMode
+    data class AllServices(val selectedCategory: BroadCategory? = null) : SidebarMode
     data class ProductResults(
         val productId: Long,
         val productName: String,
@@ -106,7 +105,9 @@ fun BusinessMapDto.toMapBusiness(): MapBusiness = MapBusiness(
     buildingName = buildingName,
     shopNumber = shopNumber,
     matchingProduct = matchingItemName,
-    price = startingPrice
+    price = startingPrice,
+    phone = phone,
+    whatsapp = phone
 )
 
 sealed interface MapLoadState {

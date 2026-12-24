@@ -21,6 +21,7 @@ expect fun MapCanvas(
     onOpenEarnRequested: () -> Unit = {},
     onSearchSubmitted: (String) -> Unit = {},
     onAuthRequested: () -> Unit = {},
+    onMapClicked: () -> Unit = {},
     isDrawerOpen: Boolean = false,
     modifier: Modifier = Modifier
 )

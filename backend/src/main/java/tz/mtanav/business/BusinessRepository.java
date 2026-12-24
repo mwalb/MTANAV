@@ -33,10 +33,12 @@ public interface BusinessRepository extends JpaRepository<Business, Long> {
     // General text search for businesses, products, or services
     @Query("SELECT DISTINCT b FROM Business b " +
            "LEFT JOIN BusinessProduct bp ON bp.business.id = b.id " +
+           "LEFT JOIN bp.product p " +
            "LEFT JOIN BusinessServiceEntity bs ON bs.business.id = b.id " +
+           "LEFT JOIN bs.service s " +
            "WHERE (LOWER(b.name) LIKE LOWER(CONCAT('%', :query, '%')) " +
-           "   OR LOWER(bp.product.name) LIKE LOWER(CONCAT('%', :query, '%')) " +
-           "   OR LOWER(bs.service.name) LIKE LOWER(CONCAT('%', :query, '%'))) " +
+           "   OR LOWER(p.name) LIKE LOWER(CONCAT('%', :query, '%')) " +
+           "   OR LOWER(s.name) LIKE LOWER(CONCAT('%', :query, '%'))) " +
            "  AND b.verificationStatus = 'VERIFIED'")
     List<Business> searchBusinesses(@Param("query") String query);
 }

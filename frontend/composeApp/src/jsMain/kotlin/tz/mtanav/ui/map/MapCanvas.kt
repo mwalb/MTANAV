@@ -25,6 +25,7 @@ actual fun MapCanvas(
     onOpenEarnRequested: () -> Unit,
     onSearchSubmitted: (String) -> Unit,
     onAuthRequested: () -> Unit,
+    onMapClicked: () -> Unit,
     isDrawerOpen: Boolean,
     modifier: Modifier
 ) {
@@ -82,7 +83,6 @@ actual fun MapCanvas(
             onSuccess = {
                 loadState = MapLoadState.Success
                 mapController.initialize()
-                mapController.showBusinesses(businesses)
                 js("window.dispatchEvent(new Event('resize'))")
             },
             onError = { message, details ->
@@ -92,7 +92,10 @@ actual fun MapCanvas(
     }
 
     LaunchedEffect(businesses, loadState) {
-        if (loadState is MapLoadState.Success) {
+        // Once the HTML UI (mtanav-ui.js) is running it owns the markers (category / search / filter results).
+        // Ignore the Compose-side load so it can never overwrite what the user is looking at.
+        val uiOwnsMarkers = js("window.mtanavUiOwnsMarkers === true") as Boolean
+        if (loadState is MapLoadState.Success && !uiOwnsMarkers) {
             mapController.showBusinesses(businesses)
         }
     }

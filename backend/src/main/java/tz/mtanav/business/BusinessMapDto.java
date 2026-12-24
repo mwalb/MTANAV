@@ -27,4 +27,5 @@ public class BusinessMapDto {
     private BigDecimal startingPrice;
     private boolean supportsDelivery;
     private boolean supportsPickup;
+    private String phone;
 }

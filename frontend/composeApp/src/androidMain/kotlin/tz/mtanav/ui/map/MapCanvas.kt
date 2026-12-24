@@ -31,6 +31,7 @@ actual fun MapCanvas(
     onOpenEarnRequested: () -> Unit,
     onSearchSubmitted: (String) -> Unit,
     onAuthRequested: () -> Unit,
+    onMapClicked: () -> Unit,
     isDrawerOpen: Boolean,
     modifier: Modifier
 ) {
@@ -66,7 +67,8 @@ actual fun MapCanvas(
             context = context,
             onBusinessSelected = onMarkerSelected,
             onViewShopClicked = onViewShopClicked,
-            onNavigateClicked = onNavigateClicked
+            onNavigateClicked = onNavigateClicked,
+            onMapClicked = onMapClicked
         )
         mapController = controller
         view.getMapAsync { googleMap ->

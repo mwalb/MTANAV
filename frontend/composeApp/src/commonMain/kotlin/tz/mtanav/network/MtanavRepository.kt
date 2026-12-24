@@ -31,6 +31,7 @@ class MtanavRepository(private val baseUrl: String = ApiConfig.getBaseUrl()) {
 
     // In-memory mock storage for portal state when backend is offline
     private val mockBusinesses = mutableListOf<BusinessDto>()
+    private val mockSettings = mutableMapOf<Long, BusinessSettingsDto>()
     private val mockProducts = mutableListOf<BusinessProductDto>()
     private val mockServices = mutableListOf<BusinessServiceDto>()
     private val mockOrders = mutableListOf<OrderDto>()
@@ -41,6 +42,35 @@ class MtanavRepository(private val baseUrl: String = ApiConfig.getBaseUrl()) {
     private val mockSavedPromotions = mutableSetOf<Long>()
     private val mockConversations = mutableListOf<ConversationDto>()
     private val mockMessages = mutableListOf<MessageDto>()
+    private val businessPhoneCache = mutableMapOf<Long, String>()
+
+    suspend fun getBusinessPhone(businessId: Long): String? = withContext(Dispatchers.Default) {
+        businessPhoneCache[businessId]?.let { return@withContext it }
+        try {
+            val response: ApiResponseWrapper<BusinessDto> = client.get("$baseUrl/businesses/$businessId").body()
+            val phone = response.data?.phone?.takeIf { it.isNotBlank() }
+            if (phone != null) {
+                businessPhoneCache[businessId] = phone
+                phone
+            } else {
+                fallbackPhoneFor(businessId)
+            }
+        } catch (e: Exception) {
+            fallbackPhoneFor(businessId)
+        }
+    }
+
+    private fun fallbackPhoneFor(businessId: Long): String = when (businessId) {
+        1L -> "+255711000001"
+        2L -> "+255711000002"
+        3L -> "+255711000003"
+        4L -> "+255711000004"
+        5L -> "+255711000005"
+        6L -> "+255711000006"
+        7L -> "+255711000007"
+        8L -> "+255711000008"
+        else -> "+255711000001"
+    }
 
     init {
         // Seed initial mock orders & bookings
@@ -337,13 +367,15 @@ class MtanavRepository(private val baseUrl: String = ApiConfig.getBaseUrl()) {
         promotionsOnly: Boolean? = null,
         minRating: Double? = null,
         availableNow: Boolean? = null,
-        sort: SortOption? = null
+        sort: SortOption? = null,
+        keywords: List<String>? = null
     ): List<BusinessMapDto> = withContext(Dispatchers.Default) {
         try {
             val response: ApiResponseWrapper<List<BusinessMapDto>> = client.get("$baseUrl/businesses/map") {
                 productId?.let { parameter("productId", it) }
                 serviceId?.let { parameter("serviceId", it) }
                 query?.takeIf { it.isNotBlank() }?.let { parameter("query", it) }
+                keywords?.takeIf { it.isNotEmpty() }?.let { parameter("keywords", it.joinToString(",")) }
                 category?.takeIf { it.isNotBlank() }?.let { parameter("category", it) }
                 subcategory?.takeIf { it.isNotBlank() }?.let { parameter("subcategory", it) }
                 minPrice?.let { parameter("minPrice", it) }
@@ -353,7 +385,10 @@ class MtanavRepository(private val baseUrl: String = ApiConfig.getBaseUrl()) {
                 userLng?.let { parameter("userLng", it) }
                 region?.takeIf { it.isNotBlank() && it != "All Regions" }?.let { parameter("region", it) }
                 district?.takeIf { it.isNotBlank() && it != "All Districts" }?.let { parameter("district", it) }
-                neighbourhood?.takeIf { it.isNotBlank() }?.let { parameter("neighbourhood", it) }
+                neighbourhood?.takeIf { it.isNotBlank() }?.let {
+                    parameter("area", it)
+                    parameter("neighbourhood", it)
+                }
                 inStockOnly?.takeIf { it }?.let { parameter("inStockOnly", it) }
                 verifiedOnly?.takeIf { it }?.let { parameter("verifiedOnly", it) }
                 promotionsOnly?.takeIf { it }?.let { parameter("promotionsOnly", it) }
@@ -366,7 +401,7 @@ class MtanavRepository(private val baseUrl: String = ApiConfig.getBaseUrl()) {
             getFallbackMapBusinesses(
                 productId, serviceId, query, category, subcategory, minPrice, maxPrice, distanceKm,
                 userLat, userLng, region, district, neighbourhood, inStockOnly, verifiedOnly,
-                promotionsOnly, minRating, availableNow, sort
+                promotionsOnly, minRating, availableNow, sort, keywords
             )
         }
     }
@@ -1692,16 +1727,29 @@ class MtanavRepository(private val baseUrl: String = ApiConfig.getBaseUrl()) {
         promotionsOnly: Boolean?,
         minRating: Double?,
         availableNow: Boolean?,
-        sort: SortOption?
+        sort: SortOption?,
+        keywords: List<String>? = null
     ): List<BusinessMapDto> {
         val allBusinesses = listOf(
-            BusinessMapDto(1, "Vunjabei Household Shop (Kariakoo)", -6.8182, 39.2778, "Swahili Street / Aggrey, Kariakoo", "Dar es Salaam", "Kariakoo Commercial Complex", "A-12", 4.8, 42, null, "Spoon", 2800.0),
-            BusinessMapDto(2, "Vunjabei Electronics Store (Mlimani)", -6.7725, 39.2215, "Mlimani City Mall, Sinza", "Dar es Salaam", "Mlimani Mall Block B", "B-104", 4.6, 28, null, "Phones", 2400000.0),
-            BusinessMapDto(3, "Vunjabei Kitchen & Hardware (Sinza)", -6.7845, 39.2280, "Sinza Mori", "Dar es Salaam", "Mori Plaza", "Shop 5", 4.5, 19, null, "Shoes", 35000.0),
-            BusinessMapDto(4, "Vunjabei Auto Garage & Car Wash (Mikocheni)", -6.7580, 39.2450, "Mikocheni B", "Dar es Salaam", "Mikocheni Auto Yard", "Yard 1", 4.7, 35, null, "Garage", 80000.0),
-            BusinessMapDto(5, "Vunjabei Printing & Tech Hub (Posta)", -6.8150, 39.2880, "Posta Mpya, Samora Avenue", "Dar es Salaam", "Samora Tower", "204", 4.4, 15, null, "Phone Repair", 35000.0),
-            BusinessMapDto(6, "Vunjabei Footwear & Fashion (Kariakoo)", -6.8190, 39.2760, "Msimbazi Street, Kariakoo", "Dar es Salaam", "Kariakoo Plaza", "G-08", 4.8, 56, null, "Shoes", 45000.0),
-            BusinessMapDto(7, "Vunjabei Beauty Salon & Spa (Kinondoni)", -6.7910, 39.2620, "Kinondoni Studio", "Dar es Salaam", "Studio Arcade", "Shop 2", 4.9, 64, null, "Salon", 25000.0)
+            BusinessMapDto(1, "Vunjabei Household Shop (Kariakoo)", -6.8182, 39.2778, "Swahili Street / Aggrey, Kariakoo", "Dar es Salaam", "Kariakoo Commercial Complex", "A-12", 4.8, 42, null, "Spoon", 2800.0, phone = "+255711000001"),
+            BusinessMapDto(2, "Vunjabei Electronics Store (Mlimani)", -6.7725, 39.2215, "Mlimani City Mall, Sinza", "Dar es Salaam", "Mlimani Mall Block B", "B-104", 4.6, 28, null, "Phones", 2400000.0, phone = "+255711000002"),
+            BusinessMapDto(3, "Vunjabei Kitchen & Hardware (Sinza)", -6.7845, 39.2280, "Sinza Mori", "Dar es Salaam", "Mori Plaza", "Shop 5", 4.5, 19, null, "Hardware & Furniture", 18000.0, phone = "+255711000003"),
+            BusinessMapDto(4, "Vunjabei Auto Garage & Car Wash (Mikocheni)", -6.7580, 39.2450, "Mikocheni B", "Dar es Salaam", "Mikocheni Auto Yard", "Yard 1", 4.7, 35, null, "Garage & Car Wash", 80000.0, phone = "+255711000004"),
+            BusinessMapDto(5, "Vunjabei Printing & Tech Hub (Posta)", -6.8150, 39.2880, "Posta Mpya, Samora Avenue", "Dar es Salaam", "Samora Tower", "204", 4.4, 15, null, "Phone Repair & Printing", 35000.0, phone = "+255711000005"),
+            BusinessMapDto(6, "Vunjabei Footwear & Fashion (Kariakoo)", -6.8190, 39.2760, "Msimbazi Street, Kariakoo", "Dar es Salaam", "Kariakoo Plaza", "G-08", 4.8, 56, null, "Shoes & Fashion", 45000.0, phone = "+255711000006"),
+            BusinessMapDto(7, "Vunjabei Beauty Salon & Spa (Kinondoni)", -6.7910, 39.2620, "Kinondoni Studio", "Dar es Salaam", "Studio Arcade", "Shop 2", 4.9, 64, null, "Salon & Spa", 25000.0, phone = "+255711000007"),
+            BusinessMapDto(8, "Vunjabei Wakala & Financial Hub (Posta)", -6.8132, 39.2865, "Azikiwe Street, Posta", "Dar es Salaam", "Azikiwe Tower", "G-03", 4.6, 31, null, "Banking & Wakala", 0.0, phone = "+255711000008")
+        )
+
+        val keywordTags = mapOf(
+            1L to listOf("household", "kitchen", "spoon", "pan", "pot", "cookware", "rice", "food", "grocery", "groceries", "mchele", "kijiko", "utensil"),
+            2L to listOf("electronic", "electronics", "phone", "phones", "smartphone", "charger", "laptop", "computer", "tv", "speaker", "tablet", "cable", "simu"),
+            3L to listOf("hardware", "kitchen", "spoon", "pan", "furniture", "tool", "paint", "cement", "plumbing", "electrical", "hammer", "shoe", "shoes"),
+            4L to listOf("garage", "mechanic", "car wash", "auto", "tire", "tyre", "engine", "battery", "spare", "car", "oil change"),
+            5L to listOf("printing", "copy", "photocopy", "scanning", "design", "phone repair", "computer repair", "laptop repair", "repair", "charger", "delivery", "bodaboda", "washing", "laundry"),
+            6L to listOf("fashion", "shoe", "shoes", "viatu", "cloth", "clothes", "nguo", "shirt", "dress", "trouser", "bag", "watch", "beauty"),
+            7L to listOf("salon", "barber", "hair", "spa", "massage", "nail", "beauty", "cosmetic", "lotion", "perfume", "health", "clinic", "pharmacy"),
+            8L to listOf("financial", "banking", "bank", "wakala", "mpesa", "m-pesa", "tigopesa", "airtel", "money", "microfinance", "insurance", "accounting")
         )
 
         val activeSub = subcategory?.trim()?.lowercase() ?: when {
@@ -1717,7 +1765,16 @@ class MtanavRepository(private val baseUrl: String = ApiConfig.getBaseUrl()) {
             else -> null
         }
 
+        val cleanKeywords = keywords.orEmpty().map { it.trim().lowercase() }.filter { it.isNotEmpty() }
+
         var filtered = when {
+            cleanKeywords.isNotEmpty() -> {
+                allBusinesses.filter { b ->
+                    val tags = keywordTags[b.id].orEmpty()
+                    val haystack = "${b.name} ${b.matchingItemName.orEmpty()} ${tags.joinToString(" ")}".lowercase()
+                    cleanKeywords.any { kw -> haystack.contains(kw) }
+                }
+            }
             activeSub != null -> {
                 when {
                     activeSub.contains("phone") && !activeSub.contains("repair") ->
@@ -1747,8 +1804,10 @@ class MtanavRepository(private val baseUrl: String = ApiConfig.getBaseUrl()) {
             }
             query != null && query.isNotBlank() -> {
                 val q = query.trim().lowercase()
-                allBusinesses.filter {
-                    it.name.lowercase().contains(q) || it.address.lowercase().contains(q) || (it.matchingItemName?.lowercase()?.contains(q) == true)
+                allBusinesses.filter { b ->
+                    val tags = keywordTags[b.id].orEmpty().joinToString(" ")
+                    b.name.lowercase().contains(q) || b.address.lowercase().contains(q) ||
+                        (b.matchingItemName?.lowercase()?.contains(q) == true) || tags.contains(q)
                 }
             }
             else -> allBusinesses

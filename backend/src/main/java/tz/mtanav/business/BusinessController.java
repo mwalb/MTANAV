@@ -43,10 +43,12 @@ public class BusinessController {
             @RequestParam(required = false) Boolean freeOnly,
             @RequestParam(required = false) Boolean hasPromotions,
             @RequestParam(required = false) Boolean availableNow,
-            @RequestParam(required = false) String sort) {
+            @RequestParam(required = false) String sort,
+            @RequestParam(required = false) List<String> keywords) {
         return ResponseEntity.ok(ApiResponse.success(businessService.getMapBusinesses(
                 productId, serviceId, query, minPrice, maxPrice, minRating, maxDistanceKm, userLat, userLng,
-                region, district, area, verifiedOnly, inStockOnly, freeOnly, hasPromotions, availableNow, sort)));
+                region, district, area, verifiedOnly, inStockOnly, freeOnly, hasPromotions, availableNow, sort,
+                keywords)));
     }
 
     @GetMapping("/{id}")

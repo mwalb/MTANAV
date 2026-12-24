@@ -82,6 +82,7 @@ public class BusinessFilteringIntegrationTest {
         shopA = businessRepository.save(Business.builder()
                 .owner(owner)
                 .name("Shop A (Spoon Seller)")
+                .phone("+255711000001")
                 .verificationStatus(VerificationStatus.VERIFIED)
                 .latitude(-6.8182)
                 .longitude(39.2778)
@@ -174,5 +175,35 @@ public class BusinessFilteringIntegrationTest {
         assertThat(cheapSpoons).hasSize(1);
         assertThat(cheapSpoons.get(0).getName()).isEqualTo("Shop A (Spoon Seller)");
         assertThat(cheapSpoons.get(0).getStartingPrice()).isEqualByComparingTo(BigDecimal.valueOf(3000));
+    }
+
+    @Test
+    @DisplayName("BROAD CATEGORY KEYWORDS: Matches Spoon & Pan shops, populates item, price, phone, and respects maxPrice")
+    void testBroadCategoryKeywordsAndPhone() {
+        List<BusinessMapDto> results = businessService.getMapBusinesses(
+                null, null, null, null, null, null, null, null, null,
+                null, null, null, null, null, null, null, null, null,
+                List.of("spoon", "pan")
+        );
+
+        assertThat(results).hasSize(2);
+        assertThat(results.stream().map(BusinessMapDto::getName).toList())
+                .containsExactlyInAnyOrder("Shop A (Spoon Seller)", "Shop C (Spoon & Furniture Seller)");
+
+        BusinessMapDto shopADto = results.stream()
+                .filter(d -> d.getName().equals("Shop A (Spoon Seller)"))
+                .findFirst()
+                .orElseThrow();
+        assertThat(shopADto.getMatchingItemName()).isEqualTo("Spoon");
+        assertThat(shopADto.getStartingPrice()).isEqualByComparingTo(BigDecimal.valueOf(3000));
+        assertThat(shopADto.getPhone()).isEqualTo("+255711000001");
+
+        List<BusinessMapDto> maxPriced = businessService.getMapBusinesses(
+                null, null, null, null, BigDecimal.valueOf(3200), null, null, null, null,
+                null, null, null, null, null, null, null, null, null,
+                List.of("spoon", "pan")
+        );
+        assertThat(maxPriced).hasSize(1);
+        assertThat(maxPriced.get(0).getName()).isEqualTo("Shop A (Spoon Seller)");
     }
 }

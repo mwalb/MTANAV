@@ -60,7 +60,8 @@ data class BusinessMapDto(
     val matchingItemName: String? = null,
     val startingPrice: Double? = null,
     val supportsDelivery: Boolean = true,
-    val supportsPickup: Boolean = true
+    val supportsPickup: Boolean = true,
+    val phone: String? = null
 )
 
 @Serializable

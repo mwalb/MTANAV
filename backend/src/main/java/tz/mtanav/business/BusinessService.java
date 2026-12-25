@@ -19,7 +19,11 @@ import tz.mtanav.user.UserRepository;
 
 import java.math.BigDecimal;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 @Service
@@ -111,6 +115,40 @@ public class BusinessService {
             Boolean availableNow,
             String sort,
             List<String> keywords) {
+        return getMapBusinesses(productId, serviceId, query, minPrice, maxPrice, minRating, maxDistanceKm, userLat, userLng,
+                region, district, area, verifiedOnly, inStockOnly, freeOnly, hasPromotions, availableNow, sort,
+                keywords, null, null);
+    }
+
+    @Transactional(readOnly = true)
+    public List<BusinessMapDto> getMapBusinesses(
+            Long productId,
+            Long serviceId,
+            String query,
+            BigDecimal minPrice,
+            BigDecimal maxPrice,
+            Double minRating,
+            Double maxDistanceKm,
+            Double userLat,
+            Double userLng,
+            String region,
+            String district,
+            String area,
+            Boolean verifiedOnly,
+            Boolean inStockOnly,
+            Boolean freeOnly,
+            Boolean hasPromotions,
+            Boolean availableNow,
+            String sort,
+            List<String> keywords,
+            String type,
+            String category) {
+
+        String requestedType = normalizeRequestedType(type);
+        String requestedCategory = category != null && !category.trim().isEmpty()
+                ? category.trim().toLowerCase()
+                : null;
+        boolean effectiveInStockOnly = Boolean.TRUE.equals(inStockOnly) && !"service".equals(requestedType);
 
         List<Business> businesses;
         String matchingItemName = null;
@@ -123,13 +161,13 @@ public class BusinessService {
                 .collect(Collectors.toList());
 
         if (productId == null && serviceId == null && !hasQuery && !cleanKeywords.isEmpty()) {
-            java.util.Map<Long, Business> merged = new java.util.LinkedHashMap<>();
+            Map<Long, Business> merged = new LinkedHashMap<>();
             for (String keyword : cleanKeywords) {
                 for (Business match : businessRepository.searchBusinesses(keyword)) {
                     merged.putIfAbsent(match.getId(), match);
                 }
             }
-            businesses = new java.util.ArrayList<>(merged.values());
+            businesses = new ArrayList<>(merged.values());
         } else if (productId != null) {
             Product product = productRepository.findById(productId).orElse(null);
             matchingItemName = product != null ? product.getName() : null;
@@ -169,6 +207,26 @@ public class BusinessService {
 
         // Apply filters with AND logic
         dtoList = dtoList.stream().filter(dto -> {
+            if (requestedType != null) {
+                String dtoType = dto.getType() != null ? dto.getType().toLowerCase() : "product";
+                if ("product".equals(requestedType) && !dtoType.equals("product") && !dtoType.equals("both")) {
+                    return false;
+                }
+                if ("service".equals(requestedType) && !dtoType.equals("service") && !dtoType.equals("both")) {
+                    return false;
+                }
+            }
+            if (requestedCategory != null) {
+                boolean matchesPrimary = dto.getCategory() != null && dto.getCategory().equalsIgnoreCase(requestedCategory);
+                boolean matchesAny = dto.getCategories() != null && dto.getCategories().stream()
+                        .anyMatch(c -> c != null && c.equalsIgnoreCase(requestedCategory));
+                if (!matchesPrimary && !matchesAny) {
+                    return false;
+                }
+            }
+            if (effectiveInStockOnly && "service".equals(dto.getType())) {
+                return false;
+            }
             if (minPrice != null) {
                 if (dto.getStartingPrice() == null || dto.getStartingPrice().compareTo(minPrice) < 0) {
                     return false;
@@ -421,13 +479,23 @@ public class BusinessService {
         BigDecimal startingPrice = null;
         String resolvedItemName = matchingItemName;
 
+        List<BusinessProduct> businessProducts = businessProductRepository.findByBusinessId(b.getId());
+        List<BusinessServiceEntity> businessServices = businessServiceRepository.findByBusinessId(b.getId());
+        String businessType = resolveBusinessType(b, businessProducts, businessServices);
+        List<String> resolvedCategories = resolveBusinessCategories(b, businessType, businessProducts, businessServices);
+        String primaryCategory = resolvedCategories.isEmpty()
+                ? ("service".equals(businessType) ? "garage" : "home")
+                : resolvedCategories.get(0);
+
         if (productId != null) {
-            startingPrice = businessProductRepository.findByBusinessIdAndProductId(b.getId(), productId)
+            startingPrice = businessProducts.stream()
+                    .filter(bp -> bp.getProduct() != null && bp.getProduct().getId().equals(productId))
+                    .findFirst()
                     .map(BusinessProduct::getPrice)
                     .orElse(null);
         } else if (serviceId != null) {
-            startingPrice = businessServiceRepository.findByBusinessId(b.getId()).stream()
-                    .filter(bs -> bs.getService().getId().equals(serviceId))
+            startingPrice = businessServices.stream()
+                    .filter(bs -> bs.getService() != null && bs.getService().getId().equals(serviceId))
                     .findFirst()
                     .map(BusinessServiceEntity::getPrice)
                     .orElse(null);
@@ -436,7 +504,7 @@ public class BusinessService {
                     .map(String::toLowerCase)
                     .collect(Collectors.toList());
 
-            BusinessProduct matchedProduct = businessProductRepository.findByBusinessId(b.getId()).stream()
+            BusinessProduct matchedProduct = businessProducts.stream()
                     .filter(bp -> bp.getAvailabilityStatus() == tz.mtanav.product.ProductAvailability.IN_STOCK)
                     .filter(bp -> bp.getProduct() != null && bp.getProduct().getName() != null)
                     .filter(bp -> {
@@ -450,7 +518,7 @@ public class BusinessService {
                 resolvedItemName = matchedProduct.getProduct().getName();
                 startingPrice = matchedProduct.getPrice();
             } else {
-                BusinessServiceEntity matchedService = businessServiceRepository.findByBusinessId(b.getId()).stream()
+                BusinessServiceEntity matchedService = businessServices.stream()
                         .filter(BusinessServiceEntity::isAvailable)
                         .filter(bs -> bs.getService() != null && bs.getService().getName() != null)
                         .filter(bs -> {
@@ -483,7 +551,131 @@ public class BusinessService {
                 .supportsDelivery(b.isSupportsDelivery())
                 .supportsPickup(b.isSupportsPickup())
                 .phone(b.getPhone())
+                .type(businessType)
+                .category(primaryCategory)
+                .categories(resolvedCategories)
                 .build();
+    }
+
+    private String normalizeRequestedType(String type) {
+        if (type == null || type.trim().isEmpty()) {
+            return null;
+        }
+        String normalized = type.trim().toLowerCase();
+        if (normalized.equals("products") || normalized.equals("product")) {
+            return "product";
+        }
+        if (normalized.equals("services") || normalized.equals("service")) {
+            return "service";
+        }
+        if (normalized.equals("both")) {
+            return "both";
+        }
+        return null;
+    }
+
+    private String resolveBusinessType(Business b, List<BusinessProduct> products, List<BusinessServiceEntity> services) {
+        boolean hasProducts = products != null && !products.isEmpty();
+        boolean hasServices = services != null && !services.isEmpty();
+        if (hasProducts && hasServices) {
+            return "both";
+        }
+        if (hasServices) {
+            return "service";
+        }
+        if (hasProducts) {
+            return "product";
+        }
+        String text = ((b.getName() != null ? b.getName() : "") + " " +
+                (b.getDescription() != null ? b.getDescription() : "")).toLowerCase();
+        List<String> serviceTerms = List.of(
+                "garage", "car wash", "salon", "barber", "wakala", "bank", "financial",
+                "clinic", "hospital", "laundry", "printing", "repair", "delivery", "plumber"
+        );
+        List<String> productTerms = List.of(
+                "shop", "store", "electronics", "household", "kitchen", "hardware",
+                "fashion", "shoes", "grocery", "groceries", "supermarket", "boutique", "phones"
+        );
+        boolean mentionsService = serviceTerms.stream().anyMatch(text::contains);
+        boolean mentionsProduct = productTerms.stream().anyMatch(text::contains);
+        if (mentionsService && mentionsProduct) {
+            return "both";
+        }
+        if (mentionsService) {
+            return "service";
+        }
+        return "product";
+    }
+
+    private static final Map<String, List<String>> PRODUCT_CATEGORY_KEYWORDS = buildProductCategoryKeywords();
+    private static final Map<String, List<String>> SERVICE_CATEGORY_KEYWORDS = buildServiceCategoryKeywords();
+
+    private static Map<String, List<String>> buildProductCategoryKeywords() {
+        Map<String, List<String>> m = new LinkedHashMap<>();
+        m.put("electronics", List.of("laptop", "computer", "tv", "television", "speaker", "radio", "tablet", "headphone", "camera", "cable", "electronic", "charger"));
+        m.put("phones", List.of("phone", "simu", "smartphone", "charger", "earphone", "iphone", "samsung", "tecno", "infinix"));
+        m.put("fashion", List.of("shoe", "viatu", "cloth", "nguo", "shirt", "dress", "trouser", "jeans", "bag", "watch", "jewelry", "fashion"));
+        m.put("home", List.of("spoon", "kijiko", "pan", "pot", "sufuria", "cookware", "furniture", "bed", "sofa", "utensil", "plate", "kitchen", "bedding", "household"));
+        m.put("food", List.of("rice", "mchele", "maize", "unga", "flour", "bean", "maharage", "sugar", "sukari", "oil", "spice", "grocery", "groceries", "tea", "food"));
+        m.put("beauty", List.of("cosmetic", "makeup", "lotion", "perfume", "wig", "soap", "skincare", "beauty"));
+        m.put("hardware", List.of("cement", "paint", "nail", "tool", "pipe", "plumbing", "electrical", "wire", "hammer", "hardware", "bati"));
+        m.put("auto", List.of("spare", "tyre", "tire", "engine", "battery", "motor", "bodaboda", "brake", "filter"));
+        return m;
+    }
+
+    private static Map<String, List<String>> buildServiceCategoryKeywords() {
+        Map<String, List<String>> m = new LinkedHashMap<>();
+        m.put("financial", List.of("financial", "banking", "bank", "wakala", "mpesa", "m-pesa", "tigopesa", "airtel", "money", "microfinance", "insurance", "accounting"));
+        m.put("garage", List.of("mechanic", "garage", "car wash", "tire", "vulcanizing", "oil change", "auto"));
+        m.put("salon", List.of("salon", "barber", "hair", "spa", "massage", "nail"));
+        m.put("repair", List.of("phone repair", "computer repair", "laptop repair", "it support", "repair"));
+        m.put("delivery", List.of("delivery", "bodaboda", "bajaji", "cargo", "moving", "truck"));
+        m.put("homelaundry", List.of("washing", "laundry", "tailoring", "plumbing", "plumber", "electrician", "cleaning", "painting", "carpenter", "carpentry"));
+        m.put("printing", List.of("printing", "graphic", "design", "copy", "photocopy", "scanning"));
+        m.put("health", List.of("medical", "health", "clinic", "pharmacy", "hospital"));
+        return m;
+    }
+
+    private List<String> resolveBusinessCategories(
+            Business b,
+            String businessType,
+            List<BusinessProduct> products,
+            List<BusinessServiceEntity> services) {
+        Set<String> matched = new LinkedHashSet<>();
+        String nameText = b.getName() != null ? b.getName().toLowerCase() : "";
+
+        if ("service".equals(businessType) || "both".equals(businessType)) {
+            String serviceText = (services != null ? services : List.<BusinessServiceEntity>of()).stream()
+                    .filter(bs -> bs.getService() != null && bs.getService().getName() != null)
+                    .map(bs -> bs.getService().getName().toLowerCase())
+                    .collect(Collectors.joining(" "));
+            String haystack = (serviceText + " " + nameText).trim();
+            for (Map.Entry<String, List<String>> entry : SERVICE_CATEGORY_KEYWORDS.entrySet()) {
+                if (entry.getValue().stream().anyMatch(haystack::contains)) {
+                    matched.add(entry.getKey());
+                }
+            }
+        }
+
+        if ("product".equals(businessType) || "both".equals(businessType)) {
+            String productText = (products != null ? products : List.<BusinessProduct>of()).stream()
+                    .filter(bp -> bp.getProduct() != null && bp.getProduct().getName() != null)
+                    .map(bp -> bp.getProduct().getName().toLowerCase())
+                    .collect(Collectors.joining(" "));
+            String haystack = ("both".equals(businessType) && !productText.isEmpty())
+                    ? productText
+                    : (productText + " " + nameText).trim();
+            for (Map.Entry<String, List<String>> entry : PRODUCT_CATEGORY_KEYWORDS.entrySet()) {
+                if (entry.getValue().stream().anyMatch(haystack::contains)) {
+                    matched.add(entry.getKey());
+                }
+            }
+        }
+
+        if (matched.isEmpty()) {
+            matched.add("service".equals(businessType) ? "garage" : "home");
+        }
+        return new ArrayList<>(matched);
     }
 
     public BusinessDto mapToBusinessDto(Business b) {

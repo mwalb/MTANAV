@@ -6,6 +6,7 @@ import lombok.Data;
 import lombok.NoArgsConstructor;
 
 import java.math.BigDecimal;
+import java.util.List;
 
 @Data
 @Builder
@@ -28,4 +29,7 @@ public class BusinessMapDto {
     private boolean supportsDelivery;
     private boolean supportsPickup;
     private String phone;
+    private String type;
+    private String category;
+    private List<String> categories;
 }

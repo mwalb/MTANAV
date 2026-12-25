@@ -66,6 +66,7 @@ fun Sidebar(
     onOpenJobsRequested: () -> Unit = {},
     onOpenPromotionsRequested: () -> Unit = {},
     onOpenEarnRequested: () -> Unit = {},
+    distanceKmFor: (MapBusiness) -> Double? = { null },
     modifier: Modifier = Modifier
 ) {
     var suggestions by remember { mutableStateOf<List<SearchSuggestionDto>>(emptyList()) }
@@ -87,7 +88,8 @@ fun Sidebar(
         }
     }
 
-    val activeFilterCount = filterState.activeFilterCount()
+    val isServicesMode = sidebarMode is SidebarMode.AllServices || sidebarMode is SidebarMode.ServiceResults
+    val activeFilterCount = filterState.activeFilterCount(isServicesMode)
 
     Column(
         modifier = modifier
@@ -191,29 +193,6 @@ fun Sidebar(
                             }
                         }
                     }
-                }
-
-                // Single Filter icon button triggering FilterModal
-                Box(modifier = Modifier.size(46.dp)) {
-                    Surface(
-                        shape = RoundedCornerShape(12.dp),
-                        color = SidebarPrimary,
-                        border = BorderStroke(1.dp, SidebarAccent.copy(alpha = 0.7f)),
-                        modifier = Modifier.fillMaxSize().clickable(onClick = onOpenFilters)
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = MtanavIcons.FilterList,
-                                contentDescription = MtanavStrings.filter(language),
-                                tint = SidebarAccent,
-                                modifier = Modifier.size(22.dp)
-                            )
-                        }
-                    }
-                    FilterCountBadge(
-                        count = activeFilterCount,
-                        modifier = Modifier.align(Alignment.TopEnd).offset(x = 4.dp, y = (-4).dp)
-                    )
                 }
             }
 
@@ -347,11 +326,9 @@ fun Sidebar(
                         )
                     }
 
-                    Spacer(modifier = Modifier.weight(1f))
-
                     HorizontalDivider(
                         color = SurfaceWhite.copy(alpha = 0.14f),
-                        modifier = Modifier.padding(vertical = 12.dp)
+                        modifier = Modifier.padding(top = 16.dp, bottom = 10.dp)
                     )
 
                     // Section 2: Opportunities (Fursa) with compact gold-bordered Earn Money card right above Sign In
@@ -459,12 +436,50 @@ fun Sidebar(
                         is SidebarMode.QueryResults -> "\"${sidebarMode.query}\""
                         SidebarMode.Explore -> ""
                     }
-                    Text(
-                        text = heading,
-                        fontSize = 16.sp,
-                        fontWeight = FontWeight.Black,
-                        color = SurfaceWhite
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = heading,
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.Black,
+                            color = SurfaceWhite,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Box {
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = SidebarPrimary,
+                                border = BorderStroke(1.dp, SidebarAccent.copy(alpha = 0.7f)),
+                                modifier = Modifier.height(34.dp).clickable(onClick = onOpenFilters)
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                    modifier = Modifier.padding(horizontal = 10.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = MtanavIcons.FilterList,
+                                        contentDescription = MtanavStrings.filter(language),
+                                        tint = SidebarAccent,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Text(
+                                        text = MtanavStrings.filter(language),
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        color = SidebarAccent
+                                    )
+                                }
+                            }
+                            FilterCountBadge(
+                                count = activeFilterCount,
+                                modifier = Modifier.align(Alignment.TopEnd).offset(x = 5.dp, y = (-5).dp)
+                            )
+                        }
+                    }
 
                     Spacer(modifier = Modifier.height(10.dp))
 
@@ -611,6 +626,7 @@ fun Sidebar(
                                         business = biz,
                                         language = language,
                                         isSelected = selectedBusiness?.id == biz.id,
+                                        distanceKm = distanceKmFor(biz),
                                         onClick = { onBusinessClicked(biz) },
                                         onWhatsAppClicked = { onWhatsAppClicked(biz) },
                                         onCallClicked = { onCallClicked(biz) }

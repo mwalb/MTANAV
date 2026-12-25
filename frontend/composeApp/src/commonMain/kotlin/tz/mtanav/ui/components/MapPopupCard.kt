@@ -304,6 +304,7 @@ fun NearbyBusinessRowCard(
     onClick: () -> Unit,
     onWhatsAppClicked: () -> Unit,
     onCallClicked: () -> Unit,
+    distanceKm: Double? = null,
     modifier: Modifier = Modifier
 ) {
     Surface(
@@ -327,14 +328,39 @@ fun NearbyBusinessRowCard(
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = business.name,
-                        fontSize = 13.5.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        color = SurfaceWhite,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                    Row(
+                        verticalAlignment = Alignment.Top,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = business.name,
+                            fontSize = 13.5.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = SurfaceWhite,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
+                        if (distanceKm != null) {
+                            Spacer(modifier = Modifier.width(6.dp))
+                            val distLabel = if (distanceKm < 1.0) {
+                                "${(kotlin.math.round(distanceKm * 1000.0 / 50.0) * 50.0).toInt().coerceAtLeast(50)} m"
+                            } else if (distanceKm < 10.0) {
+                                val tenths = kotlin.math.round(distanceKm * 10.0).toInt()
+                                "${tenths / 10}.${tenths % 10} km"
+                            } else {
+                                "${kotlin.math.round(distanceKm).toInt()} km"
+                            }
+                            Text(
+                                text = distLabel,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = BrandGold,
+                                maxLines = 1
+                            )
+                        }
+                    }
                     Text(
                         text = "⭐ ${business.rating} (${business.reviewCount}) • ${business.address}",
                         fontSize = 11.sp,
@@ -485,35 +511,100 @@ private fun CategoryIconTile(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val activeGold = Color(0xFFEAB308)
+    val activeBrightGold = Color(0xFFFACC15)
+    val softGold = Color(0xFFD4AF37)
+    val lightGrey = Color(0xFFE5E7EB)
+
     Surface(
         shape = RoundedCornerShape(12.dp),
-        color = if (isSelected) BrandGold.copy(alpha = 0.22f) else SurfaceWhite.copy(alpha = 0.08f),
+        color = if (isSelected) activeGold.copy(alpha = 0.18f) else SurfaceWhite.copy(alpha = 0.07f),
         border = BorderStroke(
             width = 1.5.dp,
-            color = if (isSelected) BrandGold else SurfaceWhite.copy(alpha = 0.12f)
+            color = if (isSelected) activeGold else SurfaceWhite.copy(alpha = 0.12f)
         ),
         modifier = modifier
-            .heightIn(min = 68.dp)
+            .heightIn(min = 72.dp)
             .clickable(onClick = onClick)
     ) {
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
-            modifier = Modifier.padding(horizontal = 4.dp, vertical = 8.dp)
+            modifier = Modifier.padding(horizontal = 4.dp, vertical = 9.dp)
         ) {
-            Text(text = category.icon, fontSize = 22.sp)
-            Spacer(modifier = Modifier.height(4.dp))
+            Icon(
+                imageVector = MtanavIcons.categoryIcon(category.id),
+                contentDescription = category.label(language),
+                tint = if (isSelected) activeBrightGold else softGold,
+                modifier = Modifier.size(21.dp)
+            )
+            Spacer(modifier = Modifier.height(5.dp))
             Text(
                 text = category.label(language),
                 fontSize = 10.5.sp,
                 fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.Bold,
-                color = if (isSelected) BrandGold else SurfaceWhite,
+                color = if (isSelected) activeBrightGold else lightGrey,
                 textAlign = TextAlign.Center,
                 maxLines = 2,
                 lineHeight = 12.sp,
                 overflow = TextOverflow.Ellipsis
             )
         }
+    }
+}
+
+/**
+ * Subtle floating legend showing pin colors for Product Shops, Service Providers, and User GPS dot.
+ */
+@Composable
+fun MapLegendPill(
+    showUserDot: Boolean,
+    language: AppLanguage,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        shape = RoundedCornerShape(999.dp),
+        color = Color(0xD60F172A),
+        border = BorderStroke(1.dp, SurfaceWhite.copy(alpha = 0.14f)),
+        shadowElevation = 4.dp,
+        modifier = modifier
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp)
+        ) {
+            LegendDotItem(color = Color(0xFF0F4C3A), label = MtanavStrings.legendProducts(language))
+            LegendDotItem(color = Color(0xFFD97706), label = MtanavStrings.legendServices(language))
+            if (showUserDot) {
+                LegendDotItem(color = Color(0xFF2563EB), label = MtanavStrings.legendYou(language))
+            }
+        }
+    }
+}
+
+@Composable
+private fun LegendDotItem(color: Color, label: String) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(5.dp)
+    ) {
+        Box(
+            modifier = Modifier
+                .size(11.dp)
+                .clip(CircleShape)
+                .background(SurfaceWhite)
+                .padding(1.5.dp)
+                .clip(CircleShape)
+                .background(color)
+        )
+        Text(
+            text = label,
+            fontSize = 11.sp,
+            fontWeight = FontWeight.Bold,
+            color = SurfaceWhite,
+            maxLines = 1
+        )
     }
 }
 

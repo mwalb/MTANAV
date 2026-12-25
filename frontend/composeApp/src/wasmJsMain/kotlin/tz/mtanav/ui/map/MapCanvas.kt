@@ -27,6 +27,9 @@ actual fun MapCanvas(
     onMapClicked: () -> Unit,
     isDrawerOpen: Boolean,
     currentUser: UserDto?,
+    userLocation: Pair<Double, Double>?,
+    activeListingMode: String,
+    focusRequestTick: Int,
     modifier: Modifier
 ) {
     Box(modifier = modifier.fillMaxSize())

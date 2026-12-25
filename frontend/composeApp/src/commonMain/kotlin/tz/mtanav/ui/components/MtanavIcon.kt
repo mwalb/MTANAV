@@ -2,10 +2,36 @@ package tz.mtanav.ui.components
 
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.addPathNodes
 import androidx.compose.ui.graphics.vector.path
 import androidx.compose.ui.unit.dp
+
+private fun buildOutlineSvgIcon(
+    name: String,
+    vararg pathStrings: String
+): ImageVector {
+    val builder = ImageVector.Builder(
+        name = name,
+        defaultWidth = 24.dp,
+        defaultHeight = 24.dp,
+        viewportWidth = 24f,
+        viewportHeight = 24f
+    )
+    pathStrings.forEach { d ->
+        builder.addPath(
+            pathData = addPathNodes(d),
+            fill = null,
+            stroke = SolidColor(Color.White),
+            strokeLineWidth = 1.75f,
+            strokeLineCap = StrokeCap.Round,
+            strokeLineJoin = StrokeJoin.Round
+        )
+    }
+    return builder.build()
+}
 
 private fun buildSvgIcon(
     name: String,
@@ -1006,5 +1032,133 @@ object MtanavIcons {
             categoryType.equals("BUSINESS", ignoreCase = true) -> Storefront
             else -> ShoppingCart
         }
+    }
+
+    // Minimalist outline category icons (Lucide-style, strokeWidth = 1.75)
+    val CatLaptop: ImageVector = buildOutlineSvgIcon(
+        "CatLaptop",
+        "M20 16V7a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v9",
+        "M2 16h20v1a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2z"
+    )
+    val CatSmartphone: ImageVector = buildOutlineSvgIcon(
+        "CatSmartphone",
+        "M7 2h10a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2z",
+        "M12 18h0.01"
+    )
+    val CatShirt: ImageVector = buildOutlineSvgIcon(
+        "CatShirt",
+        "M20.38 3.46L16 2a4 4 0 0 1-8 0L3.62 3.46a2 2 0 0 0-1.34 2.23l0.58 3.47a1 1 0 0 0 0.99 0.84H6v10c0 1.1 0.9 2 2 2h8a2 2 0 0 0 2-2V10h2.15a1 1 0 0 0 0.99-0.84l0.58-3.47a2 2 0 0 0-1.34-2.23z"
+    )
+    val CatHome: ImageVector = buildOutlineSvgIcon(
+        "CatHome",
+        "M3 10.5L12 3l9 7.5",
+        "M5 9.5V20a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9.5",
+        "M9 21v-6a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v6"
+    )
+    val CatShoppingBasket: ImageVector = buildOutlineSvgIcon(
+        "CatShoppingBasket",
+        "M5 11l4-7",
+        "M19 11l-4-7",
+        "M2 11h20",
+        "M3.5 11l1.6 7.4A2 2 0 0 0 7 20h10a2 2 0 0 0 2-1.6l1.5-7.4",
+        "M9 11v5",
+        "M12 11v5",
+        "M15 11v5"
+    )
+    val CatSparkles: ImageVector = buildOutlineSvgIcon(
+        "CatSparkles",
+        "M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3z",
+        "M19 15l0.7 1.8L21.5 17.5l-1.8 0.7L19 20l-0.7-1.8-1.8-0.7 1.8-0.7L19 15z",
+        "M5 4l0.5 1.3L6.8 5.8 5.5 6.3 5 7.6 4.5 6.3 3.2 5.8l1.3-0.5L5 4z"
+    )
+    val CatHammer: ImageVector = buildOutlineSvgIcon(
+        "CatHammer",
+        "M15 12l-8.5 8.5c-0.83 0.83-2.17 0.83-3 0a2.12 2.12 0 0 1 0-3L12 9",
+        "M17.64 15L22 10.64",
+        "M20.91 11.7l-1.25-1.25c-0.6-0.6-0.93-1.4-0.93-2.25v-0.86L16.01 4.6a5.56 5.56 0 0 0-3.94-1.64H9l0.92 0.82A6.18 6.18 0 0 1 12 8.4v1.56l2 2h2.47l2.26 1.91"
+    )
+    val CatCar: ImageVector = buildOutlineSvgIcon(
+        "CatCar",
+        "M19 17h2c0.6 0 1-0.4 1-1v-3c0-0.9-0.7-1.7-1.5-1.9L18 10l-2.3-4.6A2 2 0 0 0 13.9 4H10.1a2 2 0 0 0-1.8 1.4L6 10l-2.5 1.1C2.7 11.3 2 12.1 2 13v3c0 0.6 0.4 1 1 1h2",
+        "M9 17a2 2 0 1 1-4 0a2 2 0 0 1 4 0z",
+        "M9 17h6",
+        "M19 17a2 2 0 1 1-4 0a2 2 0 0 1 4 0z"
+    )
+    val CatLandmark: ImageVector = buildOutlineSvgIcon(
+        "CatLandmark",
+        "M3 22h18",
+        "M6 18v-7",
+        "M10 18v-7",
+        "M14 18v-7",
+        "M18 18v-7",
+        "M12 2L20 7H4L12 2z"
+    )
+    val CatWrench: ImageVector = buildOutlineSvgIcon(
+        "CatWrench",
+        "M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"
+    )
+    val CatScissors: ImageVector = buildOutlineSvgIcon(
+        "CatScissors",
+        "M9 6a3 3 0 1 1-6 0a3 3 0 0 1 6 0z",
+        "M9 18a3 3 0 1 1-6 0a3 3 0 0 1 6 0z",
+        "M20 4L8.12 15.88",
+        "M14.47 14.48L20 20",
+        "M8.12 8.12L12 12"
+    )
+    val CatCpu: ImageVector = buildOutlineSvgIcon(
+        "CatCpu",
+        "M6 4h12a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z",
+        "M9 9h6v6H9z",
+        "M9 1v3",
+        "M15 1v3",
+        "M9 20v3",
+        "M15 20v3",
+        "M20 9h3",
+        "M20 14h3",
+        "M1 9h3",
+        "M1 14h3"
+    )
+    val CatTruck: ImageVector = buildOutlineSvgIcon(
+        "CatTruck",
+        "M1 3h15v13H1z",
+        "M16 8h4l3 3v5h-7V8z",
+        "M8 18.5a2.5 2.5 0 1 1-5 0a2.5 2.5 0 0 1 5 0z",
+        "M21 18.5a2.5 2.5 0 1 1-5 0a2.5 2.5 0 0 1 5 0z"
+    )
+    val CatDroplets: ImageVector = buildOutlineSvgIcon(
+        "CatDroplets",
+        "M7 16.3c2.2 0 4-1.83 4-4.05 0-1.16-0.57-2.26-1.71-3.19C8.15 8.12 7.29 6.75 7 5.3c-0.29 1.45-1.14 2.84-2.29 3.76C3.57 9.99 3 11.1 3 12.25c0 2.22 1.8 4.05 4 4.05z",
+        "M12.56 6.6A10.97 10.97 0 0 0 14 3.02c0.5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a6.98 6.98 0 0 1-11.91 4.97"
+    )
+    val CatPrinter: ImageVector = buildOutlineSvgIcon(
+        "CatPrinter",
+        "M6 9V2h12v7",
+        "M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2",
+        "M6 14h12v8H6z"
+    )
+    val CatHeartPulse: ImageVector = buildOutlineSvgIcon(
+        "CatHeartPulse",
+        "M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 0.5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7z",
+        "M3.22 12H9.5l0.5-1 2 4.5 2-7 1.5 3.5h5.27"
+    )
+
+    fun categoryIcon(categoryId: String): ImageVector = when (categoryId.lowercase()) {
+        "electronics" -> CatLaptop
+        "phones" -> CatSmartphone
+        "fashion" -> CatShirt
+        "home" -> CatHome
+        "food" -> CatShoppingBasket
+        "beauty" -> CatSparkles
+        "hardware" -> CatHammer
+        "auto" -> CatCar
+        "financial" -> CatLandmark
+        "garage" -> CatWrench
+        "salon" -> CatScissors
+        "repair" -> CatCpu
+        "delivery" -> CatTruck
+        "homelaundry" -> CatDroplets
+        "printing" -> CatPrinter
+        "health" -> CatHeartPulse
+        else -> ShoppingBag
     }
 }

@@ -64,7 +64,7 @@ object MtanavTaxonomy {
             nameEn = "Beauty",
             nameSw = "Urembo",
             icon = "💄",
-            keywords = listOf("cosmetic", "makeup", "lotion", "perfume", "hair", "wig", "soap", "skincare", "beauty", "salon")
+            keywords = listOf("cosmetic", "makeup", "lotion", "perfume", "hair", "wig", "soap", "skincare", "beauty")
         ),
         BroadCategory(
             id = "hardware",
@@ -78,7 +78,7 @@ object MtanavTaxonomy {
             nameEn = "Auto Parts",
             nameSw = "Magari",
             icon = "🚗",
-            keywords = listOf("spare", "tyre", "tire", "engine", "battery", "motor", "car", "bodaboda", "brake", "filter", "garage")
+            keywords = listOf("spare", "tyre", "tire", "engine", "battery", "motor", "car", "bodaboda", "brake", "filter")
         )
     )
 

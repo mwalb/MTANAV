@@ -25,5 +25,8 @@ expect fun MapCanvas(
     onMapClicked: () -> Unit = {},
     isDrawerOpen: Boolean = false,
     currentUser: UserDto? = null,
+    userLocation: Pair<Double, Double>? = null,
+    activeListingMode: String = "all",
+    focusRequestTick: Int = 0,
     modifier: Modifier = Modifier
 )

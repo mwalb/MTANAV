@@ -42,11 +42,12 @@ data class FilterState(
     val maxPrice: Double? = null,
     val sortOption: SortOption = SortOption.NEAREST,
     val inStockOnly: Boolean = false,
+    val freeOnly: Boolean = false,
     val verifiedOnly: Boolean = false,
     val promotionsOnly: Boolean = false,
     val minRating: Double? = null
 ) {
-    fun activeFilterCount(): Int {
+    fun activeFilterCount(isServicesMode: Boolean = false): Int {
         var count = 0
         if (!category.isNullOrBlank() || !subcategory.isNullOrBlank() || productId != null || serviceId != null) count++
         if (useCurrentLocation) count++
@@ -56,7 +57,8 @@ data class FilterState(
         if (distanceKm != null) count++
         if (minPrice != null || maxPrice != null) count++
         if (sortOption != SortOption.NEAREST) count++
-        if (inStockOnly) count++
+        if (!isServicesMode && inStockOnly) count++
+        if (isServicesMode && freeOnly) count++
         if (verifiedOnly) count++
         if (promotionsOnly) count++
         if (minRating != null) count++
@@ -83,6 +85,8 @@ data class MapBusiness(
     val price: Double? = null,
     val availability: String? = "IN_STOCK",
     val category: String? = null,
+    val type: String = "product",
+    val categories: List<String> = emptyList(),
     val imageUrl: String? = null,
     val phone: String? = null,
     val whatsapp: String? = null,
@@ -93,22 +97,35 @@ fun MapBusiness.hasValidCoordinates(): Boolean {
     return latitude in -90.0..90.0 && longitude in -180.0..180.0 && !(latitude == 0.0 && longitude == 0.0)
 }
 
-fun BusinessMapDto.toMapBusiness(): MapBusiness = MapBusiness(
-    id = id,
-    name = name,
-    latitude = latitude,
-    longitude = longitude,
-    rating = rating,
-    reviewCount = reviewCount,
-    address = address,
-    city = city,
-    buildingName = buildingName,
-    shopNumber = shopNumber,
-    matchingProduct = matchingItemName,
-    price = startingPrice,
-    phone = phone,
-    whatsapp = phone
-)
+fun BusinessMapDto.toMapBusiness(): MapBusiness {
+    val normalizedType = type.lowercase().let {
+        when (it) {
+            "service", "services" -> "service"
+            "both" -> "both"
+            else -> "product"
+        }
+    }
+    return MapBusiness(
+        id = id,
+        name = name,
+        latitude = latitude,
+        longitude = longitude,
+        rating = rating,
+        reviewCount = reviewCount,
+        address = address,
+        city = city,
+        buildingName = buildingName,
+        shopNumber = shopNumber,
+        matchingProduct = if (normalizedType == "service") null else matchingItemName,
+        matchingService = if (normalizedType == "service") matchingItemName else null,
+        price = startingPrice,
+        category = category?.lowercase(),
+        type = normalizedType,
+        categories = categories.map { it.lowercase() },
+        phone = phone,
+        whatsapp = phone
+    )
+}
 
 sealed interface MapLoadState {
     data object Loading : MapLoadState

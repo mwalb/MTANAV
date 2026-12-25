@@ -1,8 +1,14 @@
 package tz.mtanav.ui.map
 
+import android.Manifest
+import android.annotation.SuppressLint
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.location.Location
+import android.location.LocationManager
 import android.net.Uri
+import androidx.core.content.ContextCompat
 
 actual class LocationNavigator(private val context: Context) {
     actual fun launchGoogleMapsNavigation(latitude: Double, longitude: Double, businessName: String) {
@@ -42,10 +48,54 @@ actual class LocationNavigator(private val context: Context) {
         context.startActivity(intent)
     }
 
+    @SuppressLint("MissingPermission")
     actual fun getCurrentLocation(
         onSuccess: (latitude: Double, longitude: Double) -> Unit,
         onError: (message: String) -> Unit
     ) {
-        onSuccess(-6.8182, 39.2778)
+        val fineGranted = ContextCompat.checkSelfPermission(
+            context, Manifest.permission.ACCESS_FINE_LOCATION
+        ) == PackageManager.PERMISSION_GRANTED
+        val coarseGranted = ContextCompat.checkSelfPermission(
+            context, Manifest.permission.ACCESS_COARSE_LOCATION
+        ) == PackageManager.PERMISSION_GRANTED
+
+        if (!fineGranted && !coarseGranted) {
+            onError("Location permission denied")
+            return
+        }
+
+        val lm = context.getSystemService(Context.LOCATION_SERVICE) as? LocationManager
+        if (lm == null) {
+            onError("Location service unavailable")
+            return
+        }
+
+        val providers = buildList {
+            if (fineGranted) add(LocationManager.GPS_PROVIDER)
+            add(LocationManager.NETWORK_PROVIDER)
+            add(LocationManager.PASSIVE_PROVIDER)
+        }
+
+        var best: Location? = null
+        for (provider in providers) {
+            try {
+                val loc = lm.getLastKnownLocation(provider) ?: continue
+                if (best == null || loc.time > best.time) {
+                    best = loc
+                }
+            } catch (_: SecurityException) {
+                onError("Location permission denied")
+                return
+            } catch (_: Exception) {
+                // Skip unavailable provider
+            }
+        }
+
+        if (best != null) {
+            onSuccess(best.latitude, best.longitude)
+        } else {
+            onError("Location unavailable")
+        }
     }
 }

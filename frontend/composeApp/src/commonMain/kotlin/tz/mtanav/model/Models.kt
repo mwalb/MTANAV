@@ -61,7 +61,10 @@ data class BusinessMapDto(
     val startingPrice: Double? = null,
     val supportsDelivery: Boolean = true,
     val supportsPickup: Boolean = true,
-    val phone: String? = null
+    val phone: String? = null,
+    val type: String = "product",
+    val category: String? = null,
+    val categories: List<String> = emptyList()
 )
 
 @Serializable

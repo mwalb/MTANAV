@@ -39,7 +39,8 @@ fun FilterModal(
     language: AppLanguage,
     onApply: (FilterState) -> Unit,
     onClear: () -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    isServicesMode: Boolean = false
 ) {
     var draft by remember(initialFilter) { mutableStateOf(initialFilter) }
     var neighbourhoodText by remember(initialFilter.neighbourhood) { mutableStateOf(initialFilter.neighbourhood ?: "") }
@@ -362,11 +363,19 @@ fun FilterModal(
 
                     // 3. MORE OPTIONS & RATING
                     FilterSectionCard(title = MtanavStrings.moreOptions(language)) {
-                        FilterCheckboxRow(
-                            checked = draft.inStockOnly,
-                            label = MtanavStrings.inStockOnly(language),
-                            onCheckedChange = { draft = draft.copy(inStockOnly = it) }
-                        )
+                        if (!isServicesMode) {
+                            FilterCheckboxRow(
+                                checked = draft.inStockOnly,
+                                label = MtanavStrings.inStockOnly(language),
+                                onCheckedChange = { draft = draft.copy(inStockOnly = it) }
+                            )
+                        } else {
+                            FilterCheckboxRow(
+                                checked = draft.freeOnly,
+                                label = MtanavStrings.freeServicesOnly(language),
+                                onCheckedChange = { draft = draft.copy(freeOnly = it) }
+                            )
+                        }
                         FilterCheckboxRow(
                             checked = draft.verifiedOnly,
                             label = MtanavStrings.verifiedOnly(language),
@@ -433,7 +442,7 @@ fun FilterModal(
                         )
                     }
 
-                    val activeCount = draft.activeFilterCount()
+                    val activeCount = draft.activeFilterCount(isServicesMode)
                     Button(
                         onClick = { onApply(draft) },
                         colors = ButtonDefaults.buttonColors(containerColor = BrandGold),

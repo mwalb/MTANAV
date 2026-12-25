@@ -74,10 +74,60 @@ fun HomeMapScreen(
     var allProducts by remember { mutableStateOf<List<ProductDto>>(emptyList()) }
     var allServices by remember { mutableStateOf<List<CategoryDto>>(emptyList()) }
 
-    var businesses by remember { mutableStateOf<List<MapBusiness>>(emptyList()) }
+    var rawBusinesses by remember { mutableStateOf<List<MapBusiness>>(emptyList()) }
     var selectedBusiness by remember { mutableStateOf<MapBusiness?>(null) }
+    var userLocation by remember { mutableStateOf<Pair<Double, Double>?>(null) }
+    var focusRequestTick by remember { mutableStateOf(0) }
     var isLoading by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
+
+    val filteredListings = remember(rawBusinesses, sidebarMode, filterState, userLocation) {
+        val isServicesMode = sidebarMode is SidebarMode.AllServices || sidebarMode is SidebarMode.ServiceResults
+        val isProductsMode = sidebarMode is SidebarMode.AllProducts || sidebarMode is SidebarMode.ProductResults
+        val selectedCatId = when (val m = sidebarMode) {
+            is SidebarMode.AllProducts -> m.selectedCategory?.id?.lowercase()
+            is SidebarMode.AllServices -> m.selectedCategory?.id?.lowercase()
+            else -> null
+        }
+
+        var list = rawBusinesses
+        if (isProductsMode) {
+            list = list.filter { it.type == "product" || it.type == "both" }
+        } else if (isServicesMode) {
+            list = list.filter { it.type == "service" || it.type == "both" }
+        }
+        if (selectedCatId != null) {
+            list = list.filter { b ->
+                b.category?.lowercase() == selectedCatId || b.categories.any { it.lowercase() == selectedCatId }
+            }
+        }
+        if (isServicesMode && filterState.freeOnly) {
+            list = list.filter { (it.price ?: 0.0) == 0.0 }
+        }
+        val loc = userLocation
+        val maxDistKm = filterState.distanceKm
+        if (loc != null && maxDistKm != null) {
+            list = list.filter { b ->
+                calculateDistanceKm(loc.first, loc.second, b.latitude, b.longitude) <= maxDistKm
+            }
+        }
+        when (filterState.sortOption) {
+            SortOption.LOWEST_PRICE -> list.sortedBy { it.price ?: Double.MAX_VALUE }
+            SortOption.HIGHEST_RATING -> list.sortedByDescending { it.rating }
+            SortOption.NEAREST -> if (loc != null) {
+                list.sortedBy { calculateDistanceKm(loc.first, loc.second, it.latitude, it.longitude) }
+            } else {
+                list
+            }
+        }
+    }
+
+    val activeListingMode = when (sidebarMode) {
+        is SidebarMode.AllProducts, is SidebarMode.ProductResults -> "product"
+        is SidebarMode.AllServices, is SidebarMode.ServiceResults -> "service"
+        else -> "all"
+    }
+    val isServicesFilterMode = activeListingMode == "service"
 
     var currentUser by remember { mutableStateOf(repository.currentUser) }
     LaunchedEffect(repository.currentUser) {
@@ -106,18 +156,26 @@ fun HomeMapScreen(
                 var serviceId: Long? = null
                 var query: String? = null
                 var keywords: List<String>? = null
+                var listingType: String? = null
+                var categoryId: String? = null
 
                 when (mode) {
                     is SidebarMode.AllProducts -> {
+                        listingType = "product"
+                        categoryId = mode.selectedCategory?.id
                         keywords = mode.selectedCategory?.keywords
                     }
                     is SidebarMode.AllServices -> {
+                        listingType = "service"
+                        categoryId = mode.selectedCategory?.id
                         keywords = mode.selectedCategory?.keywords
                     }
                     is SidebarMode.ProductResults -> {
+                        listingType = "product"
                         productId = mode.productId
                     }
                     is SidebarMode.ServiceResults -> {
+                        listingType = "service"
                         serviceId = mode.serviceId
                     }
                     is SidebarMode.QueryResults -> {
@@ -128,6 +186,7 @@ fun HomeMapScreen(
                     }
                 }
 
+                val loc = userLocation
                 val dtos = repository.getMapBusinesses(
                     productId = filters.productId ?: productId,
                     serviceId = filters.serviceId ?: serviceId,
@@ -136,19 +195,24 @@ fun HomeMapScreen(
                     subcategory = filters.subcategory,
                     minPrice = filters.minPrice,
                     maxPrice = filters.maxPrice,
-                    distanceKm = filters.distanceKm,
+                    distanceKm = if (loc != null) filters.distanceKm else null,
+                    userLat = loc?.first,
+                    userLng = loc?.second,
                     region = filters.region,
                     district = filters.district,
                     neighbourhood = filters.neighbourhood,
-                    inStockOnly = filters.inStockOnly,
+                    inStockOnly = if (listingType == "service") false else filters.inStockOnly,
                     verifiedOnly = filters.verifiedOnly,
                     promotionsOnly = filters.promotionsOnly,
                     minRating = filters.minRating,
                     sort = filters.sortOption,
-                    keywords = keywords
+                    keywords = keywords,
+                    listingType = listingType,
+                    categoryId = categoryId,
+                    freeOnly = if (listingType == "service") filters.freeOnly else false
                 )
 
-                businesses = dtos.map { it.toMapBusiness() }
+                rawBusinesses = dtos.map { it.toMapBusiness() }
                 selectedBusiness = null
             } catch (e: Exception) {
                 error = MtanavStrings.failedToLoad(language)
@@ -186,6 +250,10 @@ fun HomeMapScreen(
 
     LaunchedEffect(Unit) {
         isLoading = true
+        locationNavigator.getCurrentLocation(
+            onSuccess = { lat, lng -> userLocation = lat to lng },
+            onError = { userLocation = null }
+        )
         try {
             allProducts = repository.getAllProducts()
             allServices = repository.getAllServices()
@@ -297,6 +365,13 @@ fun HomeMapScreen(
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
         val isDesktop = maxWidth >= 1024.dp
 
+        LaunchedEffect(isDesktop) {
+            if (!isDesktop && sidebarMode is SidebarMode.Explore) {
+                sidebarMode = SidebarMode.AllProducts()
+                loadBusinesses(SidebarMode.AllProducts(), filterState)
+            }
+        }
+
         if (isDesktop) {
             // ============================================================
             // DESKTOP LAYOUT (>= 1024dp): Fixed 360dp Sidebar + Map + Marker Popup Card
@@ -309,7 +384,7 @@ fun HomeMapScreen(
                     repository = repository,
                     filterState = filterState,
                     searchQuery = searchQuery,
-                    businesses = businesses,
+                    businesses = filteredListings,
                     selectedBusiness = selectedBusiness,
                     isLoading = isLoading,
                     error = error,
@@ -319,10 +394,19 @@ fun HomeMapScreen(
                     onSuggestionSelected = { handleSuggestionSelected(it) },
                     onOpenFilters = { showFilterModal = true },
                     onModeChange = { mode ->
+                        val nextFilters = when (mode) {
+                            is SidebarMode.AllServices, is SidebarMode.ServiceResults -> filterState.copy(inStockOnly = false)
+                            is SidebarMode.AllProducts, is SidebarMode.ProductResults -> filterState.copy(freeOnly = false)
+                            else -> filterState
+                        }
+                        filterState = nextFilters
                         sidebarMode = mode
-                        loadBusinesses(mode, filterState)
+                        loadBusinesses(mode, nextFilters)
                     },
-                    onBusinessClicked = { biz -> selectedBusiness = biz },
+                    onBusinessClicked = { biz ->
+                        selectedBusiness = biz
+                        focusRequestTick++
+                    },
                     onWhatsAppClicked = { biz -> launchWhatsApp(biz) },
                     onCallClicked = { biz -> launchCall(biz) },
                     onClearFilters = {
@@ -351,12 +435,17 @@ fun HomeMapScreen(
                     onOpenJobsRequested = onOpenJobsRequested,
                     onOpenPromotionsRequested = onOpenPromotionsRequested,
                     onOpenEarnRequested = onOpenEarnRequested,
+                    distanceKmFor = { biz ->
+                        userLocation?.let { loc ->
+                            calculateDistanceKm(loc.first, loc.second, biz.latitude, biz.longitude)
+                        }
+                    },
                     modifier = Modifier.width(360.dp).fillMaxHeight()
                 )
 
                 Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
                     MapCanvas(
-                        businesses = businesses,
+                        businesses = filteredListings,
                         selectedBusiness = selectedBusiness,
                         activeFilterTitle = activeFilterTitle,
                         onMarkerSelected = { business -> selectedBusiness = business },
@@ -373,12 +462,16 @@ fun HomeMapScreen(
                             )
                         },
                         onOpenProductsRequested = {
+                            val nextFilters = filterState.copy(freeOnly = false)
+                            filterState = nextFilters
                             sidebarMode = SidebarMode.AllProducts()
-                            loadBusinesses(SidebarMode.AllProducts(), filterState)
+                            loadBusinesses(SidebarMode.AllProducts(), nextFilters)
                         },
                         onOpenServicesRequested = {
+                            val nextFilters = filterState.copy(inStockOnly = false)
+                            filterState = nextFilters
                             sidebarMode = SidebarMode.AllServices()
-                            loadBusinesses(SidebarMode.AllServices(), filterState)
+                            loadBusinesses(SidebarMode.AllServices(), nextFilters)
                         },
                         onOpenPromotionsRequested = onOpenPromotionsRequested,
                         onOpenJobsRequested = onOpenJobsRequested,
@@ -393,7 +486,18 @@ fun HomeMapScreen(
                         onMapClicked = { selectedBusiness = null },
                         isDrawerOpen = false,
                         currentUser = currentUser,
+                        userLocation = userLocation,
+                        activeListingMode = activeListingMode,
+                        focusRequestTick = focusRequestTick,
                         modifier = Modifier.fillMaxSize()
+                    )
+
+                    MapLegendPill(
+                        showUserDot = userLocation != null,
+                        language = language,
+                        modifier = Modifier
+                            .align(Alignment.BottomStart)
+                            .padding(16.dp)
                     )
 
                     selectedBusiness?.let { biz ->
@@ -457,7 +561,7 @@ fun HomeMapScreen(
             } else {
                 MtanavTaxonomy.BroadProductCategories
             }
-            val activeFilterCount = filterState.activeFilterCount()
+            val activeFilterCount = filterState.activeFilterCount(isServicesFilterMode)
             val isFiltered = activeFilterCount > 0 || activeBroadCategory != null ||
                 sidebarMode is SidebarMode.QueryResults ||
                 sidebarMode is SidebarMode.ProductResults ||
@@ -466,7 +570,7 @@ fun HomeMapScreen(
             Box(modifier = Modifier.fillMaxSize()) {
                 // 1. FULL-SCREEN INTERACTIVE MAP
                 MapCanvas(
-                    businesses = businesses,
+                    businesses = filteredListings,
                     selectedBusiness = selectedBusiness,
                     activeFilterTitle = activeFilterTitle,
                     onMarkerSelected = { business ->
@@ -486,12 +590,16 @@ fun HomeMapScreen(
                         )
                     },
                     onOpenProductsRequested = {
+                        val nextFilters = filterState.copy(freeOnly = false)
+                        filterState = nextFilters
                         sidebarMode = SidebarMode.AllProducts()
-                        loadBusinesses(SidebarMode.AllProducts(), filterState)
+                        loadBusinesses(SidebarMode.AllProducts(), nextFilters)
                     },
                     onOpenServicesRequested = {
+                        val nextFilters = filterState.copy(inStockOnly = false)
+                        filterState = nextFilters
                         sidebarMode = SidebarMode.AllServices()
-                        loadBusinesses(SidebarMode.AllServices(), filterState)
+                        loadBusinesses(SidebarMode.AllServices(), nextFilters)
                     },
                     onOpenPromotionsRequested = onOpenPromotionsRequested,
                     onOpenJobsRequested = onOpenJobsRequested,
@@ -506,7 +614,18 @@ fun HomeMapScreen(
                     onMapClicked = { selectedBusiness = null },
                     isDrawerOpen = false,
                     currentUser = currentUser,
+                    userLocation = userLocation,
+                    activeListingMode = activeListingMode,
+                    focusRequestTick = focusRequestTick,
                     modifier = Modifier.fillMaxSize()
+                )
+
+                MapLegendPill(
+                    showUserDot = userLocation != null,
+                    language = language,
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .padding(start = 12.dp, top = 66.dp)
                 )
 
                 // 2. TOP FLOATING BAR: Search + Filter Icon + SW | EN Toggle
@@ -584,30 +703,6 @@ fun HomeMapScreen(
                                     }
                                 }
                             }
-                        }
-
-                        // Filter icon button with active count badge
-                        Box(modifier = Modifier.size(48.dp)) {
-                            Surface(
-                                shape = RoundedCornerShape(24.dp),
-                                color = BrandGreenDark,
-                                border = BorderStroke(1.dp, BrandGold.copy(alpha = 0.7f)),
-                                shadowElevation = 6.dp,
-                                modifier = Modifier.fillMaxSize().clickable { showFilterModal = true }
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Icon(
-                                        imageVector = MtanavIcons.FilterList,
-                                        contentDescription = MtanavStrings.filter(language),
-                                        tint = BrandGold,
-                                        modifier = Modifier.size(22.dp)
-                                    )
-                                }
-                            }
-                            FilterCountBadge(
-                                count = activeFilterCount,
-                                modifier = Modifier.align(Alignment.TopEnd).offset(x = 2.dp, y = (-2).dp)
-                            )
                         }
 
                         // Compact SW | EN toggle
@@ -803,9 +898,11 @@ fun HomeMapScreen(
                                                     .background(if (active) BrandGold else Color.Transparent)
                                                     .clickable {
                                                         val newMode = if (isSrv) SidebarMode.AllServices() else SidebarMode.AllProducts()
+                                                        val nextFilters = if (isSrv) filterState.copy(inStockOnly = false) else filterState.copy(freeOnly = false)
+                                                        filterState = nextFilters
                                                         sidebarMode = newMode
                                                         searchQuery = ""
-                                                        loadBusinesses(newMode, filterState)
+                                                        loadBusinesses(newMode, nextFilters)
                                                         mobileSheetSnap = MobileSheetSnap.HALF
                                                     }
                                             ) {
@@ -932,11 +1029,42 @@ fun HomeMapScreen(
                                 color = SurfaceWhite.copy(alpha = 0.15f)
                             ) {
                                 Text(
-                                    text = if (isLoading) "…" else businesses.size.toString(),
+                                    text = if (isLoading) "…" else filteredListings.size.toString(),
                                     fontSize = 11.sp,
                                     fontWeight = FontWeight.ExtraBold,
                                     color = BrandGold,
                                     modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
+                                )
+                            }
+                            Box {
+                                Surface(
+                                    shape = RoundedCornerShape(999.dp),
+                                    color = BrandGreenPrimary,
+                                    border = BorderStroke(1.dp, BrandGold.copy(alpha = 0.7f)),
+                                    modifier = Modifier.height(28.dp).clickable { showFilterModal = true }
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                        modifier = Modifier.padding(horizontal = 9.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = MtanavIcons.FilterList,
+                                            contentDescription = MtanavStrings.filter(language),
+                                            tint = BrandGold,
+                                            modifier = Modifier.size(14.dp)
+                                        )
+                                        Text(
+                                            text = MtanavStrings.filter(language),
+                                            fontSize = 10.5.sp,
+                                            fontWeight = FontWeight.ExtraBold,
+                                            color = BrandGold
+                                        )
+                                    }
+                                }
+                                FilterCountBadge(
+                                    count = activeFilterCount,
+                                    modifier = Modifier.align(Alignment.TopEnd).offset(x = 4.dp, y = (-5).dp)
                                 )
                             }
                         }
@@ -973,7 +1101,7 @@ fun HomeMapScreen(
                                     }
                                 }
                             }
-                            businesses.isEmpty() -> {
+                            filteredListings.isEmpty() -> {
                                 Box(
                                     contentAlignment = Alignment.Center,
                                     modifier = Modifier.fillMaxWidth().weight(1f).padding(16.dp)
@@ -991,13 +1119,17 @@ fun HomeMapScreen(
                                     verticalArrangement = Arrangement.spacedBy(8.dp),
                                     modifier = Modifier.weight(1f).fillMaxWidth()
                                 ) {
-                                    items(businesses, key = { it.id }) { biz ->
+                                    items(filteredListings, key = { it.id }) { biz ->
                                         NearbyBusinessRowCard(
                                             business = biz,
                                             language = language,
                                             isSelected = selectedBusiness?.id == biz.id,
+                                            distanceKm = userLocation?.let { loc ->
+                                                calculateDistanceKm(loc.first, loc.second, biz.latitude, biz.longitude)
+                                            },
                                             onClick = {
                                                 selectedBusiness = biz
+                                                focusRequestTick++
                                                 mobileSheetSnap = MobileSheetSnap.PEEK
                                             },
                                             onWhatsAppClicked = { launchWhatsApp(biz) },
@@ -1066,10 +1198,24 @@ fun HomeMapScreen(
             FilterModal(
                 initialFilter = filterState,
                 language = language,
+                isServicesMode = isServicesFilterMode,
                 onApply = { newFilters ->
                     filterState = newFilters
                     showFilterModal = false
-                    loadBusinesses(sidebarMode, newFilters)
+                    if (newFilters.useCurrentLocation && userLocation == null) {
+                        locationNavigator.getCurrentLocation(
+                            onSuccess = { lat, lng ->
+                                userLocation = lat to lng
+                                loadBusinesses(sidebarMode, newFilters)
+                            },
+                            onError = {
+                                userLocation = null
+                                loadBusinesses(sidebarMode, newFilters)
+                            }
+                        )
+                    } else {
+                        loadBusinesses(sidebarMode, newFilters)
+                    }
                     if (!isDesktop) {
                         mobileSheetSnap = MobileSheetSnap.HALF
                     }
@@ -1082,6 +1228,17 @@ fun HomeMapScreen(
             )
         }
     }
+}
+
+private fun calculateDistanceKm(lat1: Double, lon1: Double, lat2: Double, lon2: Double): Double {
+    val r = 6371.0
+    val rad = kotlin.math.PI / 180.0
+    val dLat = (lat2 - lat1) * rad
+    val dLon = (lon2 - lon1) * rad
+    val a = kotlin.math.sin(dLat / 2.0) * kotlin.math.sin(dLat / 2.0) +
+        kotlin.math.cos(lat1 * rad) * kotlin.math.cos(lat2 * rad) *
+        kotlin.math.sin(dLon / 2.0) * kotlin.math.sin(dLon / 2.0)
+    return r * 2.0 * kotlin.math.atan2(kotlin.math.sqrt(a), kotlin.math.sqrt(1.0 - a))
 }
 
 @Composable

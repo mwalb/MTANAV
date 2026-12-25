@@ -35,6 +35,9 @@ actual fun MapCanvas(
     onMapClicked: () -> Unit,
     isDrawerOpen: Boolean,
     currentUser: UserDto?,
+    userLocation: Pair<Double, Double>?,
+    activeListingMode: String,
+    focusRequestTick: Int,
     modifier: Modifier
 ) {
     val context = LocalContext.current
@@ -80,13 +83,26 @@ actual fun MapCanvas(
         controller.initialize()
     }
 
-    LaunchedEffect(businesses, loadState) {
+    LaunchedEffect(activeListingMode, loadState) {
         if (loadState is MapLoadState.Success) {
+            mapController?.setActiveListingMode(activeListingMode)
+        }
+    }
+
+    LaunchedEffect(userLocation, loadState) {
+        if (loadState is MapLoadState.Success) {
+            mapController?.setUserLocation(userLocation)
+        }
+    }
+
+    LaunchedEffect(businesses, activeListingMode, loadState) {
+        if (loadState is MapLoadState.Success) {
+            mapController?.setActiveListingMode(activeListingMode)
             mapController?.showBusinesses(businesses)
         }
     }
 
-    LaunchedEffect(selectedBusiness, loadState) {
+    LaunchedEffect(selectedBusiness, focusRequestTick, loadState) {
         if (loadState is MapLoadState.Success && selectedBusiness != null) {
             mapController?.focusBusiness(selectedBusiness)
         }

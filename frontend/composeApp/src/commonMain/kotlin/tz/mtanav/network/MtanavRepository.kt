@@ -395,7 +395,10 @@ class MtanavRepository(private val baseUrl: String = ApiConfig.getBaseUrl()) {
         minRating: Double? = null,
         availableNow: Boolean? = null,
         sort: SortOption? = null,
-        keywords: List<String>? = null
+        keywords: List<String>? = null,
+        listingType: String? = null,
+        categoryId: String? = null,
+        freeOnly: Boolean? = null
     ): List<BusinessMapDto> = withContext(Dispatchers.Default) {
         try {
             val response: ApiResponseWrapper<List<BusinessMapDto>> = client.get("$baseUrl/businesses/map") {
@@ -403,7 +406,8 @@ class MtanavRepository(private val baseUrl: String = ApiConfig.getBaseUrl()) {
                 serviceId?.let { parameter("serviceId", it) }
                 query?.takeIf { it.isNotBlank() }?.let { parameter("query", it) }
                 keywords?.takeIf { it.isNotEmpty() }?.let { parameter("keywords", it.joinToString(",")) }
-                category?.takeIf { it.isNotBlank() }?.let { parameter("category", it) }
+                listingType?.takeIf { it.isNotBlank() }?.let { parameter("type", it) }
+                (categoryId ?: category)?.takeIf { it.isNotBlank() }?.let { parameter("category", it) }
                 subcategory?.takeIf { it.isNotBlank() }?.let { parameter("subcategory", it) }
                 minPrice?.let { parameter("minPrice", it) }
                 maxPrice?.let { parameter("maxPrice", it) }
@@ -416,21 +420,86 @@ class MtanavRepository(private val baseUrl: String = ApiConfig.getBaseUrl()) {
                     parameter("area", it)
                     parameter("neighbourhood", it)
                 }
-                inStockOnly?.takeIf { it }?.let { parameter("inStockOnly", it) }
+                if (inStockOnly == true && listingType != "service") parameter("inStockOnly", true)
+                if (freeOnly == true && listingType == "service") parameter("freeOnly", true)
                 verifiedOnly?.takeIf { it }?.let { parameter("verifiedOnly", it) }
                 promotionsOnly?.takeIf { it }?.let { parameter("promotionsOnly", it) }
                 minRating?.let { parameter("minRating", it) }
                 availableNow?.takeIf { it }?.let { parameter("availableNow", it) }
                 sort?.takeIf { it != SortOption.NEAREST }?.let { parameter("sort", it.name) }
             }.body()
-            response.data ?: emptyList()
+            (response.data ?: emptyList()).map(::normalizeBusinessMapDto)
         } catch (e: Exception) {
             getFallbackMapBusinesses(
-                productId, serviceId, query, category, subcategory, minPrice, maxPrice, distanceKm,
+                productId, serviceId, query, categoryId ?: category, subcategory, minPrice, maxPrice, distanceKm,
                 userLat, userLng, region, district, neighbourhood, inStockOnly, verifiedOnly,
-                promotionsOnly, minRating, availableNow, sort, keywords
+                promotionsOnly, minRating, availableNow, sort, keywords, listingType, freeOnly
             )
         }
+    }
+
+    private fun normalizeBusinessMapDto(dto: BusinessMapDto): BusinessMapDto {
+        if (!dto.category.isNullOrBlank() || dto.categories.isNotEmpty()) {
+            val normType = dto.type.lowercase().let {
+                when (it) {
+                    "service", "services" -> "service"
+                    "both" -> "both"
+                    else -> "product"
+                }
+            }
+            val normCats = dto.categories.map { it.lowercase() }.ifEmpty {
+                listOfNotNull(dto.category?.lowercase())
+            }
+            return dto.copy(
+                type = normType,
+                category = dto.category?.lowercase() ?: normCats.firstOrNull(),
+                categories = normCats
+            )
+        }
+
+        val known: Triple<String, String, List<String>>? = when (dto.id) {
+            1L -> Triple("product", "home", listOf("home", "food"))
+            2L -> Triple("product", "electronics", listOf("electronics", "phones"))
+            3L -> Triple("product", "hardware", listOf("hardware", "home", "fashion"))
+            4L -> Triple("service", "garage", listOf("garage"))
+            5L -> Triple("both", "printing", listOf("printing", "repair", "salon", "electronics", "phones"))
+            6L -> Triple("product", "fashion", listOf("fashion"))
+            7L -> Triple("service", "salon", listOf("salon"))
+            8L -> Triple("service", "financial", listOf("financial"))
+            else -> null
+        }
+        if (known != null) {
+            return dto.copy(type = known.first, category = known.second, categories = known.third)
+        }
+
+        val hay = "${dto.name} ${dto.matchingItemName.orEmpty()}".lowercase()
+        val serviceTerms = listOf("garage", "car wash", "salon", "barber", "wakala", "bank", "financial", "clinic", "hospital", "pharmacy", "laundry", "printing", "repair", "delivery", "plumber")
+        val productTerms = listOf("shop", "store", "electronics", "household", "kitchen", "hardware", "fashion", "shoes", "grocery", "groceries", "supermarket", "boutique", "phones", "charger", "rice", "spoon")
+        val hasSrv = serviceTerms.any { hay.contains(it) }
+        val hasProd = productTerms.any { hay.contains(it) }
+        val resolvedType = when {
+            hasSrv && hasProd -> "both"
+            hasSrv -> "service"
+            else -> "product"
+        }
+        val matchedCats = buildList {
+            if (resolvedType == "service" || resolvedType == "both") {
+                MtanavTaxonomy.BroadServiceCategories.forEach { cat ->
+                    if (cat.keywords.any { hay.contains(it.lowercase()) }) add(cat.id)
+                }
+            }
+            if (resolvedType == "product" || resolvedType == "both") {
+                MtanavTaxonomy.BroadProductCategories.forEach { cat ->
+                    if (cat.keywords.any { hay.contains(it.lowercase()) }) add(cat.id)
+                }
+            }
+        }.distinct().ifEmpty { listOf(if (resolvedType == "service") "garage" else "home") }
+
+        return dto.copy(
+            type = resolvedType,
+            category = matchedCats.first(),
+            categories = matchedCats
+        )
     }
 
     suspend fun getSearchSuggestions(query: String): List<SearchSuggestionDto> = withContext(Dispatchers.Default) {
@@ -1943,17 +2012,19 @@ class MtanavRepository(private val baseUrl: String = ApiConfig.getBaseUrl()) {
         minRating: Double?,
         availableNow: Boolean?,
         sort: SortOption?,
-        keywords: List<String>? = null
+        keywords: List<String>? = null,
+        listingType: String? = null,
+        freeOnly: Boolean? = null
     ): List<BusinessMapDto> {
         val allBusinesses = listOf(
-            BusinessMapDto(1, "Vunjabei Household Shop (Kariakoo)", -6.8182, 39.2778, "Swahili Street / Aggrey, Kariakoo", "Dar es Salaam", "Kariakoo Commercial Complex", "A-12", 4.8, 42, null, "Spoon", 2800.0, phone = "+255711000001"),
-            BusinessMapDto(2, "Vunjabei Electronics Store (Mlimani)", -6.7725, 39.2215, "Mlimani City Mall, Sinza", "Dar es Salaam", "Mlimani Mall Block B", "B-104", 4.6, 28, null, "Phones", 2400000.0, phone = "+255711000002"),
-            BusinessMapDto(3, "Vunjabei Kitchen & Hardware (Sinza)", -6.7845, 39.2280, "Sinza Mori", "Dar es Salaam", "Mori Plaza", "Shop 5", 4.5, 19, null, "Hardware & Furniture", 18000.0, phone = "+255711000003"),
-            BusinessMapDto(4, "Vunjabei Auto Garage & Car Wash (Mikocheni)", -6.7580, 39.2450, "Mikocheni B", "Dar es Salaam", "Mikocheni Auto Yard", "Yard 1", 4.7, 35, null, "Garage & Car Wash", 80000.0, phone = "+255711000004"),
-            BusinessMapDto(5, "Vunjabei Printing & Tech Hub (Posta)", -6.8150, 39.2880, "Posta Mpya, Samora Avenue", "Dar es Salaam", "Samora Tower", "204", 4.4, 15, null, "Phone Repair & Printing", 35000.0, phone = "+255711000005"),
-            BusinessMapDto(6, "Vunjabei Footwear & Fashion (Kariakoo)", -6.8190, 39.2760, "Msimbazi Street, Kariakoo", "Dar es Salaam", "Kariakoo Plaza", "G-08", 4.8, 56, null, "Shoes & Fashion", 45000.0, phone = "+255711000006"),
-            BusinessMapDto(7, "Vunjabei Beauty Salon & Spa (Kinondoni)", -6.7910, 39.2620, "Kinondoni Studio", "Dar es Salaam", "Studio Arcade", "Shop 2", 4.9, 64, null, "Salon & Spa", 25000.0, phone = "+255711000007"),
-            BusinessMapDto(8, "Vunjabei Wakala & Financial Hub (Posta)", -6.8132, 39.2865, "Azikiwe Street, Posta", "Dar es Salaam", "Azikiwe Tower", "G-03", 4.6, 31, null, "Banking & Wakala", 0.0, phone = "+255711000008")
+            BusinessMapDto(1, "Vunjabei Household Shop (Kariakoo)", -6.8182, 39.2778, "Swahili Street / Aggrey, Kariakoo", "Dar es Salaam", "Kariakoo Commercial Complex", "A-12", 4.8, 42, null, "Spoon", 2800.0, phone = "+255711000001", type = "product", category = "home", categories = listOf("home", "food")),
+            BusinessMapDto(2, "Vunjabei Electronics Store (Mlimani)", -6.7725, 39.2215, "Mlimani City Mall, Sinza", "Dar es Salaam", "Mlimani Mall Block B", "B-104", 4.6, 28, null, "Phones", 2400000.0, phone = "+255711000002", type = "product", category = "electronics", categories = listOf("electronics", "phones")),
+            BusinessMapDto(3, "Vunjabei Kitchen & Hardware (Sinza)", -6.7845, 39.2280, "Sinza Mori", "Dar es Salaam", "Mori Plaza", "Shop 5", 4.5, 19, null, "Hardware & Furniture", 18000.0, phone = "+255711000003", type = "product", category = "hardware", categories = listOf("hardware", "home", "fashion")),
+            BusinessMapDto(4, "Vunjabei Auto Garage & Car Wash (Mikocheni)", -6.7580, 39.2450, "Mikocheni B", "Dar es Salaam", "Mikocheni Auto Yard", "Yard 1", 4.7, 35, null, "Garage & Car Wash", 80000.0, phone = "+255711000004", type = "service", category = "garage", categories = listOf("garage")),
+            BusinessMapDto(5, "Vunjabei Printing & Tech Hub (Posta)", -6.8150, 39.2880, "Posta Mpya, Samora Avenue", "Dar es Salaam", "Samora Tower", "204", 4.4, 15, null, "Phone Repair & Printing", 35000.0, phone = "+255711000005", type = "both", category = "printing", categories = listOf("printing", "repair", "electronics", "phones")),
+            BusinessMapDto(6, "Vunjabei Footwear & Fashion (Kariakoo)", -6.8190, 39.2760, "Msimbazi Street, Kariakoo", "Dar es Salaam", "Kariakoo Plaza", "G-08", 4.8, 56, null, "Shoes & Fashion", 45000.0, phone = "+255711000006", type = "product", category = "fashion", categories = listOf("fashion")),
+            BusinessMapDto(7, "Vunjabei Beauty Salon & Spa (Kinondoni)", -6.7910, 39.2620, "Kinondoni Studio", "Dar es Salaam", "Studio Arcade", "Shop 2", 4.9, 64, null, "Salon & Spa", 25000.0, phone = "+255711000007", type = "service", category = "salon", categories = listOf("salon")),
+            BusinessMapDto(8, "Vunjabei Wakala & Financial Hub (Posta)", -6.8132, 39.2865, "Azikiwe Street, Posta", "Dar es Salaam", "Azikiwe Tower", "G-03", 4.6, 31, null, "Banking & Wakala", 0.0, phone = "+255711000008", type = "service", category = "financial", categories = listOf("financial"))
         )
 
         val keywordTags = mapOf(
@@ -2049,23 +2120,43 @@ class MtanavRepository(private val baseUrl: String = ApiConfig.getBaseUrl()) {
             }
         }
 
+        val reqType = listingType?.trim()?.lowercase()?.let {
+            when (it) {
+                "products", "product" -> "product"
+                "services", "service" -> "service"
+                else -> it
+            }
+        }
+        if (reqType == "product") {
+            filtered = filtered.filter { it.type == "product" || it.type == "both" }
+        } else if (reqType == "service") {
+            filtered = filtered.filter { it.type == "service" || it.type == "both" }
+        }
+        if (!category.isNullOrBlank()) {
+            val catId = category.trim().lowercase()
+            filtered = filtered.filter {
+                it.category?.lowercase() == catId || it.categories.any { c -> c.lowercase() == catId }
+            }
+        }
+        if (freeOnly == true && reqType == "service") {
+            filtered = filtered.filter { (it.startingPrice ?: 0.0) == 0.0 }
+        }
+
         if (minPrice != null) {
             filtered = filtered.filter { it.startingPrice == null || it.startingPrice >= minPrice }
         }
         if (maxPrice != null) {
             filtered = filtered.filter { it.startingPrice != null && it.startingPrice <= maxPrice }
         }
-        if (distanceKm != null) {
-            val centerLat = userLat ?: -6.8182
-            val centerLng = userLng ?: 39.2778
+        if (distanceKm != null && userLat != null && userLng != null) {
             filtered = filtered.filter {
-                calculateDistanceKm(centerLat, centerLng, it.latitude, it.longitude) <= distanceKm
+                calculateDistanceKm(userLat, userLng, it.latitude, it.longitude) <= distanceKm
             }
         }
         if (minRating != null) {
             filtered = filtered.filter { it.rating >= minRating }
         }
-        if (availableNow == true || inStockOnly == true) {
+        if (reqType != "service" && (availableNow == true || inStockOnly == true)) {
             filtered = filtered.filter { it.supportsDelivery || it.supportsPickup }
         }
 
@@ -2074,9 +2165,11 @@ class MtanavRepository(private val baseUrl: String = ApiConfig.getBaseUrl()) {
                 SortOption.LOWEST_PRICE -> filtered.sortedBy { it.startingPrice ?: Double.MAX_VALUE }
                 SortOption.HIGHEST_RATING -> filtered.sortedByDescending { it.rating }
                 SortOption.NEAREST -> {
-                    val centerLat = userLat ?: -6.8182
-                    val centerLng = userLng ?: 39.2778
-                    filtered.sortedBy { calculateDistanceKm(centerLat, centerLng, it.latitude, it.longitude) }
+                    if (userLat != null && userLng != null) {
+                        filtered.sortedBy { calculateDistanceKm(userLat, userLng, it.latitude, it.longitude) }
+                    } else {
+                        filtered
+                    }
                 }
             }
         }

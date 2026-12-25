@@ -186,7 +186,7 @@
             font-size: 10.5px; font-weight: 800; letter-spacing: 1px;
             color: rgba(255,255,255,0.6); margin: 14px 0 8px;
         }
-        .section-divider { height: 1px; background: rgba(255,255,255,0.12); margin: 14px 0 0; }
+        .section-divider { height: 1px; background: rgba(255,255,255,0.12); margin: 16px 0 4px; }
 
         .menu-item {
             display: flex; align-items: center; background: rgba(23,107,101,0.55);
@@ -219,7 +219,7 @@
         /* ---------- Results view ---------- */
         .view { display: none; flex-direction: column; width: 100%; }
         .view.active { display: flex; }
-        #view-home.active { flex: 1; min-height: 100%; }
+        #view-home.active { flex: none; }
 
         .back-btn {
             height: 42px; padding: 0 12px; background: rgba(255,255,255,0.12); border-radius: 10px;
@@ -228,7 +228,19 @@
         }
         .back-btn:hover { background: rgba(255,255,255,0.22); }
 
-        .results-title { font-size: 16px; font-weight: 900; margin: 0 0 10px; letter-spacing: .3px; }
+        .results-header-row {
+            display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0 0 10px;
+        }
+        .results-title { font-size: 16px; font-weight: 900; margin: 0; letter-spacing: .3px; }
+        .results-filter-btn {
+            position: relative; height: 34px; padding: 0 11px; flex-shrink: 0;
+            border-radius: 10px; border: 1px solid rgba(232,173,74,0.7);
+            background: var(--primary); color: var(--accent); cursor: pointer;
+            display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+            font-size: 12px; font-weight: 800; transition: background .15s ease;
+        }
+        .results-filter-btn:hover { background: #1c807a; }
+        .results-filter-btn .filter-badge { top: -6px; right: -6px; }
 
         .seg {
             display: flex; background: rgba(255,255,255,0.12); border-radius: 12px; padding: 3px; flex: 1;
@@ -244,18 +256,23 @@
             background: rgba(255,255,255,0.1); display: flex; align-items: center; justify-content: center; cursor: pointer; flex-shrink: 0;
         }
 
-        /* Category tiles — broad, icon first, no subtitles */
+        /* Category tiles — clean outline SVG icons, no emojis */
         #cat-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 14px; }
         .cat-tile {
-            display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
-            min-height: 72px; padding: 8px 4px; border-radius: 12px; cursor: pointer;
-            background: rgba(255,255,255,0.08); border: 1.5px solid rgba(255,255,255,0.1); color: #fff;
-            transition: background .15s ease, border-color .15s ease;
+            display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px;
+            min-height: 74px; padding: 10px 4px; border-radius: 12px; cursor: pointer;
+            background: rgba(255,255,255,0.07); border: 1.5px solid rgba(255,255,255,0.12); color: #fff;
+            transition: background .15s ease, border-color .15s ease, color .15s ease;
         }
-        .cat-tile:hover { background: rgba(255,255,255,0.18); }
-        .cat-tile.active { border-color: var(--accent); background: rgba(232,173,74,0.2); }
-        .cat-ico { font-size: 24px; line-height: 1; }
-        .cat-name { font-size: 11px; font-weight: 700; text-align: center; line-height: 1.15; }
+        .cat-tile:hover { background: rgba(255,255,255,0.14); border-color: rgba(212,175,55,0.45); }
+        .cat-tile.active { border-color: #EAB308; background: rgba(234,179,8,0.18); }
+        .cat-ico {
+            display: flex; align-items: center; justify-content: center;
+            width: 22px; height: 22px; color: #D4AF37; transition: color .15s ease;
+        }
+        .cat-tile.active .cat-ico { color: #FACC15; }
+        .cat-name { font-size: 11px; font-weight: 700; text-align: center; line-height: 1.15; color: #E5E7EB; }
+        .cat-tile.active .cat-name { color: #FACC15; font-weight: 800; }
 
         .results-meta { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
         .results-head { font-size: 12px; font-weight: 800; letter-spacing: 1px; color: rgba(255,255,255,0.65); text-transform: uppercase; flex: 1; }
@@ -271,9 +288,30 @@
         .biz-card {
             display: flex; flex-direction: column; gap: 8px; padding: 12px; margin-bottom: 8px;
             border-radius: 12px; background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.1);
-            cursor: pointer; transition: border-color .15s ease, background .15s ease;
+            cursor: pointer; transition: border-color .15s ease, background .15s ease, box-shadow .15s ease;
         }
         .biz-card:hover { background: rgba(255,255,255,0.15); border-color: var(--accent); }
+        .biz-card.selected {
+            background: rgba(23,107,101,0.62); border-color: var(--accent);
+            box-shadow: 0 0 0 1px rgba(232,173,74,0.35);
+        }
+
+        /* Subtle map legend pill */
+        #map-legend {
+            position: absolute; bottom: 16px; left: 376px; z-index: 120;
+            display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
+            background: rgba(15, 23, 42, 0.84); backdrop-filter: blur(8px);
+            border: 1px solid rgba(255,255,255,0.14); border-radius: 999px;
+            padding: 6px 12px; color: #fff; font-size: 11.5px; font-weight: 700;
+            pointer-events: none; box-shadow: 0 4px 16px rgba(0,0,0,0.22);
+        }
+        .legend-item { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+        .legend-dot {
+            width: 11px; height: 11px; border-radius: 50%; border: 2px solid #fff; flex-shrink: 0;
+        }
+        .legend-dot.product { background: #0F4C3A; }
+        .legend-dot.service { background: #D97706; }
+        .legend-dot.you { background: #2563EB; }
         .biz-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
         .biz-name { font-size: 14.5px; font-weight: 800; color: #fff; }
         .biz-dist { font-size: 11.5px; font-weight: 800; color: var(--accent); white-space: nowrap; }
@@ -393,6 +431,12 @@
             #topbar .lang-toggle { background: var(--dark); box-shadow: 0 4px 16px rgba(0,0,0,0.28); }
             #topbar .lang-toggle button { padding: 6px 9px; }
 
+            #map-legend {
+                top: calc(68px + env(safe-area-inset-top, 0px)); left: 12px; bottom: auto;
+                gap: 9px; padding: 5px 10px; font-size: 10.5px; max-width: calc(100vw - 24px);
+            }
+            .results-filter-btn { height: 30px; padding: 0 9px; font-size: 11px; border-radius: 999px; }
+
             #panel {
                 position: absolute; left: 0; right: 0; bottom: calc(var(--nav-h) + var(--safe-bottom));
                 height: 84vh; height: 84dvh; border-radius: 20px 20px 0 0; z-index: 180;
@@ -464,10 +508,6 @@
                             </div>
                             <div id="suggestions"></div>
                         </div>
-                        <button type="button" id="filter-btn" class="filter-btn" data-i18n-title="filter" title="Filter">
-                            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#E8AD4A" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="4" y1="6" x2="20" y2="6"></line><line x1="7" y1="12" x2="17" y2="12"></line><line x1="10" y1="18" x2="14" y2="18"></line></svg>
-                            <span class="filter-badge" id="filter-badge">0</span>
-                        </button>
                         <div class="lang-toggle mobile-only" role="group" aria-label="Language">
                             <button type="button" data-lang="sw">SW</button>
                             <button type="button" data-lang="en">EN</button>
@@ -513,8 +553,6 @@
                                 <span class="menu-arrow"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="rgba(255,255,255,0.6)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"></polyline></svg></span>
                             </button>
 
-                            <div class="home-spacer" style="flex: 1; min-height: 12px;"></div>
-
                             <div class="section-divider"></div>
                             <div class="section-label" data-i18n="opportunities">OPPORTUNITIES (FURSA)</div>
 
@@ -537,7 +575,14 @@
                                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#E8AD4A" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="19" y1="12" x2="5" y2="12"></line><polyline points="12 19 5 12 12 5"></polyline></svg>
                                 <span data-i18n="back">Back</span>
                             </button>
-                            <h2 class="results-title desktop-only" id="results-title"></h2>
+                            <div class="results-header-row desktop-only">
+                                <h2 class="results-title" id="results-title"></h2>
+                                <button type="button" id="filter-btn" class="results-filter-btn" data-i18n-title="filter" title="Filter">
+                                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><line x1="4" y1="6" x2="20" y2="6"></line><line x1="7" y1="12" x2="17" y2="12"></line><line x1="10" y1="18" x2="14" y2="18"></line></svg>
+                                    <span data-i18n="filter">Filter</span>
+                                    <span class="filter-badge" id="filter-badge">0</span>
+                                </button>
+                            </div>
 
                             <div id="cat-grid"></div>
 
@@ -545,6 +590,11 @@
                                 <span class="results-head" id="results-head" data-i18n="nearby">NEARBY</span>
                                 <span class="clear-chip" id="reset-chip" style="display:none;" data-i18n="showAll">Show all</span>
                                 <span class="count-chip" id="count-chip">0</span>
+                                <button type="button" id="filter-btn-mobile" class="results-filter-btn mobile-only" data-i18n-title="filter" title="Filter">
+                                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><line x1="4" y1="6" x2="20" y2="6"></line><line x1="7" y1="12" x2="17" y2="12"></line><line x1="10" y1="18" x2="14" y2="18"></line></svg>
+                                    <span data-i18n="filter">Filter</span>
+                                    <span class="filter-badge" id="filter-badge-mobile">0</span>
+                                </button>
                             </div>
                             <div id="results-list"></div>
                         </div>
@@ -561,6 +611,11 @@
 
                 <!-- MAP -->
                 <div id="map"></div>
+                <div id="map-legend" aria-label="Map Legend">
+                    <span class="legend-item"><span class="legend-dot product"></span><span data-i18n="legendProducts">Product Shops</span></span>
+                    <span class="legend-item"><span class="legend-dot service"></span><span data-i18n="legendServices">Service Providers</span></span>
+                    <span class="legend-item" id="legend-you" style="display:none;"><span class="legend-dot you"></span><span data-i18n="legendYou">You</span></span>
+                </div>
 
                 <!-- MOBILE BOTTOM NAV: Explore | Deals | Jobs | Earn -->
                 <nav id="bottom-nav" class="mobile-only">

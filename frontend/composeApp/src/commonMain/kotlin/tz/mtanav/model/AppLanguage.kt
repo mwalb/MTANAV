@@ -180,6 +180,21 @@ object MtanavStrings {
     fun inStockOnly(lang: AppLanguage = MtanavLocale.current) =
         if (lang == AppLanguage.SW) "Zilizopo dukani pekee" else "Available in stock only"
 
+    fun freeServicesOnly(lang: AppLanguage = MtanavLocale.current) =
+        if (lang == AppLanguage.SW) "Huduma za bure pekee" else "Free services only"
+
+    fun legendProducts(lang: AppLanguage = MtanavLocale.current) =
+        if (lang == AppLanguage.SW) "Maduka ya Bidhaa" else "Product Shops"
+
+    fun legendServices(lang: AppLanguage = MtanavLocale.current) =
+        if (lang == AppLanguage.SW) "Watoa Huduma" else "Service Providers"
+
+    fun legendYou(lang: AppLanguage = MtanavLocale.current) =
+        if (lang == AppLanguage.SW) "Upo hapa" else "You"
+
+    fun youAreHere(lang: AppLanguage = MtanavLocale.current) =
+        if (lang == AppLanguage.SW) "Upo hapa" else "You are here"
+
     fun verifiedOnly(lang: AppLanguage = MtanavLocale.current) =
         if (lang == AppLanguage.SW) "Biashara zilizothibitishwa pekee" else "Verified businesses only"
 

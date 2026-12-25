@@ -1,13 +1,14 @@
 package tz.mtanav.map
 
+import androidx.compose.runtime.NoLiveLiterals
 import kotlinx.browser.document
-import kotlinx.browser.window
 import tz.mtanav.config.ApiConfig
 import tz.mtanav.model.AppLanguage
 import tz.mtanav.model.MapBusiness
 import tz.mtanav.model.MtanavLocale
 import tz.mtanav.model.hasValidCoordinates
 
+@NoLiveLiterals
 @Suppress("UNUSED_VARIABLE")
 class WebNativeMapController(
     private val containerId: String = "map",
@@ -34,10 +35,29 @@ class WebNativeMapController(
 
     private var jsMap: dynamic = null
     private val markersMap = mutableMapOf<Long, dynamic>()
+    private val markerPinUrlMap = mutableMapOf<Long, String>()
+    private var selectedBusinessId: Long? = null
     private var activeInfoWindow: dynamic = null
+    private var userLocationMarker: dynamic = null
+    private var lastUserLat: Double? = null
+    private var lastUserLng: Double? = null
+    private var lastUserTitle: String = "You are here"
 
     fun updateNativeMapMarkersFromJs(rawList: Array<dynamic>) {
         val list = rawList.map { item ->
+            val rawType = item.type?.toString()?.lowercase() ?: "product"
+            val rawItemName = item.matchingItemName?.toString()
+            val rawCategories: List<String> = try {
+                val arr = item.categories
+                if (arr != null && arr.length != null) {
+                    val len = (arr.length as Number).toInt()
+                    (0 until len).map { idx -> arr[idx].toString().lowercase() }
+                } else {
+                    emptyList()
+                }
+            } catch (_: Throwable) {
+                emptyList()
+            }
             MapBusiness(
                 id = (item.id as Number).toLong(),
                 name = item.name.toString(),
@@ -49,9 +69,12 @@ class WebNativeMapController(
                 city = item.city?.toString() ?: "Dar es Salaam",
                 buildingName = item.buildingName?.toString(),
                 shopNumber = item.shopNumber?.toString(),
-                matchingProduct = item.matchingItemName?.toString(),
-                matchingService = null,
+                matchingProduct = if (rawType == "service") null else rawItemName,
+                matchingService = if (rawType == "service") rawItemName else null,
                 price = (item.startingPrice as? Number)?.toDouble(),
+                category = item.category?.toString()?.lowercase(),
+                type = rawType,
+                categories = rawCategories,
                 imageUrl = item.logoUrl?.toString(),
                 phone = item.phone?.toString(),
                 whatsapp = item.phone?.toString()
@@ -65,9 +88,111 @@ class WebNativeMapController(
         val target = markersMap[key]
         if (target != null && jsMap != null) {
             val mapInstance = jsMap
-            js("mapInstance.panTo(target.getPosition())")
-            js("google.maps.event.trigger(target, 'click')")
+            js("""
+                mapInstance.panTo(target.getPosition());
+                var currentZoom = mapInstance.getZoom();
+                if (currentZoom == null || currentZoom < 16) {
+                    mapInstance.setZoom(16);
+                }
+                google.maps.event.trigger(target, 'click');
+            """)
         }
+    }
+
+    fun setUserLocation(lat: Double, lng: Double, title: String = "You are here") {
+        lastUserLat = lat
+        lastUserLng = lng
+        lastUserTitle = title
+        val mapInstance = jsMap ?: return
+        val ui: dynamic = js("window.MtanavUI")
+        val iconUrl = ui?.buildUserLocationUrl?.invoke()?.toString() ?: return
+
+        if (userLocationMarker == null) {
+            userLocationMarker = js("""
+                new google.maps.Marker({
+                    position: { lat: lat, lng: lng },
+                    map: mapInstance,
+                    title: title,
+                    clickable: false,
+                    optimized: false,
+                    zIndex: 1000,
+                    icon: {
+                        url: iconUrl,
+                        scaledSize: new google.maps.Size(36, 36),
+                        anchor: new google.maps.Point(18, 18)
+                    }
+                })
+            """)
+        } else {
+            val marker = userLocationMarker
+            js("""
+                marker.setPosition({ lat: lat, lng: lng });
+                marker.setTitle(title);
+                marker.setMap(mapInstance);
+            """)
+        }
+    }
+
+    fun clearUserLocation() {
+        lastUserLat = null
+        lastUserLng = null
+        val marker = userLocationMarker
+        if (marker != null) {
+            js("marker.setMap(null);")
+            userLocationMarker = null
+        }
+    }
+
+    private fun animateMarkerScale(marker: dynamic, pinUrl: String, targetScale: Double, zIndexVal: Int) {
+        js("""
+            (function() {
+                var baseW = 38, baseH = 48, anchorX = 19, anchorY = 46;
+                var startScale = marker._mtanavScale != null ? marker._mtanavScale : 1.0;
+                marker.setZIndex(zIndexVal);
+                if (marker._mtanavRaf) {
+                    cancelAnimationFrame(marker._mtanavRaf);
+                    marker._mtanavRaf = null;
+                }
+                if (Math.abs(startScale - targetScale) < 0.005) {
+                    marker._mtanavScale = targetScale;
+                    marker.setIcon({
+                        url: pinUrl,
+                        scaledSize: new google.maps.Size(Math.round(baseW * targetScale), Math.round(baseH * targetScale)),
+                        anchor: new google.maps.Point(Math.round(anchorX * targetScale), Math.round(anchorY * targetScale))
+                    });
+                    return;
+                }
+                var duration = 120;
+                var startTime = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
+                function step(now) {
+                    var t = Math.min(1, (now - startTime) / duration);
+                    var eased = 1 - Math.pow(1 - t, 3);
+                    var s = startScale + (targetScale - startScale) * eased;
+                    marker._mtanavScale = s;
+                    marker.setIcon({
+                        url: pinUrl,
+                        scaledSize: new google.maps.Size(Math.round(baseW * s), Math.round(baseH * s)),
+                        anchor: new google.maps.Point(Math.round(anchorX * s), Math.round(anchorY * s))
+                    });
+                    if (t < 1) {
+                        marker._mtanavRaf = requestAnimationFrame(step);
+                    } else {
+                        marker._mtanavRaf = null;
+                    }
+                }
+                marker._mtanavRaf = requestAnimationFrame(step);
+            })();
+        """)
+    }
+
+    private fun resetSelectedMarker() {
+        val prevId = selectedBusinessId ?: return
+        val prevMarker = markersMap[prevId]
+        val prevUrl = markerPinUrlMap[prevId]
+        if (prevMarker != null && prevUrl != null) {
+            animateMarkerScale(prevMarker, prevUrl, 1.0, 10)
+        }
+        selectedBusinessId = null
     }
 
     override fun initialize() {
@@ -93,11 +218,32 @@ class WebNativeMapController(
         """)
 
         val mapInst = jsMap
+        mapInst.addListener("click", {
+            clearSelection()
+            val ui: dynamic = js("window.MtanavUI")
+            ui?.setSelectedBusiness?.invoke(null)
+        })
+
+        // Re-attach user blue dot if location was already acquired before map recreation.
+        val cachedLat = lastUserLat
+        val cachedLng = lastUserLng
+        if (cachedLat != null && cachedLng != null) {
+            setUserLocation(cachedLat, cachedLng, lastUserTitle)
+        }
 
         // Bridge used by the HTML/JS UI (mtanav-ui.js) to drive the Kotlin marker layer.
         val updateFn: (dynamic) -> Unit = { list -> updateNativeMapMarkersFromJs(list.unsafeCast<Array<dynamic>>()) }
         val focusFn: (dynamic) -> Unit = { id -> focusBusinessById(id) }
-        js("window.mtanavUpdateMapMarkers = updateFn; window.mtanavFocusBusiness = focusFn;")
+        val setUserLocFn: (dynamic, dynamic, dynamic) -> Unit = { uLat, uLng, uTitle ->
+            setUserLocation((uLat as Number).toDouble(), (uLng as Number).toDouble(), uTitle?.toString() ?: "You are here")
+        }
+        val clearUserLocFn: () -> Unit = { clearUserLocation() }
+        js("""
+            window.mtanavUpdateMapMarkers = updateFn;
+            window.mtanavFocusBusiness = focusFn;
+            window.mtanavSetUserLocation = setUserLocFn;
+            window.mtanavClearUserLocation = clearUserLocFn;
+        """)
 
         // Hand the map + navigation callbacks to the UI (sidebar / bottom sheet / filter modal / SW-EN toggle).
         val opts: dynamic = js("({})")
@@ -120,9 +266,17 @@ class WebNativeMapController(
 
     override fun clearMarkers() {
         markersMap.values.forEach { marker ->
-            marker.setMap(null)
+            js("""
+                if (marker._mtanavRaf) {
+                    cancelAnimationFrame(marker._mtanavRaf);
+                    marker._mtanavRaf = null;
+                }
+                marker.setMap(null);
+            """)
         }
         markersMap.clear()
+        markerPinUrlMap.clear()
+        selectedBusinessId = null
         activeInfoWindow?.close()
         activeInfoWindow = null
         ApiConfig.log("MAP_WEB", "MAP MARKERS CLEARED")
@@ -149,7 +303,6 @@ class WebNativeMapController(
 
             js("bounds.extend({ lat: bLat, lng: bLng })")
 
-            // Popup content (WhatsApp / Call / View shop / Navigate) is rendered by mtanav-ui.js
             val bizData: dynamic = js("({})")
             bizData.id = bId.toString()
             bizData.name = bName
@@ -160,32 +313,62 @@ class WebNativeMapController(
             bizData.matchingService = business.matchingService
             bizData.price = business.price
             bizData.phone = business.phone ?: business.whatsapp
+            bizData.type = business.type
+            bizData.category = business.category
             val infoHtml = ui.buildInfoHtml(bizData) as String
+
+            val pinKind = (ui.resolvePinKind(bizData) as? String) ?: "product"
+            val pinUrl = ui.buildPinUrl(pinKind) as String
 
             val marker = js("""
                 new google.maps.Marker({
                     position: { lat: bLat, lng: bLng },
                     map: mapInstance,
                     title: bName,
+                    optimized: false,
+                    zIndex: 10,
                     icon: {
-                        path: google.maps.SymbolPath.CIRCLE,
-                        scale: 8,
-                        fillColor: "#124E4A",
-                        fillOpacity: 1,
-                        strokeWeight: 2,
-                        strokeColor: "#E8AD4A"
+                        url: pinUrl,
+                        scaledSize: new google.maps.Size(38, 48),
+                        anchor: new google.maps.Point(19, 46)
                     }
                 })
             """)
+            js("marker._mtanavScale = 1.0;")
 
             val infoWindow = js("new google.maps.InfoWindow({ content: infoHtml })")
+            infoWindow.addListener("closeclick", {
+                if (selectedBusinessId == bId) {
+                    resetSelectedMarker()
+                    ui?.setSelectedBusiness?.invoke(null)
+                }
+            })
+
+            marker.addListener("mouseover", {
+                if (selectedBusinessId != bId) {
+                    animateMarkerScale(marker, pinUrl, 1.16, 500)
+                }
+            })
+
+            marker.addListener("mouseout", {
+                if (selectedBusinessId != bId) {
+                    animateMarkerScale(marker, pinUrl, 1.0, 10)
+                }
+            })
 
             marker.addListener("click", {
+                if (selectedBusinessId != bId) {
+                    resetSelectedMarker()
+                    selectedBusinessId = bId
+                }
+                animateMarkerScale(marker, pinUrl, 1.22, 900)
+
                 activeInfoWindow?.close()
                 infoWindow.setContent(ui.buildInfoHtml(bizData))
                 infoWindow.open(mapInstance, marker)
                 activeInfoWindow = infoWindow
                 onBusinessSelected(business)
+                ui?.setSelectedBusiness?.invoke(bId.toString())
                 ui.onMarkerClick()
 
                 val viewCallback: () -> Unit = { onViewShopClicked(bId) }
@@ -194,6 +377,7 @@ class WebNativeMapController(
             })
 
             markersMap[business.id] = marker
+            markerPinUrlMap[business.id] = pinUrl
         }
 
         ApiConfig.log("MAP_WEB", "MAP MARKERS ADDED: ${validBusinesses.size}")
@@ -215,7 +399,7 @@ class WebNativeMapController(
         val mapInstance = jsMap
         val bLat = business.latitude
         val bLng = business.longitude
-        js("mapInstance.setCenter({ lat: bLat, lng: bLng })")
+        js("mapInstance.panTo({ lat: bLat, lng: bLng })")
         js("mapInstance.setZoom(16)")
         showBusinessInfo(business)
     }
@@ -250,12 +434,18 @@ class WebNativeMapController(
     }
 
     override fun clearSelection() {
+        resetSelectedMarker()
         activeInfoWindow?.close()
         activeInfoWindow = null
     }
 
     override fun destroy() {
         clearMarkers()
+        val uMarker = userLocationMarker
+        if (uMarker != null) {
+            js("uMarker.setMap(null);")
+            userLocationMarker = null
+        }
         jsMap = null
     }
 }

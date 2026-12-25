@@ -1,0 +1,9 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "installCommand": "echo 'Skipping npm install (handled by Gradle/KMP build)'",
+  "buildCommand": "bash frontend/scripts/vercel-build.sh",
+  "outputDirectory": "frontend/composeApp/build/dist/js/productionExecutable",
+  "rewrites": [
+    { "source": "/(.*)", "destination": "/index.html" }
+  ]
+}

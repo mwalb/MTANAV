@@ -8,6 +8,7 @@ import io.ktor.http.*
 import io.ktor.serialization.kotlinx.json.*
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.Json
 import tz.mtanav.config.ApiConfig
 import tz.mtanav.model.*
@@ -40,9 +41,11 @@ class MtanavRepository(private val baseUrl: String = ApiConfig.getBaseUrl()) {
     private val mockJobApplications = mutableListOf<JobApplicationDto>()
     private val mockPromotions = mutableListOf<PromotionDto>()
     private val mockSavedPromotions = mutableSetOf<Long>()
+    private val mockSavedShopIds = mutableSetOf<Long>()
     private val mockConversations = mutableListOf<ConversationDto>()
     private val mockMessages = mutableListOf<MessageDto>()
     private val businessPhoneCache = mutableMapOf<Long, String>()
+    private val mockUsersByEmail = mutableMapOf<String, UserDto>()
 
     suspend fun getBusinessPhone(businessId: Long): String? = withContext(Dispatchers.Default) {
         businessPhoneCache[businessId]?.let { return@withContext it }
@@ -86,7 +89,13 @@ class MtanavRepository(private val baseUrl: String = ApiConfig.getBaseUrl()) {
                 totalAmount = 28000.0,
                 deliveryAddress = "Msimbazi Street, House #4",
                 notes = "Handle with care",
-                createdAt = "2026-10-08 14:30"
+                createdAt = "2026-10-08 14:30",
+                itemCount = 2,
+                itemsSummary = "2 items • Stainless Steel Spoon Bundle",
+                paymentMethod = "M-Pesa",
+                businessPhone = "+255711000001",
+                businessLatitude = -6.8182,
+                businessLongitude = 39.2778
             )
         )
         mockBookings.add(
@@ -103,7 +112,11 @@ class MtanavRepository(private val baseUrl: String = ApiConfig.getBaseUrl()) {
                 bookingTime = "10:00 AM",
                 price = 25000.0,
                 notes = "Toyota Prado TX",
-                createdAt = "2026-10-08 11:15"
+                createdAt = "2026-10-08 11:15",
+                paymentMethod = "Mixx by Yas",
+                businessPhone = "+255711000004",
+                businessLatitude = -6.7580,
+                businessLongitude = 39.2450
             )
         )
 
@@ -296,21 +309,31 @@ class MtanavRepository(private val baseUrl: String = ApiConfig.getBaseUrl()) {
             currentUser = auth.user
             auth
         } catch (e: Exception) {
-            val role = if (loginRequest["email"]?.contains("customer", ignoreCase = true) == true) {
-                "ROLE_CUSTOMER"
-            } else if (loginRequest["email"]?.contains("admin", ignoreCase = true) == true) {
-                "ROLE_ADMIN"
-            } else {
-                "ROLE_BUSINESS_OWNER"
+            val rawEmail = loginRequest["email"]?.trim() ?: "owner@mtanav.tz"
+            val mockUser = mockUsersByEmail[rawEmail] ?: run {
+                val role = if (rawEmail.contains("customer", ignoreCase = true)) {
+                    "ROLE_CUSTOMER"
+                } else if (rawEmail.contains("admin", ignoreCase = true)) {
+                    "ROLE_ADMIN"
+                } else {
+                    "ROLE_BUSINESS_OWNER"
+                }
+                val localPart = rawEmail.substringBefore("@")
+                val isPhoneDerived = localPart.all { it.isDigit() } && localPart.length >= 9
+                val resolvedPhone = if (isPhoneDerived) "+$localPart" else "+255700000000"
+                val resolvedName = if (isPhoneDerived) {
+                    "MTANAV User"
+                } else {
+                    localPart.replace(".", " ").capitalizeWords().ifBlank { "MTANAV Business Owner" }
+                }
+                UserDto(
+                    id = 2,
+                    email = rawEmail,
+                    fullName = resolvedName,
+                    phoneNumber = resolvedPhone,
+                    roles = listOf(role)
+                )
             }
-
-            val mockUser = UserDto(
-                id = 2,
-                email = loginRequest["email"] ?: "owner@mtanav.tz",
-                fullName = loginRequest["email"]?.substringBefore("@")?.replace(".", " ")?.capitalizeWords() ?: "MTANAV Business Owner",
-                phoneNumber = "+255700000000",
-                roles = listOf(role)
-            )
             val auth = AuthResponse(token = "mock-jwt-token", user = mockUser)
             authToken = auth.token
             currentUser = auth.user
@@ -334,13 +357,15 @@ class MtanavRepository(private val baseUrl: String = ApiConfig.getBaseUrl()) {
             } else {
                 "ROLE_CUSTOMER"
             }
+            val email = registerRequest["email"]?.trim() ?: "newuser@mtanav.tz"
             val mockUser = UserDto(
                 id = 99,
-                email = registerRequest["email"] ?: "newuser@mtanav.tz",
+                email = email,
                 fullName = registerRequest["fullName"] ?: "New User",
                 phoneNumber = registerRequest["phoneNumber"],
                 roles = listOf(requestedRole)
             )
+            mockUsersByEmail[email] = mockUser
             val auth = AuthResponse(token = "mock-jwt-token", user = mockUser)
             authToken = auth.token
             currentUser = auth.user
@@ -1069,34 +1094,96 @@ class MtanavRepository(private val baseUrl: String = ApiConfig.getBaseUrl()) {
     }
 
     suspend fun getCustomerOrders(): List<OrderDto> = withContext(Dispatchers.Default) {
-        mockOrders
+        mockOrders.toList()
     }
 
     suspend fun getCustomerBookings(): List<BookingDto> = withContext(Dispatchers.Default) {
-        mockBookings
+        mockBookings.toList()
     }
 
     suspend fun placeOrder(
         items: List<CartItem>,
         deliveryAddress: String,
-        deliveryOption: String
+        deliveryOption: String,
+        paymentMethod: String = "M-Pesa"
     ): OrderDto = withContext(Dispatchers.Default) {
         val first = items.firstOrNull()
         val total = items.sumOf { it.unitPrice * it.quantity }
+        val totalQty = items.sumOf { it.quantity }.coerceAtLeast(1)
+        val summaryText = when {
+            first == null -> "1 item"
+            items.size == 1 -> "$totalQty item${if (totalQty == 1) "" else "s"} • ${first.productName}"
+            else -> "$totalQty items • ${first.productName} +${items.size - 1}"
+        }
+        val bId = first?.businessId ?: 1L
         val newOrder = OrderDto(
-            id = (mockOrders.size + 1000).toLong(),
+            id = (mockOrders.size + 1001).toLong(),
             customerId = currentUser?.id ?: 1,
             customerName = currentUser?.fullName ?: "Customer",
-            businessId = first?.businessId ?: 1,
+            businessId = bId,
             businessName = first?.businessName ?: "Vunjabei Business",
             orderStatus = "PENDING",
             orderType = deliveryOption,
             totalAmount = total,
             deliveryAddress = deliveryAddress,
-            createdAt = "Just now"
+            createdAt = "Just now",
+            itemCount = totalQty,
+            itemsSummary = summaryText,
+            paymentMethod = paymentMethod,
+            businessPhone = fallbackPhoneFor(bId),
+            businessLatitude = -6.8182,
+            businessLongitude = 39.2778
         )
         mockOrders.add(0, newOrder)
         newOrder
+    }
+
+    suspend fun cancelOrder(orderId: Long): OrderDto = withContext(Dispatchers.Default) {
+        val isMockSession = authToken.isNullOrBlank() || authToken == "mock-jwt-token"
+        if (!isMockSession) {
+            try {
+                withTimeoutOrNull(5_000L) {
+                    client.put("$baseUrl/orders/$orderId/status") {
+                        parameter("status", "CANCELLED")
+                        authToken?.let { header(HttpHeaders.Authorization, "Bearer $it") }
+                    }
+                }
+            } catch (_: Throwable) {
+                // Fall through to local update
+            }
+        }
+        val index = mockOrders.indexOfFirst { it.id == orderId }
+        if (index >= 0) {
+            val updated = mockOrders[index].copy(orderStatus = "CANCELLED")
+            mockOrders[index] = updated
+            updated
+        } else {
+            throw Exception("Order not found")
+        }
+    }
+
+    suspend fun cancelBooking(bookingId: Long): BookingDto = withContext(Dispatchers.Default) {
+        val isMockSession = authToken.isNullOrBlank() || authToken == "mock-jwt-token"
+        if (!isMockSession) {
+            try {
+                withTimeoutOrNull(5_000L) {
+                    client.put("$baseUrl/bookings/$bookingId/status") {
+                        parameter("status", "CANCELLED")
+                        authToken?.let { header(HttpHeaders.Authorization, "Bearer $it") }
+                    }
+                }
+            } catch (_: Throwable) {
+                // Fall through to local update
+            }
+        }
+        val index = mockBookings.indexOfFirst { it.id == bookingId }
+        if (index >= 0) {
+            val updated = mockBookings[index].copy(bookingStatus = "CANCELLED")
+            mockBookings[index] = updated
+            updated
+        } else {
+            throw Exception("Booking not found")
+        }
     }
 
     suspend fun createBooking(
@@ -1271,13 +1358,18 @@ class MtanavRepository(private val baseUrl: String = ApiConfig.getBaseUrl()) {
     }
 
     suspend fun getMyJobApplications(): List<JobApplicationDto> = withContext(Dispatchers.Default) {
+        if (authToken.isNullOrBlank() || authToken == "mock-jwt-token") {
+            return@withContext mockJobApplications.toList()
+        }
         try {
-            val response: ApiResponseWrapper<List<JobApplicationDto>> = client.get("$baseUrl/me/job-applications") {
-                authToken?.let { header(HttpHeaders.Authorization, "Bearer $it") }
-            }.body()
-            response.data ?: mockJobApplications
-        } catch (e: Exception) {
-            mockJobApplications
+            val response = withTimeoutOrNull(6_000L) {
+                client.get("$baseUrl/me/job-applications") {
+                    authToken?.let { header(HttpHeaders.Authorization, "Bearer $it") }
+                }.body<ApiResponseWrapper<List<JobApplicationDto>>>()
+            }
+            response?.data ?: mockJobApplications.toList()
+        } catch (_: Throwable) {
+            mockJobApplications.toList()
         }
     }
 
@@ -1471,14 +1563,94 @@ class MtanavRepository(private val baseUrl: String = ApiConfig.getBaseUrl()) {
     }
 
     suspend fun getSavedPromotions(): List<PromotionDto> = withContext(Dispatchers.Default) {
-        try {
-            val response: ApiResponseWrapper<List<PromotionDto>> = client.get("$baseUrl/me/saved-promotions") {
-                authToken?.let { header(HttpHeaders.Authorization, "Bearer $it") }
-            }.body()
-            response.data ?: mockPromotions.filter { mockSavedPromotions.contains(it.id) }.map { it.copy(isSaved = true) }
-        } catch (e: Exception) {
-            mockPromotions.filter { mockSavedPromotions.contains(it.id) }.map { it.copy(isSaved = true) }
+        val fallback = mockPromotions.filter { mockSavedPromotions.contains(it.id) }.map { it.copy(isSaved = true) }
+        if (authToken.isNullOrBlank() || authToken == "mock-jwt-token") {
+            return@withContext fallback
         }
+        try {
+            val response = withTimeoutOrNull(6_000L) {
+                client.get("$baseUrl/me/saved-promotions") {
+                    authToken?.let { header(HttpHeaders.Authorization, "Bearer $it") }
+                }.body<ApiResponseWrapper<List<PromotionDto>>>()
+            }
+            response?.data ?: fallback
+        } catch (_: Throwable) {
+            fallback
+        }
+    }
+
+    suspend fun getSavedShops(): List<BusinessMapDto> = withContext(Dispatchers.Default) {
+        val fallbackShops = getFallbackAdminBusinesses()
+            .filter { mockSavedShopIds.contains(it.id) }
+            .map { b ->
+                BusinessMapDto(
+                    id = b.id,
+                    name = b.name,
+                    latitude = b.latitude,
+                    longitude = b.longitude,
+                    address = b.address,
+                    city = b.city,
+                    buildingName = b.buildingName,
+                    shopNumber = b.shopNumber,
+                    rating = b.rating,
+                    reviewCount = b.reviewCount,
+                    logoUrl = b.logoUrl,
+                    supportsDelivery = b.supportsDelivery,
+                    supportsPickup = b.supportsPickup,
+                    phone = b.phone
+                )
+            }
+        if (authToken.isNullOrBlank() || authToken == "mock-jwt-token") {
+            return@withContext fallbackShops
+        }
+        try {
+            val favResponse = withTimeoutOrNull(6_000L) {
+                client.get("$baseUrl/favorites") {
+                    authToken?.let { header(HttpHeaders.Authorization, "Bearer $it") }
+                }.body<ApiResponseWrapper<List<FavoriteDto>>>()
+            }
+            val ids = favResponse?.data?.mapNotNull { it.businessId }?.toSet() ?: return@withContext fallbackShops
+            if (ids.isEmpty()) return@withContext emptyList()
+            val bizMap = getFallbackAdminBusinesses().associateBy { it.id }
+            ids.mapNotNull { id ->
+                bizMap[id]?.let { b ->
+                    BusinessMapDto(
+                        id = b.id,
+                        name = b.name,
+                        latitude = b.latitude,
+                        longitude = b.longitude,
+                        address = b.address,
+                        city = b.city,
+                        buildingName = b.buildingName,
+                        shopNumber = b.shopNumber,
+                        rating = b.rating,
+                        reviewCount = b.reviewCount,
+                        logoUrl = b.logoUrl,
+                        supportsDelivery = b.supportsDelivery,
+                        supportsPickup = b.supportsPickup,
+                        phone = b.phone
+                    )
+                }
+            }
+        } catch (_: Throwable) {
+            fallbackShops
+        }
+    }
+
+    suspend fun removeSavedShop(businessId: Long): Boolean = withContext(Dispatchers.Default) {
+        if (!authToken.isNullOrBlank() && authToken != "mock-jwt-token") {
+            try {
+                withTimeoutOrNull(5_000L) {
+                    client.delete("$baseUrl/favorites/business/$businessId") {
+                        authToken?.let { header(HttpHeaders.Authorization, "Bearer $it") }
+                    }
+                }
+            } catch (_: Throwable) {
+                // Ignore and remove locally
+            }
+        }
+        mockSavedShopIds.remove(businessId)
+        true
     }
 
     suspend fun getAdminBusinesses(status: String? = null): List<BusinessDto> = withContext(Dispatchers.Default) {
@@ -1523,14 +1695,20 @@ class MtanavRepository(private val baseUrl: String = ApiConfig.getBaseUrl()) {
     // =====================================
 
     suspend fun getConversations(): List<ConversationDto> = withContext(Dispatchers.Default) {
+        val currentId = currentUser?.id ?: 1L
+        val fallback = mockConversations.filter { it.customerId == currentId || it.shopOwnerId == currentId }
+        if (authToken.isNullOrBlank() || authToken == "mock-jwt-token") {
+            return@withContext fallback
+        }
         try {
-            val response: ApiResponseWrapper<List<ConversationDto>> = client.get("$baseUrl/messages/conversations") {
-                authToken?.let { header(HttpHeaders.Authorization, "Bearer $it") }
-            }.body()
-            response.data ?: mockConversations
-        } catch (e: Exception) {
-            val currentId = currentUser?.id ?: 1L
-            mockConversations.filter { it.customerId == currentId || it.shopOwnerId == currentId }
+            val response = withTimeoutOrNull(6_000L) {
+                client.get("$baseUrl/messages/conversations") {
+                    authToken?.let { header(HttpHeaders.Authorization, "Bearer $it") }
+                }.body<ApiResponseWrapper<List<ConversationDto>>>()
+            }
+            response?.data ?: fallback
+        } catch (_: Throwable) {
+            fallback
         }
     }
 
@@ -1708,6 +1886,7 @@ class MtanavRepository(private val baseUrl: String = ApiConfig.getBaseUrl()) {
         )
     )
 
+    @Suppress("UNUSED_PARAMETER")
     private fun getFallbackMapBusinesses(
         productId: Long?,
         serviceId: Long?,

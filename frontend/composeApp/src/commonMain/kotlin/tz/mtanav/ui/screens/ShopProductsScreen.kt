@@ -624,6 +624,7 @@ private fun ServiceCard(
 }
 
 @Composable
+@Suppress("UNUSED_PARAMETER")
 private fun ProductWholesaleCard(
     product: BusinessProductDto,
     isFeatured: Boolean,

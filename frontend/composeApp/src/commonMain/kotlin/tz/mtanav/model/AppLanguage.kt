@@ -74,6 +74,7 @@ object MtanavStrings {
     fun navigate(lang: AppLanguage = MtanavLocale.current) =
         if (lang == AppLanguage.SW) "NENDA" else "NAVIGATE"
 
+    @Suppress("UNUSED_PARAMETER")
     fun whatsapp(lang: AppLanguage = MtanavLocale.current) = "WhatsApp"
 
     fun call(lang: AppLanguage = MtanavLocale.current) =
@@ -116,7 +117,10 @@ object MtanavStrings {
         if (lang == AppLanguage.SW) "Dashibodi ya Mmiliki" else "Owner Dashboard"
 
     fun customerPortal(lang: AppLanguage = MtanavLocale.current) =
-        if (lang == AppLanguage.SW) "Akaunti ya Mteja" else "Customer Portal"
+        if (lang == AppLanguage.SW) "Akaunti Yangu" else "My Account"
+
+    fun myAccount(lang: AppLanguage = MtanavLocale.current) =
+        customerPortal(lang)
 
     fun adminPanel(lang: AppLanguage = MtanavLocale.current) =
         if (lang == AppLanguage.SW) "Paneli ya Admin" else "Admin Panel"
@@ -190,6 +194,345 @@ object MtanavStrings {
 
     fun verifiedBadge(lang: AppLanguage = MtanavLocale.current) =
         if (lang == AppLanguage.SW) "✓ Imethibitishwa" else "✓ Verified"
+
+    // Auth (Login & Signup)
+    fun backToMap(lang: AppLanguage = MtanavLocale.current) =
+        if (lang == AppLanguage.SW) "Rudi Kwenye Ramani" else "Back to Map"
+
+    fun tagline(lang: AppLanguage = MtanavLocale.current) =
+        if (lang == AppLanguage.SW) "Tafuta. Fika." else "Find it. Get there."
+
+    fun welcomeBack(lang: AppLanguage = MtanavLocale.current) =
+        if (lang == AppLanguage.SW) "Karibu Tena" else "Welcome Back"
+
+    fun signIn(lang: AppLanguage = MtanavLocale.current) =
+        if (lang == AppLanguage.SW) "Ingia" else "Sign In"
+
+    fun phoneNumber(lang: AppLanguage = MtanavLocale.current) =
+        if (lang == AppLanguage.SW) "Namba ya Simu" else "Phone Number"
+
+    fun sendCodeViaWhatsAppSms(lang: AppLanguage = MtanavLocale.current) =
+        if (lang == AppLanguage.SW) "Tuma Kwenye WhatsApp / SMS" else "Send Code via WhatsApp / SMS"
+
+    fun signInWithPasswordInstead(lang: AppLanguage = MtanavLocale.current) =
+        if (lang == AppLanguage.SW) "Ingia kwa nenosiri" else "Sign in with password instead"
+
+    fun signInWithOtpInstead(lang: AppLanguage = MtanavLocale.current) =
+        if (lang == AppLanguage.SW) "Ingia kwa msimbo wa WhatsApp / SMS" else "Sign in with WhatsApp / SMS code"
+
+    fun forgotPassword(lang: AppLanguage = MtanavLocale.current) =
+        if (lang == AppLanguage.SW) "Umesahau nenosiri?" else "Forgot Password?"
+
+    fun emailOrPhone(lang: AppLanguage = MtanavLocale.current) =
+        if (lang == AppLanguage.SW) "Barua Pepe au Namba ya Simu" else "Email or Phone Number"
+
+    fun emailOrPhonePlaceholder(lang: AppLanguage = MtanavLocale.current) =
+        if (lang == AppLanguage.SW) "mf. mmiliki@duka.co.tz au 0712 345 678" else "e.g. owner@shop.co.tz or 0712 345 678"
+
+    fun password(lang: AppLanguage = MtanavLocale.current) =
+        if (lang == AppLanguage.SW) "Nenosiri" else "Password"
+
+    fun passwordPlaceholder(lang: AppLanguage = MtanavLocale.current) =
+        if (lang == AppLanguage.SW) "Weka nenosiri lako" else "Enter your password"
+
+    fun otpSentBanner(formattedPhone: String, lang: AppLanguage = MtanavLocale.current) =
+        if (lang == AppLanguage.SW) "Msimbo umetumwa kwenye WhatsApp / SMS kwenda $formattedPhone" else "Code sent via WhatsApp / SMS to $formattedPhone"
+
+    fun changeNumber(lang: AppLanguage = MtanavLocale.current) =
+        if (lang == AppLanguage.SW) "Badilisha" else "Change"
+
+    fun verificationCode(lang: AppLanguage = MtanavLocale.current) =
+        if (lang == AppLanguage.SW) "Msimbo wa Namba 6" else "6-Digit Code"
+
+    fun otpPlaceholder(lang: AppLanguage = MtanavLocale.current) =
+        if (lang == AppLanguage.SW) "mf. 583912" else "e.g. 583912"
+
+    fun verifyAndSignIn(lang: AppLanguage = MtanavLocale.current) =
+        if (lang == AppLanguage.SW) "Thibitisha na Ingia" else "Verify & Sign In"
+
+    fun resendCode(lang: AppLanguage = MtanavLocale.current) =
+        if (lang == AppLanguage.SW) "Tuma tena" else "Resend code"
+
+    fun codeResent(lang: AppLanguage = MtanavLocale.current) =
+        if (lang == AppLanguage.SW) "Msimbo mpya umetumwa!" else "New code sent!"
+
+    fun dontHaveAccount(lang: AppLanguage = MtanavLocale.current) =
+        if (lang == AppLanguage.SW) "Huna akaunti?" else "Don't have an account?"
+
+    fun createAccountLink(lang: AppLanguage = MtanavLocale.current) =
+        if (lang == AppLanguage.SW) "Jisajili" else "Create Account"
+
+    fun resetPasswordTitle(lang: AppLanguage = MtanavLocale.current) =
+        if (lang == AppLanguage.SW) "Weka Upya Nenosiri" else "Reset Password"
+
+    fun resetPasswordSubtitle(lang: AppLanguage = MtanavLocale.current) =
+        if (lang == AppLanguage.SW) "Weka namba yako ya simu kupokea msimbo kwenye WhatsApp / SMS." else "Enter your phone number to get a reset code via WhatsApp / SMS."
+
+    fun sendResetCode(lang: AppLanguage = MtanavLocale.current) =
+        if (lang == AppLanguage.SW) "Tuma Msimbo" else "Send Reset Code"
+
+    fun resetCodeSent(formattedPhone: String, lang: AppLanguage = MtanavLocale.current) =
+        if (lang == AppLanguage.SW) "Msimbo umetumwa kwenda $formattedPhone. Unaweza pia kuingia moja kwa moja kwa msimbo." else "Reset code sent to $formattedPhone. You can also sign in directly with a code."
+
+    fun signInWithCodeNow(lang: AppLanguage = MtanavLocale.current) =
+        if (lang == AppLanguage.SW) "Ingia kwa Msimbo" else "Sign In with Code"
+
+    fun backToPasswordLogin(lang: AppLanguage = MtanavLocale.current) =
+        if (lang == AppLanguage.SW) "Rudi kwenye nenosiri" else "Back to password sign in"
+
+    fun createAccountTitle(lang: AppLanguage = MtanavLocale.current) =
+        if (lang == AppLanguage.SW) "Fungua Akaunti" else "Create Account"
+
+    fun customerAccount(lang: AppLanguage = MtanavLocale.current) =
+        if (lang == AppLanguage.SW) "Mteja" else "Customer"
+
+    fun customerSubtitle(lang: AppLanguage = MtanavLocale.current) =
+        if (lang == AppLanguage.SW) "Tafuta & nunua" else "Browse & buy"
+
+    fun businessOwnerAccount(lang: AppLanguage = MtanavLocale.current) =
+        if (lang == AppLanguage.SW) "Mmiliki wa Duka" else "Business Owner"
+
+    fun businessOwnerSubtitle(lang: AppLanguage = MtanavLocale.current) =
+        if (lang == AppLanguage.SW) "Sajili duka lako" else "List your shop"
+
+    fun stepOf(step: Int, total: Int, lang: AppLanguage = MtanavLocale.current) =
+        if (lang == AppLanguage.SW) "Hatua ya $step kati ya $total" else "Step $step of $total"
+
+    fun yourAccount(lang: AppLanguage = MtanavLocale.current) =
+        if (lang == AppLanguage.SW) "Akaunti Yako" else "Your Account"
+
+    fun shopDetails(lang: AppLanguage = MtanavLocale.current) =
+        if (lang == AppLanguage.SW) "Taarifa za Duka" else "Shop Details"
+
+    fun shopDetailsSubtitle(lang: AppLanguage = MtanavLocale.current) =
+        if (lang == AppLanguage.SW) "Sajili duka lako kwenye MTANAV" else "Set up your shop on MTANAV"
+
+    fun fullName(lang: AppLanguage = MtanavLocale.current) =
+        if (lang == AppLanguage.SW) "Jina Kamili" else "Full Name"
+
+    fun fullNamePlaceholder(lang: AppLanguage = MtanavLocale.current) =
+        if (lang == AppLanguage.SW) "mf. Juma Salum" else "e.g. Juma Salum"
+
+    fun continueAction(lang: AppLanguage = MtanavLocale.current) =
+        if (lang == AppLanguage.SW) "Endelea" else "Continue"
+
+    fun nextShopDetails(lang: AppLanguage = MtanavLocale.current) =
+        if (lang == AppLanguage.SW) "Endelea: Taarifa za Duka" else "Next: Shop Details"
+
+    fun shopBusinessName(lang: AppLanguage = MtanavLocale.current) =
+        if (lang == AppLanguage.SW) "Jina la Duka / Biashara" else "Shop / Business Name"
+
+    fun shopNamePlaceholder(lang: AppLanguage = MtanavLocale.current) =
+        if (lang == AppLanguage.SW) "mf. Duka la Vifaa Kariakoo" else "e.g. Kariakoo Household Supplies"
+
+    fun areaStreet(lang: AppLanguage = MtanavLocale.current) =
+        if (lang == AppLanguage.SW) "Eneo / Mtaa" else "Area / Street"
+
+    fun areaStreetPlaceholder(lang: AppLanguage = MtanavLocale.current) =
+        if (lang == AppLanguage.SW) "mf. Mtaa wa Swahili, Kariakoo" else "e.g. Swahili Street, Kariakoo"
+
+    fun createShopAccount(lang: AppLanguage = MtanavLocale.current) =
+        if (lang == AppLanguage.SW) "Fungua Akaunti ya Duka" else "Create Shop Account"
+
+    fun verifyAndContinue(lang: AppLanguage = MtanavLocale.current) =
+        if (lang == AppLanguage.SW) "Thibitisha na Endelea" else "Verify & Continue"
+
+    fun verifyAndCreateShop(lang: AppLanguage = MtanavLocale.current) =
+        if (lang == AppLanguage.SW) "Thibitisha na Fungua Duka" else "Verify & Create Shop"
+
+    fun alreadyHaveAccount(lang: AppLanguage = MtanavLocale.current) =
+        if (lang == AppLanguage.SW) "Tayari una akaunti?" else "Already have an account?"
+
+    fun invalidCredentialsError(lang: AppLanguage = MtanavLocale.current) =
+        if (lang == AppLanguage.SW) "Taarifa si sahihi. Tafadhali jaribu tena." else "Invalid sign-in details. Please try again."
+
+    fun registrationFailedError(lang: AppLanguage = MtanavLocale.current) =
+        if (lang == AppLanguage.SW) "Usajili umeshindikana. Tafadhali jaribu tena." else "Registration failed. Please try again."
+
+    // My Account (Customer Portal)
+    fun myAccountHeader(lang: AppLanguage = MtanavLocale.current) =
+        if (lang == AppLanguage.SW) "AKAUNTI YANGU" else "MY ACCOUNT"
+
+    fun tabOrdersBookings(lang: AppLanguage = MtanavLocale.current) =
+        if (lang == AppLanguage.SW) "Oda & Miadi" else "Orders & Bookings"
+
+    fun tabMessages(lang: AppLanguage = MtanavLocale.current) =
+        if (lang == AppLanguage.SW) "Ujumbe" else "Messages"
+
+    fun tabSaved(lang: AppLanguage = MtanavLocale.current) =
+        if (lang == AppLanguage.SW) "Zilizohifadhiwa" else "Saved"
+
+    fun tabMyJobs(lang: AppLanguage = MtanavLocale.current) =
+        if (lang == AppLanguage.SW) "Kazi Zangu" else "My Jobs"
+
+    fun tabPayments(lang: AppLanguage = MtanavLocale.current) =
+        if (lang == AppLanguage.SW) "Malipo" else "Payments"
+
+    fun subTabOrders(lang: AppLanguage = MtanavLocale.current) =
+        if (lang == AppLanguage.SW) "Oda" else "Orders"
+
+    fun subTabBookings(lang: AppLanguage = MtanavLocale.current) =
+        if (lang == AppLanguage.SW) "Miadi" else "Bookings"
+
+    fun subTabCart(lang: AppLanguage = MtanavLocale.current) =
+        if (lang == AppLanguage.SW) "Kikapu" else "Cart"
+
+    fun subTabShops(lang: AppLanguage = MtanavLocale.current) =
+        if (lang == AppLanguage.SW) "Maduka" else "Shops"
+
+    fun subTabOffers(lang: AppLanguage = MtanavLocale.current) =
+        if (lang == AppLanguage.SW) "Ofa" else "Offers"
+
+    fun itemsCount(count: Int, lang: AppLanguage = MtanavLocale.current) =
+        if (lang == AppLanguage.SW) "Bidhaa $count" else if (count == 1) "1 item" else "$count items"
+
+    fun navigateToShop(lang: AppLanguage = MtanavLocale.current) =
+        if (lang == AppLanguage.SW) "Nenda Dukani" else "Navigate to Shop"
+
+    fun navigateToService(lang: AppLanguage = MtanavLocale.current) =
+        if (lang == AppLanguage.SW) "Nenda Kwenye Huduma" else "Navigate to Service"
+
+    fun cancelAction(lang: AppLanguage = MtanavLocale.current) =
+        if (lang == AppLanguage.SW) "Ghairi" else "Cancel"
+
+    fun orderCancelled(lang: AppLanguage = MtanavLocale.current) =
+        if (lang == AppLanguage.SW) "Oda imeghairiwa." else "Order cancelled."
+
+    fun bookingCancelled(lang: AppLanguage = MtanavLocale.current) =
+        if (lang == AppLanguage.SW) "Miadi imeghairiwa." else "Booking cancelled."
+
+    fun orderPlacedSuccess(lang: AppLanguage = MtanavLocale.current) =
+        if (lang == AppLanguage.SW) "Oda imewekwa kikamilifu." else "Order placed successfully."
+
+    fun storePickup(lang: AppLanguage = MtanavLocale.current) =
+        if (lang == AppLanguage.SW) "Chukua dukani" else "Store pickup"
+
+    fun deliveryLabel(lang: AppLanguage = MtanavLocale.current) =
+        if (lang == AppLanguage.SW) "Letewe" else "Delivery"
+
+    fun deliveryAddressLabel(lang: AppLanguage = MtanavLocale.current) =
+        if (lang == AppLanguage.SW) "Anuani ya Kuletewa" else "Delivery Address"
+
+    fun deliveryAddressPlaceholder(lang: AppLanguage = MtanavLocale.current) =
+        if (lang == AppLanguage.SW) "mf. Kariakoo, Mtaa wa Swahili, karibu na kituo cha Gerezani" else "e.g. Kariakoo, Swahili Street, near Gerezani bus stop"
+
+    fun noOrdersYet(lang: AppLanguage = MtanavLocale.current) =
+        if (lang == AppLanguage.SW) "Bado hujaagiza bidhaa." else "No product orders yet."
+
+    fun noBookingsYet(lang: AppLanguage = MtanavLocale.current) =
+        if (lang == AppLanguage.SW) "Bado hujaweka miadi ya huduma." else "No service bookings yet."
+
+    fun cartEmptyTitle(lang: AppLanguage = MtanavLocale.current) =
+        if (lang == AppLanguage.SW) "Kikapu chako hakina kitu" else "Your cart is empty"
+
+    fun cartEmptyHint(lang: AppLanguage = MtanavLocale.current) =
+        if (lang == AppLanguage.SW) "Tafuta maduka kwenye ramani uongeze bidhaa." else "Browse shops on the map to add items."
+
+    fun noSavedShops(lang: AppLanguage = MtanavLocale.current) =
+        if (lang == AppLanguage.SW) "Hakuna maduka yaliyohifadhiwa bado" else "No saved shops yet"
+
+    fun noSavedOffers(lang: AppLanguage = MtanavLocale.current) =
+        if (lang == AppLanguage.SW) "Hakuna ofa zilizohifadhiwa bado" else "No saved offers yet"
+
+    fun removeAction(lang: AppLanguage = MtanavLocale.current) =
+        if (lang == AppLanguage.SW) "Ondoa" else "Remove"
+
+    fun conversationsTitle(lang: AppLanguage = MtanavLocale.current) =
+        if (lang == AppLanguage.SW) "Mazungumzo" else "Conversations"
+
+    fun noMessagesYet(lang: AppLanguage = MtanavLocale.current) =
+        if (lang == AppLanguage.SW) "Hakuna ujumbe bado" else "No messages yet"
+
+    fun noMessagesHint(lang: AppLanguage = MtanavLocale.current) =
+        if (lang == AppLanguage.SW) "Tembelea duka ubonyeze Ujumbe kuanza mazungumzo." else "Visit a shop and tap Message to start a chat."
+
+    fun selectConversation(lang: AppLanguage = MtanavLocale.current) =
+        if (lang == AppLanguage.SW) "Chagua mazungumzo kuona ujumbe." else "Select a conversation to view messages."
+
+    fun typeMessagePlaceholder(lang: AppLanguage = MtanavLocale.current) =
+        if (lang == AppLanguage.SW) "Andika ujumbe..." else "Type a message..."
+
+    fun sendAction(lang: AppLanguage = MtanavLocale.current) =
+        if (lang == AppLanguage.SW) "Tuma" else "Send"
+
+    fun noJobApplicationsYet(lang: AppLanguage = MtanavLocale.current) =
+        if (lang == AppLanguage.SW) "Bado hujaomba kazi yoyote" else "No job applications yet"
+
+    fun noJobApplicationsHint(lang: AppLanguage = MtanavLocale.current) =
+        if (lang == AppLanguage.SW) "Tafuta kazi za karibu uombe moja kwa moja kwenye MTANAV." else "Find nearby jobs and apply directly from MTANAV."
+
+    fun browseLocalJobs(lang: AppLanguage = MtanavLocale.current) =
+        if (lang == AppLanguage.SW) "Tafuta Kazi za Karibu" else "Browse Local Jobs"
+
+    fun withdrawApplication(lang: AppLanguage = MtanavLocale.current) =
+        if (lang == AppLanguage.SW) "Ondoa Ombi" else "Withdraw"
+
+    fun proposedRateLabel(lang: AppLanguage = MtanavLocale.current) =
+        if (lang == AppLanguage.SW) "Malipo uliyopendekeza" else "Proposed Rate"
+
+    fun totalPaid(lang: AppLanguage = MtanavLocale.current) =
+        if (lang == AppLanguage.SW) "Jumla Iliyolipwa" else "Total Paid"
+
+    fun transactionsCount(count: Int, lang: AppLanguage = MtanavLocale.current) =
+        if (lang == AppLanguage.SW) {
+            if (count == 1) "Muamala 1" else "Miamala $count"
+        } else {
+            if (count == 1) "1 transaction" else "$count transactions"
+        }
+
+    fun transactionHistory(lang: AppLanguage = MtanavLocale.current) =
+        if (lang == AppLanguage.SW) "Historia ya Malipo" else "Transaction History"
+
+    fun noTransactionsYet(lang: AppLanguage = MtanavLocale.current) =
+        if (lang == AppLanguage.SW) "Hakuna miamala bado." else "No transactions yet."
+
+    fun paymentMethodLabel(lang: AppLanguage = MtanavLocale.current) =
+        if (lang == AppLanguage.SW) "Njia ya Malipo" else "Payment Method"
+
+    fun confirmAndPay(lang: AppLanguage = MtanavLocale.current) =
+        if (lang == AppLanguage.SW) "Thibitisha Oda" else "Confirm & Place Order"
+
+    fun subtotalLabel(lang: AppLanguage = MtanavLocale.current) =
+        if (lang == AppLanguage.SW) "Jumla ndogo" else "Subtotal"
+
+    fun deliveryFeeLabel(lang: AppLanguage = MtanavLocale.current) =
+        if (lang == AppLanguage.SW) "Gharama ya usafiri" else "Delivery Fee"
+
+    fun totalAmountLabel(lang: AppLanguage = MtanavLocale.current) =
+        if (lang == AppLanguage.SW) "Jumla" else "Total"
+
+    fun freeLabel(lang: AppLanguage = MtanavLocale.current) =
+        if (lang == AppLanguage.SW) "Bure" else "Free"
+
+    fun selectedItemsLabel(lang: AppLanguage = MtanavLocale.current) =
+        if (lang == AppLanguage.SW) "Bidhaa ulizochagua" else "Selected Items"
+
+    fun orderWhatsAppMessage(
+        orderId: Long,
+        shopName: String,
+        summary: String,
+        lang: AppLanguage = MtanavLocale.current
+    ): String {
+        return if (lang == AppLanguage.SW) {
+            "Habari $shopName, ninafuatilia Oda #$orderId ($summary) kwenye MTANAV."
+        } else {
+            "Hello $shopName, I'm following up on Order #$orderId ($summary) placed on MTANAV."
+        }
+    }
+
+    fun bookingWhatsAppMessage(
+        serviceName: String,
+        shopName: String,
+        date: String,
+        time: String,
+        lang: AppLanguage = MtanavLocale.current
+    ): String {
+        return if (lang == AppLanguage.SW) {
+            "Habari $shopName, ninafuatilia miadi yangu ya \"$serviceName\" tarehe $date saa $time kwenye MTANAV."
+        } else {
+            "Hello $shopName, I'm following up on my booking for \"$serviceName\" on $date at $time via MTANAV."
+        }
+    }
 
     fun normalizeTzPhone(raw: String): String {
         val digits = raw.filter { it.isDigit() }

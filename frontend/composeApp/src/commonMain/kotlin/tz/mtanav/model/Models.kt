@@ -181,7 +181,13 @@ data class OrderDto(
     val totalAmount: Double,
     val deliveryAddress: String? = null,
     val notes: String? = null,
-    val createdAt: String
+    val createdAt: String,
+    val itemCount: Int = 1,
+    val itemsSummary: String? = null,
+    val paymentMethod: String = "M-Pesa",
+    val businessPhone: String? = null,
+    val businessLatitude: Double? = null,
+    val businessLongitude: Double? = null
 )
 
 @Serializable
@@ -198,7 +204,20 @@ data class BookingDto(
     val bookingTime: String,
     val price: Double,
     val notes: String? = null,
-    val createdAt: String
+    val createdAt: String,
+    val paymentMethod: String = "Mixx by Yas",
+    val businessPhone: String? = null,
+    val businessLatitude: Double? = null,
+    val businessLongitude: Double? = null
+)
+
+@Serializable
+data class FavoriteDto(
+    val id: Long = 0,
+    val userId: Long = 0,
+    val businessId: Long? = null,
+    val productId: Long? = null,
+    val serviceId: Long? = null
 )
 
 @Serializable

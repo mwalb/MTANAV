@@ -617,6 +617,7 @@ private fun OwnerSidebar(
 // ==========================================
 
 @Composable
+@Suppress("UNUSED_PARAMETER")
 private fun OwnerDashboardContent(
     business: BusinessDto?,
     products: List<BusinessProductDto>,
@@ -752,6 +753,7 @@ private fun RecentActivitySection(
 }
 
 @Composable
+@Suppress("UNUSED_PARAMETER")
 private fun QuickActionsSection(
     business: BusinessDto?,
     onNavigateSection: (OwnerSection) -> Unit,
@@ -1221,6 +1223,7 @@ private fun OwnerCatalogContent(
 // ==========================================
 
 @Composable
+@Suppress("UNUSED_PARAMETER")
 private fun OwnerBusinessDetailsContent(
     business: BusinessDto?,
     photoUsage: PhotoUsageDto?,
@@ -1277,9 +1280,9 @@ private fun OwnerBusinessDetailsContent(
                         Text(shopName.ifBlank { "My Business" }, fontSize = 20.sp, fontWeight = FontWeight.Black, color = TextPrimary)
                     }
 
-                    if (business != null && !shopWebsiteUrl.isNullOrBlank()) {
+                    if (business != null && shopWebsiteUrl.isNotBlank()) {
                         Button(
-                            onClick = { locationNavigator.openWebsite(shopWebsiteUrl!!) },
+                            onClick = { locationNavigator.openWebsite(shopWebsiteUrl) },
                             colors = ButtonDefaults.buttonColors(containerColor = ActionTeal),
                             shape = RoundedCornerShape(8.dp)
                         ) {
@@ -1661,6 +1664,7 @@ private fun OwnerJobsContent(business: BusinessDto?, repository: MtanavRepositor
 // ==========================================
 
 @Composable
+@Suppress("UNUSED_PARAMETER")
 private fun OwnerOrdersAndBookingsContent(
     orders: List<OrderDto>,
     bookings: List<BookingDto>,
@@ -1732,6 +1736,7 @@ private fun OwnerOrdersAndBookingsContent(
 // ==========================================
 
 @Composable
+@Suppress("UNUSED_PARAMETER")
 private fun OwnerPromotionsContent(
     business: BusinessDto?,
     products: List<BusinessProductDto>,
@@ -2287,9 +2292,10 @@ private fun OwnerSettingsContent(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
+                val currentSaveError = saveError
                 val statusText = when {
                     isSavingSettings -> "Saving..."
-                    saveError != null -> saveError!!
+                    currentSaveError != null -> currentSaveError
                     hasUnsavedChanges -> "Unsaved changes"
                     else -> "All settings saved"
                 }
@@ -2375,7 +2381,6 @@ private fun OwnerMessagesContent(repository: MtanavRepository, targetConversatio
     var conversations by remember { mutableStateOf<List<ConversationDto>>(emptyList()) }
     var selectedConversation by remember { mutableStateOf<ConversationDto?>(null) }
     var messages by remember { mutableStateOf<List<MessageDto>>(emptyList()) }
-    var replyText by remember { mutableStateOf("") }
     val coroutineScope = rememberCoroutineScope()
 
     fun loadConversations() {

@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import tz.mtanav.model.MapBusiness
+import tz.mtanav.model.UserDto
 
 @Composable
 actual fun MapCanvas(
@@ -25,6 +26,7 @@ actual fun MapCanvas(
     onAuthRequested: () -> Unit,
     onMapClicked: () -> Unit,
     isDrawerOpen: Boolean,
+    currentUser: UserDto?,
     modifier: Modifier
 ) {
     Box(modifier = modifier.fillMaxSize())

@@ -3,7 +3,9 @@ package tz.mtanav.map
 import kotlinx.browser.document
 import kotlinx.browser.window
 import tz.mtanav.config.ApiConfig
+import tz.mtanav.model.AppLanguage
 import tz.mtanav.model.MapBusiness
+import tz.mtanav.model.MtanavLocale
 import tz.mtanav.model.hasValidCoordinates
 
 @Suppress("UNUSED_VARIABLE")
@@ -19,8 +21,16 @@ class WebNativeMapController(
     private val onPromotionsClicked: () -> Unit = {},
     private val onJobsClicked: () -> Unit = {},
     private val onEarnClicked: () -> Unit = {},
-    private val onAuthClicked: () -> Unit = {}
+    private val onAuthClicked: () -> Unit = {},
+    private val initialAuthState: String = "guest"
 ) : NativeMapController {
+
+    fun updateAuthState(authState: String) {
+        val ui: dynamic = js("window.MtanavUI")
+        if (ui != null && ui.setAuthState != null) {
+            ui.setAuthState(authState)
+        }
+    }
 
     private var jsMap: dynamic = null
     private val markersMap = mutableMapOf<Long, dynamic>()
@@ -97,6 +107,11 @@ class WebNativeMapController(
         opts.onPromotions = onPromotionsClicked
         opts.onJobs = onJobsClicked
         opts.onEarn = onEarnClicked
+        opts.lang = if (MtanavLocale.current == AppLanguage.SW) "sw" else "en"
+        opts.authState = initialAuthState
+        opts.onLangChange = { l: dynamic ->
+            MtanavLocale.current = if (l?.toString() == "sw") AppLanguage.SW else AppLanguage.EN
+        }
         val ui: dynamic = js("window.MtanavUI")
         ui.init(opts)
 

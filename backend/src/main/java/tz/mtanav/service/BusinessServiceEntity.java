@@ -34,5 +34,6 @@ public class BusinessServiceEntity {
     private Integer durationMinutes;
 
     @Column(name = "is_available", nullable = false)
+    @Builder.Default
     private boolean available = true;
 }

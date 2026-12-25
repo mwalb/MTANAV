@@ -1,24 +1,40 @@
 package tz.mtanav.ui.screens
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
+import tz.mtanav.model.MtanavLocale
+import tz.mtanav.model.MtanavStrings
 import tz.mtanav.theme.*
+import tz.mtanav.ui.components.*
+
+private enum class LoginMode {
+    PHONE_OTP,
+    PASSWORD,
+    FORGOT_PASSWORD
+}
+
+private fun looksLikePhoneNumber(input: String): Boolean {
+    val trimmed = input.trim()
+    if (trimmed.isEmpty() || trimmed.contains("@")) return false
+    val allowed = trimmed.all { it.isDigit() || it in setOf('+', '-', '(', ')', ' ') }
+    return allowed && sanitizeTzLocalDigits(trimmed).length == 9
+}
 
 @Composable
 fun LoginScreen(
@@ -28,30 +44,73 @@ fun LoginScreen(
     onLoginSubmit: suspend (String, String) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    var emailOrPhone by remember { mutableStateOf("") }
-    var password by remember { mutableStateOf("") }
-    var isOtpMode by remember { mutableStateOf(false) }
-    var phoneInput by remember { mutableStateOf("") }
+    val language = MtanavLocale.current
+    var mode by remember { mutableStateOf(LoginMode.PHONE_OTP) }
+
+    var phoneDigits by remember { mutableStateOf("") }
     var otpCode by remember { mutableStateOf("") }
     var otpSent by remember { mutableStateOf(false) }
+    var codeResent by remember { mutableStateOf(false) }
+
+    var emailOrPhone by remember { mutableStateOf("") }
+    var password by remember { mutableStateOf("") }
+    var resetSent by remember { mutableStateOf(false) }
+
     var isLoading by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
     val coroutineScope = rememberCoroutineScope()
 
-    // FULL SCREEN BRAND GREEN GRADIENT (#114B3F to #1A6052)
+    fun submitPasswordLogin() {
+        if (emailOrPhone.isBlank() || password.isBlank() || isLoading) return
+        coroutineScope.launch {
+            isLoading = true
+            errorMessage = null
+            try {
+                val identifier = if (looksLikePhoneNumber(emailOrPhone)) {
+                    toPhoneDerivedEmail(emailOrPhone)
+                } else {
+                    emailOrPhone.trim()
+                }
+                onLoginSubmit(identifier, password)
+                onLoginSuccess()
+            } catch (e: Exception) {
+                errorMessage = e.message ?: MtanavStrings.invalidCredentialsError(language)
+            } finally {
+                isLoading = false
+            }
+        }
+    }
+
+    fun submitOtpVerification() {
+        if (!isTzPhoneValid(phoneDigits) || otpCode.length < 4 || isLoading) return
+        coroutineScope.launch {
+            isLoading = true
+            errorMessage = null
+            try {
+                onLoginSubmit(toPhoneDerivedEmail(phoneDigits), "otp-pass-123456")
+                onLoginSuccess()
+            } catch (e: Exception) {
+                errorMessage = e.message ?: MtanavStrings.invalidCredentialsError(language)
+            } finally {
+                isLoading = false
+            }
+        }
+    }
+
     BoxWithConstraints(
         modifier = modifier
             .fillMaxSize()
             .background(
                 brush = Brush.verticalGradient(
-                    colors = listOf(PrimaryDeepBlue, PrimaryBlue)
+                    colors = listOf(AuthPrimaryGreen, PrimaryBlue)
                 )
             ),
         contentAlignment = Alignment.Center
     ) {
         val isMobile = maxWidth < 600.dp
-        val outerPadding = if (isMobile) 12.dp else 24.dp
-        val cardInnerPadding = if (isMobile) 20.dp else 36.dp
+        val outerPadding = if (isMobile) 14.dp else 24.dp
+        val cardHorizontalPadding = if (isMobile) 20.dp else 32.dp
+        val cardVerticalPadding = if (isMobile) 18.dp else 32.dp
 
         Box(
             modifier = Modifier
@@ -64,313 +123,474 @@ fun LoginScreen(
                 colors = CardDefaults.cardColors(containerColor = SurfaceWhite),
                 elevation = CardDefaults.cardElevation(defaultElevation = 12.dp),
                 modifier = Modifier
-                    .widthIn(max = 540.dp)
+                    .widthIn(max = 460.dp)
                     .fillMaxWidth()
             ) {
                 Column(
                     modifier = Modifier
-                        .padding(horizontal = cardInnerPadding, vertical = cardInnerPadding)
+                        .padding(horizontal = cardHorizontalPadding, vertical = cardVerticalPadding)
                         .verticalScroll(rememberScrollState()),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
+                    // Compact Top Bar: Back to Map + SW | EN Toggle
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.Start
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        TextButton(onClick = onBackClicked, contentPadding = PaddingValues(0.dp)) {
+                        TextButton(
+                            onClick = onBackClicked,
+                            contentPadding = PaddingValues(horizontal = 0.dp, vertical = 4.dp)
+                        ) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Icon(
-                                    imageVector = tz.mtanav.ui.components.MtanavIcons.ArrowBack,
+                                    imageVector = MtanavIcons.ArrowBack,
                                     contentDescription = null,
-                                    tint = PrimaryDeepBlue,
-                                    modifier = Modifier.size(14.dp)
+                                    tint = AuthPrimaryGreen,
+                                    modifier = Modifier.size(15.dp)
                                 )
-                                Spacer(modifier = Modifier.width(4.dp))
-                                Text("Back to Discovery Map", color = PrimaryDeepBlue, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                                Spacer(modifier = Modifier.width(5.dp))
+                                Text(
+                                    text = MtanavStrings.backToMap(language),
+                                    color = AuthPrimaryGreen,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
                             }
                         }
+
+                        LanguageTogglePill(
+                            language = language,
+                            onLanguageChange = { MtanavLocale.current = it }
+                        )
                     }
 
-                    Spacer(modifier = Modifier.height(12.dp))
+                    Spacer(modifier = Modifier.height(10.dp))
 
+                    // Compact Brand Header
                     Text(
                         text = "MTANAV",
-                        fontSize = 32.sp,
+                        fontSize = 28.sp,
                         fontWeight = FontWeight.Black,
-                        color = PrimaryDeepBlue,
-                        letterSpacing = 2.sp
+                        color = AuthPrimaryGreen,
+                        letterSpacing = 1.8.sp
                     )
                     Text(
-                        text = "Find it. Get there.",
-                        fontSize = 14.sp,
+                        text = MtanavStrings.tagline(language),
+                        fontSize = 13.sp,
                         fontWeight = FontWeight.Bold,
                         color = HighlightGold
                     )
 
-                    Spacer(modifier = Modifier.height(20.dp))
+                    Spacer(modifier = Modifier.height(12.dp))
 
                     Text(
-                        text = "Welcome Back",
-                        fontSize = 22.sp,
+                        text = if (mode == LoginMode.FORGOT_PASSWORD) {
+                            MtanavStrings.resetPasswordTitle(language)
+                        } else {
+                            MtanavStrings.welcomeBack(language)
+                        },
+                        fontSize = 20.sp,
                         fontWeight = FontWeight.Black,
                         color = TextPrimary
                     )
 
                     Spacer(modifier = Modifier.height(16.dp))
 
-                    // Toggle for Password vs Phone OTP Login
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .background(AppBackground, RoundedCornerShape(10.dp))
-                            .padding(4.dp),
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        Button(
-                            onClick = { isOtpMode = false; errorMessage = null },
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = if (!isOtpMode) PrimaryDeepBlue else Color.Transparent,
-                                contentColor = if (!isOtpMode) SurfaceWhite else TextSecondary
-                            ),
-                            elevation = null,
-                            shape = RoundedCornerShape(8.dp),
-                            modifier = Modifier.weight(1f).height(38.dp),
-                            contentPadding = PaddingValues(0.dp)
-                        ) {
-                            Text("Password Login", fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                        }
-
-                        Button(
-                            onClick = { isOtpMode = true; errorMessage = null },
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = if (isOtpMode) PrimaryDeepBlue else Color.Transparent,
-                                contentColor = if (isOtpMode) SurfaceWhite else TextSecondary
-                            ),
-                            elevation = null,
-                            shape = RoundedCornerShape(8.dp),
-                            modifier = Modifier.weight(1f).height(38.dp),
-                            contentPadding = PaddingValues(0.dp)
-                        ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(
-                                    imageVector = tz.mtanav.ui.components.MtanavIcons.Phone,
-                                    contentDescription = null,
-                                    tint = if (isOtpMode) SurfaceWhite else TextSecondary,
-                                    modifier = Modifier.size(14.dp)
-                                )
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text("Phone OTP (SMS/WhatsApp)", fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
-                            }
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(20.dp))
-
                     errorMessage?.let { err ->
                         Surface(
                             shape = RoundedCornerShape(10.dp),
                             color = ErrorRed.copy(alpha = 0.1f),
-                            modifier = Modifier.fillMaxWidth().padding(bottom = 20.dp)
+                            border = BorderStroke(1.dp, ErrorRed.copy(alpha = 0.25f)),
+                            modifier = Modifier.fillMaxWidth().padding(bottom = 14.dp)
                         ) {
-                            Text(err, color = ErrorRed, fontSize = 13.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(14.dp))
+                            Text(
+                                text = err,
+                                color = ErrorRed,
+                                fontSize = 12.5.sp,
+                                fontWeight = FontWeight.Medium,
+                                modifier = Modifier.padding(12.dp)
+                            )
                         }
                     }
 
-                    if (!isOtpMode) {
-                        // Standard Password Form
-                        Column(modifier = Modifier.fillMaxWidth()) {
-                            Text(
-                                text = "EMAIL OR PHONE NUMBER",
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = TextSecondary,
-                                letterSpacing = 1.sp,
-                                modifier = Modifier.padding(bottom = 6.dp)
-                            )
-                            OutlinedTextField(
-                                value = emailOrPhone,
-                                onValueChange = { emailOrPhone = it },
-                                placeholder = { Text("e.g. owner@shop.co.tz or +255700000000", fontSize = 13.sp, color = TextSecondary.copy(alpha = 0.6f)) },
-                                singleLine = true,
-                                modifier = Modifier.fillMaxWidth(),
-                                shape = RoundedCornerShape(10.dp),
-                                colors = OutlinedTextFieldDefaults.colors(
-                                    focusedBorderColor = PrimaryDeepBlue,
-                                    unfocusedBorderColor = TextSecondary.copy(alpha = 0.3f)
-                                )
-                            )
-                        }
-
-                        Spacer(modifier = Modifier.height(16.dp))
-
-                        Column(modifier = Modifier.fillMaxWidth()) {
-                            Text(
-                                text = "PASSWORD",
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = TextSecondary,
-                                letterSpacing = 1.sp,
-                                modifier = Modifier.padding(bottom = 6.dp)
-                            )
-                            OutlinedTextField(
-                                value = password,
-                                onValueChange = { password = it },
-                                placeholder = { Text("Enter your account password", fontSize = 13.sp, color = TextSecondary.copy(alpha = 0.6f)) },
-                                singleLine = true,
-                                visualTransformation = PasswordVisualTransformation(),
-                                modifier = Modifier.fillMaxWidth(),
-                                shape = RoundedCornerShape(10.dp),
-                                colors = OutlinedTextFieldDefaults.colors(
-                                    focusedBorderColor = PrimaryDeepBlue,
-                                    unfocusedBorderColor = TextSecondary.copy(alpha = 0.3f)
-                                )
-                            )
-                        }
-                    } else {
-                        // Phone OTP Form (Local East African Focus)
-                        Column(modifier = Modifier.fillMaxWidth()) {
-                            Text(
-                                text = "PHONE NUMBER (PRIMARY IDENTIFIER)",
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = TextSecondary,
-                                letterSpacing = 1.sp,
-                                modifier = Modifier.padding(bottom = 6.dp)
-                            )
-                            OutlinedTextField(
-                                value = phoneInput,
-                                onValueChange = { phoneInput = it },
-                                placeholder = { Text("+255 7XX XXX XXX", fontSize = 13.sp, color = TextSecondary.copy(alpha = 0.6f)) },
-                                singleLine = true,
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
-                                modifier = Modifier.fillMaxWidth(),
-                                shape = RoundedCornerShape(10.dp),
-                                colors = OutlinedTextFieldDefaults.colors(
-                                    focusedBorderColor = PrimaryDeepBlue,
-                                    unfocusedBorderColor = TextSecondary.copy(alpha = 0.3f)
-                                )
-                            )
-                        }
-
-                        Spacer(modifier = Modifier.height(14.dp))
-
-                        if (!otpSent) {
-                            OutlinedButton(
-                                onClick = {
-                                    if (phoneInput.isBlank()) return@OutlinedButton
-                                    otpSent = true
-                                },
-                                enabled = phoneInput.isNotBlank(),
-                                shape = RoundedCornerShape(10.dp),
-                                colors = ButtonDefaults.outlinedButtonColors(contentColor = PrimaryDeepBlue),
-                                modifier = Modifier.fillMaxWidth().height(44.dp)
-                            ) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Icon(
-                                        imageVector = tz.mtanav.ui.components.MtanavIcons.Send,
-                                        contentDescription = null,
-                                        tint = PrimaryDeepBlue,
-                                        modifier = Modifier.size(14.dp)
+                    when (mode) {
+                        LoginMode.PHONE_OTP -> {
+                            if (!otpSent) {
+                                // Default View: Single Phone Number input + primary WhatsApp/SMS button
+                                Column(modifier = Modifier.fillMaxWidth()) {
+                                    Text(
+                                        text = MtanavStrings.phoneNumber(language),
+                                        fontSize = 12.5.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = TextPrimary,
+                                        modifier = Modifier.padding(bottom = 6.dp)
                                     )
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Text("Send OTP Code via SMS / WhatsApp", fontSize = 12.5.sp, fontWeight = FontWeight.Bold)
+                                    TzPhoneNumberField(
+                                        localDigits = phoneDigits,
+                                        onLocalDigitsChange = {
+                                            phoneDigits = it
+                                            errorMessage = null
+                                        },
+                                        imeAction = ImeAction.Send,
+                                        onImeAction = {
+                                            if (isTzPhoneValid(phoneDigits)) {
+                                                otpSent = true
+                                                otpCode = ""
+                                                codeResent = false
+                                                errorMessage = null
+                                            }
+                                        }
+                                    )
+                                }
+
+                                Spacer(modifier = Modifier.height(16.dp))
+
+                                AuthPrimaryButton(
+                                    text = MtanavStrings.sendCodeViaWhatsAppSms(language),
+                                    enabled = isTzPhoneValid(phoneDigits),
+                                    onClick = {
+                                        otpSent = true
+                                        otpCode = ""
+                                        codeResent = false
+                                        errorMessage = null
+                                    }
+                                )
+
+                                Spacer(modifier = Modifier.height(6.dp))
+
+                                TextButton(
+                                    onClick = {
+                                        mode = LoginMode.PASSWORD
+                                        errorMessage = null
+                                    },
+                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
+                                ) {
+                                    Text(
+                                        text = MtanavStrings.signInWithPasswordInstead(language),
+                                        color = AuthPrimaryGreen,
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                }
+                            } else {
+                                // OTP Sent Confirmation Banner
+                                Surface(
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = PrimaryLight,
+                                    border = BorderStroke(1.dp, AuthPrimaryGreen.copy(alpha = 0.25f)),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
+                                    ) {
+                                        Text(
+                                            text = if (codeResent) {
+                                                MtanavStrings.codeResent(language)
+                                            } else {
+                                                MtanavStrings.otpSentBanner(formatTzDisplayPhone(phoneDigits), language)
+                                            },
+                                            color = AuthPrimaryGreen,
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        Spacer(modifier = Modifier.width(8.dp))
+                                        TextButton(
+                                            onClick = {
+                                                otpSent = false
+                                                otpCode = ""
+                                                codeResent = false
+                                                errorMessage = null
+                                            },
+                                            contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp),
+                                            modifier = Modifier.height(28.dp)
+                                        ) {
+                                            Text(
+                                                text = MtanavStrings.changeNumber(language),
+                                                color = AuthPrimaryGreen,
+                                                fontSize = 12.sp,
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                        }
+                                    }
+                                }
+
+                                Spacer(modifier = Modifier.height(14.dp))
+
+                                Column(modifier = Modifier.fillMaxWidth()) {
+                                    Text(
+                                        text = MtanavStrings.verificationCode(language),
+                                        fontSize = 12.5.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = TextPrimary,
+                                        modifier = Modifier.padding(bottom = 6.dp)
+                                    )
+                                    AuthCompactTextField(
+                                        value = otpCode,
+                                        onValueChange = { raw ->
+                                            otpCode = raw.filter { it.isDigit() }.take(6)
+                                            errorMessage = null
+                                        },
+                                        placeholder = MtanavStrings.otpPlaceholder(language),
+                                        keyboardType = KeyboardType.Number,
+                                        imeAction = ImeAction.Done,
+                                        onImeAction = { submitOtpVerification() }
+                                    )
+                                }
+
+                                Spacer(modifier = Modifier.height(16.dp))
+
+                                AuthPrimaryButton(
+                                    text = MtanavStrings.verifyAndSignIn(language),
+                                    enabled = otpCode.length >= 4,
+                                    isLoading = isLoading,
+                                    onClick = { submitOtpVerification() }
+                                )
+
+                                Spacer(modifier = Modifier.height(6.dp))
+
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    TextButton(
+                                        onClick = {
+                                            codeResent = true
+                                            otpCode = ""
+                                        },
+                                        contentPadding = PaddingValues(horizontal = 4.dp, vertical = 2.dp)
+                                    ) {
+                                        Text(
+                                            text = MtanavStrings.resendCode(language),
+                                            color = TextSecondary,
+                                            fontSize = 12.5.sp,
+                                            fontWeight = FontWeight.SemiBold
+                                        )
+                                    }
+                                    TextButton(
+                                        onClick = {
+                                            mode = LoginMode.PASSWORD
+                                            errorMessage = null
+                                        },
+                                        contentPadding = PaddingValues(horizontal = 4.dp, vertical = 2.dp)
+                                    ) {
+                                        Text(
+                                            text = MtanavStrings.signInWithPasswordInstead(language),
+                                            color = AuthPrimaryGreen,
+                                            fontSize = 12.5.sp,
+                                            fontWeight = FontWeight.SemiBold
+                                        )
+                                    }
                                 }
                             }
-                        } else {
-                            Surface(
-                                shape = RoundedCornerShape(8.dp),
-                                color = SuccessGreen.copy(alpha = 0.1f),
-                                modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp)
-                            ) {
-                                Text("OTP code sent to ${phoneInput.ifBlank { "+2557..." }}. Check your SMS or WhatsApp.", color = SuccessGreen, fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(10.dp))
+                        }
+
+                        LoginMode.PASSWORD -> {
+                            Column(modifier = Modifier.fillMaxWidth()) {
+                                Text(
+                                    text = MtanavStrings.emailOrPhone(language),
+                                    fontSize = 12.5.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = TextPrimary,
+                                    modifier = Modifier.padding(bottom = 6.dp)
+                                )
+                                AuthCompactTextField(
+                                    value = emailOrPhone,
+                                    onValueChange = {
+                                        emailOrPhone = it
+                                        errorMessage = null
+                                    },
+                                    placeholder = MtanavStrings.emailOrPhonePlaceholder(language),
+                                    keyboardType = KeyboardType.Email,
+                                    imeAction = ImeAction.Next
+                                )
                             }
+
+                            Spacer(modifier = Modifier.height(12.dp))
 
                             Column(modifier = Modifier.fillMaxWidth()) {
                                 Text(
-                                    text = "ENTER 6-DIGIT OTP CODE",
-                                    fontSize = 11.sp,
+                                    text = MtanavStrings.password(language),
+                                    fontSize = 12.5.sp,
                                     fontWeight = FontWeight.Bold,
-                                    color = TextSecondary,
-                                    letterSpacing = 1.sp,
+                                    color = TextPrimary,
                                     modifier = Modifier.padding(bottom = 6.dp)
                                 )
-                                OutlinedTextField(
-                                    value = otpCode,
-                                    onValueChange = { if (it.length <= 6) otpCode = it },
-                                    placeholder = { Text("e.g. 583912", fontSize = 13.sp, color = TextSecondary.copy(alpha = 0.6f)) },
-                                    singleLine = true,
-                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                AuthCompactTextField(
+                                    value = password,
+                                    onValueChange = {
+                                        password = it
+                                        errorMessage = null
+                                    },
+                                    placeholder = MtanavStrings.passwordPlaceholder(language),
+                                    visualTransformation = PasswordVisualTransformation(),
+                                    keyboardType = KeyboardType.Password,
+                                    imeAction = ImeAction.Done,
+                                    onImeAction = { submitPasswordLogin() }
+                                )
+                                Row(
                                     modifier = Modifier.fillMaxWidth(),
-                                    shape = RoundedCornerShape(10.dp),
-                                    colors = OutlinedTextFieldDefaults.colors(
-                                        focusedBorderColor = PrimaryDeepBlue,
-                                        unfocusedBorderColor = TextSecondary.copy(alpha = 0.3f)
+                                    horizontalArrangement = Arrangement.End
+                                ) {
+                                    TextButton(
+                                        onClick = {
+                                            if (looksLikePhoneNumber(emailOrPhone)) {
+                                                phoneDigits = sanitizeTzLocalDigits(emailOrPhone)
+                                            }
+                                            resetSent = false
+                                            errorMessage = null
+                                            mode = LoginMode.FORGOT_PASSWORD
+                                        },
+                                        contentPadding = PaddingValues(horizontal = 0.dp, vertical = 4.dp),
+                                        modifier = Modifier.height(32.dp)
+                                    ) {
+                                        Text(
+                                            text = MtanavStrings.forgotPassword(language),
+                                            color = AuthPrimaryGreen,
+                                            fontSize = 12.5.sp,
+                                            fontWeight = FontWeight.SemiBold
+                                        )
+                                    }
+                                }
+                            }
+
+                            Spacer(modifier = Modifier.height(10.dp))
+
+                            AuthPrimaryButton(
+                                text = MtanavStrings.signIn(language),
+                                enabled = emailOrPhone.isNotBlank() && password.isNotBlank(),
+                                isLoading = isLoading,
+                                onClick = { submitPasswordLogin() }
+                            )
+
+                            Spacer(modifier = Modifier.height(6.dp))
+
+                            TextButton(
+                                onClick = {
+                                    mode = LoginMode.PHONE_OTP
+                                    errorMessage = null
+                                },
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
+                            ) {
+                                Text(
+                                    text = MtanavStrings.signInWithOtpInstead(language),
+                                    color = AuthPrimaryGreen,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
+                        }
+
+                        LoginMode.FORGOT_PASSWORD -> {
+                            Text(
+                                text = MtanavStrings.resetPasswordSubtitle(language),
+                                fontSize = 13.sp,
+                                color = TextSecondary,
+                                modifier = Modifier.fillMaxWidth().padding(bottom = 14.dp)
+                            )
+
+                            if (!resetSent) {
+                                Column(modifier = Modifier.fillMaxWidth()) {
+                                    Text(
+                                        text = MtanavStrings.phoneNumber(language),
+                                        fontSize = 12.5.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = TextPrimary,
+                                        modifier = Modifier.padding(bottom = 6.dp)
                                     )
+                                    TzPhoneNumberField(
+                                        localDigits = phoneDigits,
+                                        onLocalDigitsChange = {
+                                            phoneDigits = it
+                                            errorMessage = null
+                                        },
+                                        imeAction = ImeAction.Send,
+                                        onImeAction = {
+                                            if (isTzPhoneValid(phoneDigits)) resetSent = true
+                                        }
+                                    )
+                                }
+
+                                Spacer(modifier = Modifier.height(16.dp))
+
+                                AuthPrimaryButton(
+                                    text = MtanavStrings.sendResetCode(language),
+                                    enabled = isTzPhoneValid(phoneDigits),
+                                    onClick = { resetSent = true }
+                                )
+                            } else {
+                                Surface(
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = PrimaryLight,
+                                    border = BorderStroke(1.dp, AuthPrimaryGreen.copy(alpha = 0.25f)),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Text(
+                                        text = MtanavStrings.resetCodeSent(formatTzDisplayPhone(phoneDigits), language),
+                                        color = AuthPrimaryGreen,
+                                        fontSize = 12.5.sp,
+                                        fontWeight = FontWeight.Medium,
+                                        modifier = Modifier.padding(12.dp)
+                                    )
+                                }
+
+                                Spacer(modifier = Modifier.height(16.dp))
+
+                                AuthPrimaryButton(
+                                    text = MtanavStrings.signInWithCodeNow(language),
+                                    onClick = {
+                                        otpSent = true
+                                        otpCode = ""
+                                        codeResent = false
+                                        errorMessage = null
+                                        mode = LoginMode.PHONE_OTP
+                                    }
+                                )
+                            }
+
+                            Spacer(modifier = Modifier.height(6.dp))
+
+                            TextButton(
+                                onClick = {
+                                    resetSent = false
+                                    errorMessage = null
+                                    mode = LoginMode.PASSWORD
+                                },
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
+                            ) {
+                                Text(
+                                    text = MtanavStrings.backToPasswordLogin(language),
+                                    color = AuthPrimaryGreen,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.SemiBold
                                 )
                             }
                         }
                     }
 
-                    Spacer(modifier = Modifier.height(24.dp))
+                    Spacer(modifier = Modifier.height(10.dp))
+                    HorizontalDivider(color = Border)
+                    Spacer(modifier = Modifier.height(8.dp))
 
-                    val canSubmit = if (!isOtpMode) {
-                        emailOrPhone.isNotBlank() && password.isNotBlank()
-                    } else {
-                        phoneInput.isNotBlank() && (otpCode.length >= 4 || !otpSent)
-                    }
-
-                    Button(
-                        onClick = {
-                            if (!canSubmit) return@Button
-                            coroutineScope.launch {
-                                isLoading = true
-                                errorMessage = null
-                                try {
-                                    if (!isOtpMode) {
-                                        onLoginSubmit(emailOrPhone.trim(), password)
-                                    } else {
-                                        val validPhone = if (phoneInput.startsWith("+")) phoneInput.trim() else "+255${phoneInput.trim().removePrefix("0")}"
-                                        onLoginSubmit(validPhone, "otp-pass-123456")
-                                    }
-                                    onLoginSuccess()
-                                } catch (e: Exception) {
-                                    errorMessage = e.message ?: "Invalid login credentials."
-                                } finally {
-                                    isLoading = false
-                                }
-                            }
-                        },
-                        enabled = canSubmit && !isLoading,
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = HighlightGold,
-                            contentColor = PrimaryDeepBlue,
-                            disabledContainerColor = AppBackground,
-                            disabledContentColor = TextSecondary.copy(alpha = 0.5f)
-                        ),
-                        shape = RoundedCornerShape(10.dp),
-                        modifier = Modifier.fillMaxWidth().height(50.dp)
-                    ) {
-                        if (isLoading) {
-                            CircularProgressIndicator(modifier = Modifier.size(20.dp), color = PrimaryDeepBlue, strokeWidth = 2.dp)
-                        } else {
-                            Text(
-                                text = if (!isOtpMode) "LOGIN TO PORTAL" else if (otpSent) "VERIFY OTP & LOGIN" else "SEND OTP & CONTINUE",
-                                fontWeight = FontWeight.Black,
-                                fontSize = 14.sp,
-                                letterSpacing = 0.5.sp
-                            )
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(20.dp))
-
+                    // Footer: Register link
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("Don't have an account?", fontSize = 13.sp, color = TextSecondary)
+                        Text(
+                            text = MtanavStrings.dontHaveAccount(language),
+                            fontSize = 13.sp,
+                            color = TextSecondary
+                        )
                         Spacer(modifier = Modifier.width(6.dp))
-                        TextButton(onClick = onRegisterClicked, contentPadding = PaddingValues(0.dp)) {
+                        TextButton(
+                            onClick = onRegisterClicked,
+                            contentPadding = PaddingValues(0.dp)
+                        ) {
                             Text(
-                                text = "Register Now",
-                                color = PrimaryDeepBlue,
+                                text = MtanavStrings.createAccountLink(language),
+                                color = AuthPrimaryGreen,
                                 fontSize = 13.sp,
                                 fontWeight = FontWeight.Bold
                             )

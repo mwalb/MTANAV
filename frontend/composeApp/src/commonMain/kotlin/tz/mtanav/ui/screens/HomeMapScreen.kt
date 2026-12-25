@@ -47,6 +47,7 @@ private enum class MobileSheetSnap {
 }
 
 @Composable
+@Suppress("UNUSED_PARAMETER")
 fun HomeMapScreen(
     repository: MtanavRepository,
     locationNavigator: LocationNavigator,
@@ -79,6 +80,9 @@ fun HomeMapScreen(
     var error by remember { mutableStateOf<String?>(null) }
 
     var currentUser by remember { mutableStateOf(repository.currentUser) }
+    LaunchedEffect(repository.currentUser) {
+        currentUser = repository.currentUser
+    }
 
     // Mobile search suggestions state
     var mobileSuggestions by remember { mutableStateOf<List<SearchSuggestionDto>>(emptyList()) }
@@ -388,6 +392,7 @@ fun HomeMapScreen(
                         onAuthRequested = onAuthRequested,
                         onMapClicked = { selectedBusiness = null },
                         isDrawerOpen = false,
+                        currentUser = currentUser,
                         modifier = Modifier.fillMaxSize()
                     )
 
@@ -500,6 +505,7 @@ fun HomeMapScreen(
                     onAuthRequested = onAuthRequested,
                     onMapClicked = { selectedBusiness = null },
                     isDrawerOpen = false,
+                    currentUser = currentUser,
                     modifier = Modifier.fillMaxSize()
                 )
 
@@ -814,28 +820,52 @@ fun HomeMapScreen(
                                     }
                                 }
 
-                                // Account icon button
+                                // Account button (shows "My Account" pill when customer is logged in)
+                                val activeUser = currentUser
+                                val isCustomerLoggedIn = activeUser != null &&
+                                    !activeUser.roles.contains("ROLE_SUPER_ADMIN") &&
+                                    !activeUser.roles.contains("ROLE_ADMIN") &&
+                                    !activeUser.roles.contains("ROLE_BUSINESS_OWNER") &&
+                                    !activeUser.roles.contains("ROLE_OWNER")
                                 Surface(
                                     shape = RoundedCornerShape(12.dp),
-                                    color = SurfaceWhite.copy(alpha = 0.1f),
-                                    border = BorderStroke(1.dp, SurfaceWhite.copy(alpha = 0.25f)),
+                                    color = if (isCustomerLoggedIn) BrandGold.copy(alpha = 0.16f) else SurfaceWhite.copy(alpha = 0.1f),
+                                    border = BorderStroke(
+                                        1.dp,
+                                        if (isCustomerLoggedIn) BrandGold.copy(alpha = 0.65f) else SurfaceWhite.copy(alpha = 0.25f)
+                                    ),
                                     modifier = Modifier
-                                        .size(40.dp)
+                                        .height(40.dp)
+                                        .then(if (isCustomerLoggedIn) Modifier else Modifier.width(40.dp))
                                         .clickable {
                                             val user = currentUser
                                             if (user == null) onAuthRequested()
                                             else if (user.roles.contains("ROLE_SUPER_ADMIN") || user.roles.contains("ROLE_ADMIN")) onOpenAdminDashboard()
-                                            else if (user.roles.contains("ROLE_BUSINESS_OWNER")) onOpenOwnerDashboard()
+                                            else if (user.roles.contains("ROLE_BUSINESS_OWNER") || user.roles.contains("ROLE_OWNER")) onOpenOwnerDashboard()
                                             else onOpenCustomerPortal()
                                         }
                                 ) {
-                                    Box(contentAlignment = Alignment.Center) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.Center,
+                                        modifier = Modifier.padding(horizontal = if (isCustomerLoggedIn) 10.dp else 0.dp)
+                                    ) {
                                         Icon(
                                             imageVector = MtanavIcons.Person,
-                                            contentDescription = MtanavStrings.signInRegister(language),
+                                            contentDescription = if (isCustomerLoggedIn) MtanavStrings.myAccount(language) else MtanavStrings.signInRegister(language),
                                             tint = BrandGold,
-                                            modifier = Modifier.size(20.dp)
+                                            modifier = Modifier.size(18.dp)
                                         )
+                                        if (isCustomerLoggedIn) {
+                                            Spacer(modifier = Modifier.width(5.dp))
+                                            Text(
+                                                text = MtanavStrings.myAccount(language),
+                                                fontSize = 11.5.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = BrandGold,
+                                                maxLines = 1
+                                            )
+                                        }
                                     }
                                 }
                             }

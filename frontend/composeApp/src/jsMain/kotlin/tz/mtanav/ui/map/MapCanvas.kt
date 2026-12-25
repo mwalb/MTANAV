@@ -7,6 +7,7 @@ import tz.mtanav.map.GoogleMapsWebLoader
 import tz.mtanav.map.WebNativeMapController
 import tz.mtanav.model.MapBusiness
 import tz.mtanav.model.MapLoadState
+import tz.mtanav.model.UserDto
 
 @Composable
 actual fun MapCanvas(
@@ -27,9 +28,19 @@ actual fun MapCanvas(
     onAuthRequested: () -> Unit,
     onMapClicked: () -> Unit,
     isDrawerOpen: Boolean,
+    currentUser: UserDto?,
     modifier: Modifier
 ) {
     var loadState by remember { mutableStateOf<MapLoadState>(MapLoadState.Loading) }
+
+    val authState = remember(currentUser) {
+        when {
+            currentUser == null -> "guest"
+            currentUser.roles.contains("ROLE_SUPER_ADMIN") || currentUser.roles.contains("ROLE_ADMIN") -> "admin"
+            currentUser.roles.contains("ROLE_BUSINESS_OWNER") || currentUser.roles.contains("ROLE_OWNER") -> "owner"
+            else -> "customer"
+        }
+    }
 
     val mapController = remember {
         WebNativeMapController(
@@ -44,7 +55,8 @@ actual fun MapCanvas(
             onPromotionsClicked = onOpenPromotionsRequested,
             onJobsClicked = onOpenJobsRequested,
             onEarnClicked = onOpenEarnRequested,
-            onAuthClicked = onAuthRequested
+            onAuthClicked = onAuthRequested,
+            initialAuthState = authState
         )
     }
 
@@ -89,6 +101,12 @@ actual fun MapCanvas(
                 loadState = MapLoadState.Error(message, details)
             }
         )
+    }
+
+    LaunchedEffect(authState, loadState) {
+        if (loadState is MapLoadState.Success) {
+            mapController.updateAuthState(authState)
+        }
     }
 
     LaunchedEffect(businesses, loadState) {

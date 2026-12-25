@@ -13,6 +13,7 @@ import com.google.android.gms.maps.MapView
 import tz.mtanav.map.AndroidNativeMapController
 import tz.mtanav.model.MapBusiness
 import tz.mtanav.model.MapLoadState
+import tz.mtanav.model.UserDto
 
 @Composable
 actual fun MapCanvas(
@@ -33,6 +34,7 @@ actual fun MapCanvas(
     onAuthRequested: () -> Unit,
     onMapClicked: () -> Unit,
     isDrawerOpen: Boolean,
+    currentUser: UserDto?,
     modifier: Modifier
 ) {
     val context = LocalContext.current

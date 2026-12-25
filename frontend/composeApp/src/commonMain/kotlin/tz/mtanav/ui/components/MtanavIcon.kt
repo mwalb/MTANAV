@@ -165,6 +165,40 @@ object MtanavIcons {
         verticalLineTo(20f)
         close()
     }
+
+    val Store: ImageVector = buildSvgIcon("Store") {
+        // Top awning bar
+        moveTo(20f, 4f)
+        horizontalLineTo(4f)
+        verticalLineTo(6f)
+        horizontalLineTo(20f)
+        verticalLineTo(4f)
+        close()
+        // Awning and body (CCW)
+        moveTo(21f, 14f)
+        verticalLineTo(12f)
+        lineTo(20f, 7f)
+        horizontalLineTo(4f)
+        lineTo(3f, 12f)
+        verticalLineTo(14f)
+        horizontalLineTo(4f)
+        verticalLineTo(20f)
+        horizontalLineTo(14f)
+        verticalLineTo(14f)
+        horizontalLineTo(18f)
+        verticalLineTo(20f)
+        horizontalLineTo(20f)
+        verticalLineTo(14f)
+        horizontalLineTo(21f)
+        close()
+        // Window cutout (CW, opposite winding so NonZero cuts out cleanly)
+        moveTo(12f, 18f)
+        horizontalLineTo(6f)
+        verticalLineTo(14f)
+        horizontalLineTo(12f)
+        verticalLineTo(18f)
+        close()
+    }
     
     val ViewModule: ImageVector = buildSvgIcon("ViewModule") {
         moveTo(4f, 11f)

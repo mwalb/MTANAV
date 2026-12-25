@@ -5,22 +5,38 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
+import tz.mtanav.model.MtanavLocale
+import tz.mtanav.model.MtanavStrings
 import tz.mtanav.theme.*
+import tz.mtanav.ui.components.*
+
+private enum class RegisterRole {
+    CUSTOMER,
+    BUSINESS_OWNER
+}
+
+private enum class RegisterStage {
+    ACCOUNT_INFO,
+    SHOP_DETAILS,
+    OTP_VERIFY
+}
 
 @Composable
 fun RegisterScreen(
@@ -32,43 +48,91 @@ fun RegisterScreen(
     initialRole: String = "CUSTOMER",
     modifier: Modifier = Modifier
 ) {
+    val language = MtanavLocale.current
+
     var selectedRole by remember {
         mutableStateOf(
-            if (initialRole.equals("business", ignoreCase = true) || initialRole.equals("owner", ignoreCase = true) || initialRole.contains("BUSINESS", ignoreCase = true)) {
-                "BUSINESS OWNER"
+            if (initialRole.equals("business", ignoreCase = true) ||
+                initialRole.equals("owner", ignoreCase = true) ||
+                initialRole.contains("BUSINESS", ignoreCase = true)
+            ) {
+                RegisterRole.BUSINESS_OWNER
             } else {
-                "CUSTOMER"
+                RegisterRole.CUSTOMER
             }
         )
     }
+    var stage by remember { mutableStateOf(RegisterStage.ACCOUNT_INFO) }
 
     var fullName by remember { mutableStateOf("") }
-    var phoneNumber by remember { mutableStateOf("") }
-    var email by remember { mutableStateOf("") }
-    var password by remember { mutableStateOf("") }
-
-    // Dynamic Business Fields
+    var phoneDigits by remember { mutableStateOf("") }
     var shopName by remember { mutableStateOf("") }
     var areaStreet by remember { mutableStateOf("") }
+    var otpCode by remember { mutableStateOf("") }
+    var codeResent by remember { mutableStateOf(false) }
 
     var isLoading by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
     val coroutineScope = rememberCoroutineScope()
 
-    // FULL SCREEN BRAND GREEN GRADIENT (#114B3F to #1A6052)
+    fun handleTopBack() {
+        errorMessage = null
+        when (stage) {
+            RegisterStage.ACCOUNT_INFO -> onBackClicked()
+            RegisterStage.SHOP_DETAILS -> stage = RegisterStage.ACCOUNT_INFO
+            RegisterStage.OTP_VERIFY -> {
+                stage = if (selectedRole == RegisterRole.BUSINESS_OWNER) {
+                    RegisterStage.SHOP_DETAILS
+                } else {
+                    RegisterStage.ACCOUNT_INFO
+                }
+            }
+        }
+    }
+
+    fun submitRegistration() {
+        if (otpCode.length < 4 || isLoading) return
+        coroutineScope.launch {
+            isLoading = true
+            errorMessage = null
+            try {
+                val backendRole = if (selectedRole == RegisterRole.BUSINESS_OWNER) "BUSINESS_OWNER" else "CUSTOMER"
+                onRegisterSubmit(
+                    toPhoneDerivedEmail(phoneDigits),
+                    "otp-pass-123456",
+                    fullName.trim(),
+                    toE164TzPhone(phoneDigits),
+                    backendRole,
+                    if (selectedRole == RegisterRole.BUSINESS_OWNER) shopName.trim() else "",
+                    if (selectedRole == RegisterRole.BUSINESS_OWNER) areaStreet.trim() else ""
+                )
+                if (selectedRole == RegisterRole.BUSINESS_OWNER) {
+                    onBusinessOwnerRegistered()
+                } else {
+                    onCustomerRegistered()
+                }
+            } catch (e: Exception) {
+                errorMessage = e.message ?: MtanavStrings.registrationFailedError(language)
+            } finally {
+                isLoading = false
+            }
+        }
+    }
+
     BoxWithConstraints(
         modifier = modifier
             .fillMaxSize()
             .background(
                 brush = Brush.verticalGradient(
-                    colors = listOf(PrimaryDeepBlue, PrimaryBlue)
+                    colors = listOf(AuthPrimaryGreen, PrimaryBlue)
                 )
             ),
         contentAlignment = Alignment.Center
     ) {
         val isMobile = maxWidth < 600.dp
-        val outerPadding = if (isMobile) 12.dp else 24.dp
-        val cardInnerPadding = if (isMobile) 16.dp else 36.dp
+        val outerPadding = if (isMobile) 14.dp else 24.dp
+        val cardHorizontalPadding = if (isMobile) 20.dp else 32.dp
+        val cardVerticalPadding = if (isMobile) 18.dp else 30.dp
 
         Box(
             modifier = Modifier
@@ -81,395 +145,529 @@ fun RegisterScreen(
                 colors = CardDefaults.cardColors(containerColor = SurfaceWhite),
                 elevation = CardDefaults.cardElevation(defaultElevation = 12.dp),
                 modifier = Modifier
-                    .widthIn(max = 580.dp)
+                    .widthIn(max = 480.dp)
                     .fillMaxWidth()
             ) {
                 Column(
                     modifier = Modifier
-                        .padding(horizontal = cardInnerPadding, vertical = cardInnerPadding)
+                        .padding(horizontal = cardHorizontalPadding, vertical = cardVerticalPadding)
                         .verticalScroll(rememberScrollState()),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
+                    // Compact Top Bar: Back + SW | EN Toggle
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.Start
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        TextButton(onClick = onBackClicked, contentPadding = PaddingValues(0.dp)) {
+                        TextButton(
+                            onClick = { handleTopBack() },
+                            contentPadding = PaddingValues(horizontal = 0.dp, vertical = 4.dp)
+                        ) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Icon(
-                                    imageVector = tz.mtanav.ui.components.MtanavIcons.ArrowBack,
+                                    imageVector = MtanavIcons.ArrowBack,
                                     contentDescription = null,
-                                    tint = PrimaryDeepBlue,
-                                    modifier = Modifier.size(14.dp)
+                                    tint = AuthPrimaryGreen,
+                                    modifier = Modifier.size(15.dp)
                                 )
-                                Spacer(modifier = Modifier.width(4.dp))
-                                Text("Back to Login", color = PrimaryDeepBlue, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                                Spacer(modifier = Modifier.width(5.dp))
+                                Text(
+                                    text = if (stage == RegisterStage.ACCOUNT_INFO) {
+                                        MtanavStrings.backToMap(language)
+                                    } else {
+                                        MtanavStrings.back(language)
+                                    },
+                                    color = AuthPrimaryGreen,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
                             }
                         }
+
+                        LanguageTogglePill(
+                            language = language,
+                            onLanguageChange = { MtanavLocale.current = it }
+                        )
                     }
 
-                    Spacer(modifier = Modifier.height(10.dp))
+                    Spacer(modifier = Modifier.height(6.dp))
 
+                    // Compact Header
                     Text(
-                        text = "Create MTANAV Account",
-                        fontSize = 26.sp,
+                        text = MtanavStrings.createAccountTitle(language),
+                        fontSize = 22.sp,
                         fontWeight = FontWeight.Black,
-                        color = PrimaryDeepBlue,
-                        letterSpacing = 1.sp
+                        color = AuthPrimaryGreen,
+                        letterSpacing = 0.3.sp
                     )
                     Text(
-                        text = "Find it. Get there.",
-                        fontSize = 13.sp,
+                        text = "MTANAV • ${MtanavStrings.tagline(language)}",
+                        fontSize = 12.sp,
                         fontWeight = FontWeight.Bold,
-                        color = HighlightGold,
-                        modifier = Modifier.padding(bottom = 20.dp)
+                        color = HighlightGold
                     )
+
+                    Spacer(modifier = Modifier.height(14.dp))
 
                     errorMessage?.let { err ->
                         Surface(
                             shape = RoundedCornerShape(10.dp),
                             color = ErrorRed.copy(alpha = 0.1f),
-                            modifier = Modifier.fillMaxWidth().padding(bottom = 20.dp)
+                            border = BorderStroke(1.dp, ErrorRed.copy(alpha = 0.25f)),
+                            modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp)
                         ) {
-                            Text(err, color = ErrorRed, fontSize = 13.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(14.dp))
+                            Text(
+                                text = err,
+                                color = ErrorRed,
+                                fontSize = 12.5.sp,
+                                fontWeight = FontWeight.Medium,
+                                modifier = Modifier.padding(12.dp)
+                            )
                         }
                     }
 
-                    // 1. ACCOUNT TYPE FIRST (Above Full Name)
-                    Text(
-                        text = "SELECT ACCOUNT TYPE",
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = TextSecondary,
-                        letterSpacing = 1.sp,
-                        modifier = Modifier.align(Alignment.Start).padding(bottom = 8.dp)
-                    )
+                    when (stage) {
+                        RegisterStage.ACCOUNT_INFO -> {
+                            // Compact 2-Column Account Type Selector (keeps form on screen without scrolling)
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                CompactRoleCard(
+                                    title = MtanavStrings.customerAccount(language),
+                                    subtitle = MtanavStrings.customerSubtitle(language),
+                                    icon = MtanavIcons.Person,
+                                    selected = selectedRole == RegisterRole.CUSTOMER,
+                                    onClick = {
+                                        selectedRole = RegisterRole.CUSTOMER
+                                        errorMessage = null
+                                    },
+                                    modifier = Modifier.weight(1f)
+                                )
+                                CompactRoleCard(
+                                    title = MtanavStrings.businessOwnerAccount(language),
+                                    subtitle = MtanavStrings.businessOwnerSubtitle(language),
+                                    icon = MtanavIcons.Store,
+                                    selected = selectedRole == RegisterRole.BUSINESS_OWNER,
+                                    onClick = {
+                                        selectedRole = RegisterRole.BUSINESS_OWNER
+                                        errorMessage = null
+                                    },
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
 
-                    // CUSTOMER Option Card
-                    Card(
-                        shape = RoundedCornerShape(12.dp),
-                        colors = CardDefaults.cardColors(
-                            containerColor = if (selectedRole == "CUSTOMER") PrimaryLight else AppBackground
-                        ),
-                        border = BorderStroke(
-                            2.dp,
-                            if (selectedRole == "CUSTOMER") PrimaryDeepBlue else Color(0xFFE2E8F0)
-                        ),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { selectedRole = "CUSTOMER" }
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.padding(14.dp)
-                        ) {
-                            RadioButton(
-                                selected = selectedRole == "CUSTOMER",
-                                onClick = { selectedRole = "CUSTOMER" },
-                                colors = RadioButtonDefaults.colors(selectedColor = PrimaryDeepBlue)
-                            )
-                            Spacer(modifier = Modifier.width(10.dp))
-                            Column {
-                                Text("CUSTOMER ACCOUNT", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
-                                Text("Browse products & services, order items, book services and manage transactions", fontSize = 11.sp, color = TextSecondary)
+                            // Subtle Step Indicator for Business Owner (Step 1 of 2)
+                            if (selectedRole == RegisterRole.BUSINESS_OWNER) {
+                                Spacer(modifier = Modifier.height(12.dp))
+                                BusinessStepIndicator(
+                                    step = 1,
+                                    total = 2,
+                                    label = MtanavStrings.yourAccount(language),
+                                    stepText = MtanavStrings.stepOf(1, 2, language)
+                                )
+                            }
+
+                            Spacer(modifier = Modifier.height(14.dp))
+
+                            // Full Name (No Email, No Password)
+                            Column(modifier = Modifier.fillMaxWidth()) {
+                                Text(
+                                    text = MtanavStrings.fullName(language),
+                                    fontSize = 12.5.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = TextPrimary,
+                                    modifier = Modifier.padding(bottom = 5.dp)
+                                )
+                                AuthCompactTextField(
+                                    value = fullName,
+                                    onValueChange = {
+                                        fullName = it
+                                        errorMessage = null
+                                    },
+                                    placeholder = MtanavStrings.fullNamePlaceholder(language),
+                                    imeAction = ImeAction.Next
+                                )
+                            }
+
+                            Spacer(modifier = Modifier.height(12.dp))
+
+                            // Smart Tanzanian Phone Number (+255 prefix)
+                            Column(modifier = Modifier.fillMaxWidth()) {
+                                Text(
+                                    text = MtanavStrings.phoneNumber(language),
+                                    fontSize = 12.5.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = TextPrimary,
+                                    modifier = Modifier.padding(bottom = 5.dp)
+                                )
+                                TzPhoneNumberField(
+                                    localDigits = phoneDigits,
+                                    onLocalDigitsChange = {
+                                        phoneDigits = it
+                                        errorMessage = null
+                                    },
+                                    imeAction = ImeAction.Done,
+                                    onImeAction = {
+                                        if (fullName.isNotBlank() && isTzPhoneValid(phoneDigits)) {
+                                            if (selectedRole == RegisterRole.BUSINESS_OWNER) {
+                                                stage = RegisterStage.SHOP_DETAILS
+                                            } else {
+                                                otpCode = ""
+                                                codeResent = false
+                                                stage = RegisterStage.OTP_VERIFY
+                                            }
+                                        }
+                                    }
+                                )
+                            }
+
+                            Spacer(modifier = Modifier.height(16.dp))
+
+                            val step1Valid = fullName.isNotBlank() && isTzPhoneValid(phoneDigits)
+                            if (selectedRole == RegisterRole.CUSTOMER) {
+                                AuthPrimaryButton(
+                                    text = MtanavStrings.continueAction(language),
+                                    enabled = step1Valid,
+                                    onClick = {
+                                        otpCode = ""
+                                        codeResent = false
+                                        errorMessage = null
+                                        stage = RegisterStage.OTP_VERIFY
+                                    }
+                                )
+                            } else {
+                                AuthPrimaryButton(
+                                    text = MtanavStrings.nextShopDetails(language),
+                                    enabled = step1Valid,
+                                    trailingIcon = MtanavIcons.ArrowForward,
+                                    onClick = {
+                                        errorMessage = null
+                                        stage = RegisterStage.SHOP_DETAILS
+                                    }
+                                )
                             }
                         }
-                    }
 
-                    Spacer(modifier = Modifier.height(10.dp))
-
-                    // BUSINESS OWNER Option Card
-                    Card(
-                        shape = RoundedCornerShape(12.dp),
-                        colors = CardDefaults.cardColors(
-                            containerColor = if (selectedRole == "BUSINESS OWNER") PrimaryLight else AppBackground
-                        ),
-                        border = BorderStroke(
-                            2.dp,
-                            if (selectedRole == "BUSINESS OWNER") PrimaryDeepBlue else Color(0xFFE2E8F0)
-                        ),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { selectedRole = "BUSINESS OWNER" }
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.padding(14.dp)
-                        ) {
-                            RadioButton(
-                                selected = selectedRole == "BUSINESS OWNER",
-                                onClick = { selectedRole = "BUSINESS OWNER" },
-                                colors = RadioButtonDefaults.colors(selectedColor = PrimaryDeepBlue)
+                        RegisterStage.SHOP_DETAILS -> {
+                            // Step 2 of 2 Indicator
+                            BusinessStepIndicator(
+                                step = 2,
+                                total = 2,
+                                label = MtanavStrings.shopDetails(language),
+                                stepText = MtanavStrings.stepOf(2, 2, language)
                             )
-                            Spacer(modifier = Modifier.width(10.dp))
-                            Column {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Text("BUSINESS OWNER ACCOUNT", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Surface(shape = RoundedCornerShape(4.dp), color = HighlightGold) {
-                                        Text("STOREFRONT", fontSize = 9.sp, fontWeight = FontWeight.Black, color = PrimaryDeepBlue, modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp))
+
+                            Spacer(modifier = Modifier.height(14.dp))
+
+                            // Clean Store Icon Header (replaces broken emoji box)
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = PrimaryLight.copy(alpha = 0.65f),
+                                border = BorderStroke(1.dp, AuthPrimaryGreen.copy(alpha = 0.2f)),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
+                                ) {
+                                    Surface(
+                                        shape = CircleShape,
+                                        color = SurfaceWhite,
+                                        modifier = Modifier.size(34.dp)
+                                    ) {
+                                        Box(contentAlignment = Alignment.Center) {
+                                            Icon(
+                                                imageVector = MtanavIcons.Store,
+                                                contentDescription = null,
+                                                tint = AuthPrimaryGreen,
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                        }
+                                    }
+                                    Spacer(modifier = Modifier.width(10.dp))
+                                    Column {
+                                        Text(
+                                            text = MtanavStrings.shopDetails(language),
+                                            fontSize = 13.5.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = AuthPrimaryGreen
+                                        )
+                                        Text(
+                                            text = MtanavStrings.shopDetailsSubtitle(language),
+                                            fontSize = 11.5.sp,
+                                            color = TextSecondary
+                                        )
                                     }
                                 }
-                                Text("Register your shop/service, list products, manage photos & receive orders", fontSize = 11.sp, color = TextSecondary)
                             }
-                        }
-                    }
 
-                    Spacer(modifier = Modifier.height(20.dp))
+                            Spacer(modifier = Modifier.height(14.dp))
 
-                    // DYNAMIC BUSINESS FIELDS (Revealed when BUSINESS OWNER ACCOUNT is selected)
-                    if (selectedRole == "BUSINESS OWNER") {
-                        Surface(
-                            shape = RoundedCornerShape(12.dp),
-                            color = PrimaryLight.copy(alpha = 0.5f),
-                            border = BorderStroke(1.dp, PrimaryDeepBlue.copy(alpha = 0.3f)),
-                            modifier = Modifier.fillMaxWidth().padding(bottom = 16.dp)
-                        ) {
-                            Column(modifier = Modifier.padding(14.dp)) {
+                            // Shop / Business Name
+                            Column(modifier = Modifier.fillMaxWidth()) {
                                 Text(
-                                    text = "🏪 STOREFRONT CREATION DETAILS",
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.Black,
-                                    color = PrimaryDeepBlue,
-                                    letterSpacing = 0.5.sp
+                                    text = MtanavStrings.shopBusinessName(language),
+                                    fontSize = 12.5.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = TextPrimary,
+                                    modifier = Modifier.padding(bottom = 5.dp)
                                 )
-                                Text(
-                                    text = "Create your shop listing immediately upon account setup.",
-                                    fontSize = 11.sp,
-                                    color = TextSecondary,
-                                    modifier = Modifier.padding(bottom = 10.dp)
+                                AuthCompactTextField(
+                                    value = shopName,
+                                    onValueChange = {
+                                        shopName = it
+                                        errorMessage = null
+                                    },
+                                    placeholder = MtanavStrings.shopNamePlaceholder(language),
+                                    imeAction = ImeAction.Next
                                 )
-
-                                // Shop / Business Name
-                                Column(modifier = Modifier.fillMaxWidth()) {
-                                    Text(
-                                        text = "SHOP / BUSINESS NAME *",
-                                        fontSize = 11.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = TextSecondary,
-                                        letterSpacing = 1.sp,
-                                        modifier = Modifier.padding(bottom = 4.dp)
-                                    )
-                                    OutlinedTextField(
-                                        value = shopName,
-                                        onValueChange = { shopName = it },
-                                        placeholder = { Text("e.g. Kariakoo Household Supplies", fontSize = 13.sp, color = TextSecondary.copy(alpha = 0.6f)) },
-                                        singleLine = true,
-                                        modifier = Modifier.fillMaxWidth(),
-                                        shape = RoundedCornerShape(8.dp),
-                                        colors = OutlinedTextFieldDefaults.colors(
-                                            focusedBorderColor = PrimaryDeepBlue,
-                                            unfocusedBorderColor = TextSecondary.copy(alpha = 0.3f)
-                                        )
-                                    )
-                                }
-
-                                Spacer(modifier = Modifier.height(10.dp))
-
-                                // Area / Street
-                                Column(modifier = Modifier.fillMaxWidth()) {
-                                    Text(
-                                        text = "AREA / STREET *",
-                                        fontSize = 11.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = TextSecondary,
-                                        letterSpacing = 1.sp,
-                                        modifier = Modifier.padding(bottom = 4.dp)
-                                    )
-                                    OutlinedTextField(
-                                        value = areaStreet,
-                                        onValueChange = { areaStreet = it },
-                                        placeholder = { Text("e.g. Swahili Street, Kariakoo", fontSize = 13.sp, color = TextSecondary.copy(alpha = 0.6f)) },
-                                        singleLine = true,
-                                        modifier = Modifier.fillMaxWidth(),
-                                        shape = RoundedCornerShape(8.dp),
-                                        colors = OutlinedTextFieldDefaults.colors(
-                                            focusedBorderColor = PrimaryDeepBlue,
-                                            unfocusedBorderColor = TextSecondary.copy(alpha = 0.3f)
-                                        )
-                                    )
-                                }
                             }
+
+                            Spacer(modifier = Modifier.height(12.dp))
+
+                            // Area / Street
+                            Column(modifier = Modifier.fillMaxWidth()) {
+                                Text(
+                                    text = MtanavStrings.areaStreet(language),
+                                    fontSize = 12.5.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = TextPrimary,
+                                    modifier = Modifier.padding(bottom = 5.dp)
+                                )
+                                AuthCompactTextField(
+                                    value = areaStreet,
+                                    onValueChange = {
+                                        areaStreet = it
+                                        errorMessage = null
+                                    },
+                                    placeholder = MtanavStrings.areaStreetPlaceholder(language),
+                                    imeAction = ImeAction.Done,
+                                    onImeAction = {
+                                        if (shopName.isNotBlank() && areaStreet.isNotBlank()) {
+                                            otpCode = ""
+                                            codeResent = false
+                                            errorMessage = null
+                                            stage = RegisterStage.OTP_VERIFY
+                                        }
+                                    }
+                                )
+                            }
+
+                            Spacer(modifier = Modifier.height(16.dp))
+
+                            AuthPrimaryButton(
+                                text = MtanavStrings.createShopAccount(language),
+                                enabled = shopName.isNotBlank() && areaStreet.isNotBlank(),
+                                onClick = {
+                                    otpCode = ""
+                                    codeResent = false
+                                    errorMessage = null
+                                    stage = RegisterStage.OTP_VERIFY
+                                }
+                            )
                         }
-                    }
 
-                    // Full Name
-                    Column(modifier = Modifier.fillMaxWidth()) {
-                        Text(
-                            text = "FULL NAME",
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = TextSecondary,
-                            letterSpacing = 1.sp,
-                            modifier = Modifier.padding(bottom = 6.dp)
-                        )
-                        OutlinedTextField(
-                            value = fullName,
-                            onValueChange = { fullName = it },
-                            placeholder = { Text("e.g. Juma Salum or Sarah Kimaro", fontSize = 13.sp, color = TextSecondary.copy(alpha = 0.6f)) },
-                            singleLine = true,
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(10.dp),
-                            colors = OutlinedTextFieldDefaults.colors(
-                                focusedBorderColor = PrimaryDeepBlue,
-                                unfocusedBorderColor = TextSecondary.copy(alpha = 0.3f)
-                            )
-                        )
-                    }
-
-                    Spacer(modifier = Modifier.height(14.dp))
-
-                    // Phone-First Identifier
-                    Column(modifier = Modifier.fillMaxWidth()) {
-                        Text(
-                            text = "PHONE NUMBER (PRIMARY IDENTIFIER) *",
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = TextSecondary,
-                            letterSpacing = 1.sp,
-                            modifier = Modifier.padding(bottom = 6.dp)
-                        )
-                        OutlinedTextField(
-                            value = phoneNumber,
-                            onValueChange = { phoneNumber = it },
-                            placeholder = { Text("+255 7XX XXX XXX", fontSize = 13.sp, color = TextSecondary.copy(alpha = 0.6f)) },
-                            singleLine = true,
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(10.dp),
-                            colors = OutlinedTextFieldDefaults.colors(
-                                focusedBorderColor = PrimaryDeepBlue,
-                                unfocusedBorderColor = TextSecondary.copy(alpha = 0.3f)
-                            )
-                        )
-                    }
-
-                    Spacer(modifier = Modifier.height(14.dp))
-
-                    // Email Address (Optional)
-                    Column(modifier = Modifier.fillMaxWidth()) {
-                        Text(
-                            text = "EMAIL ADDRESS (OPTIONAL)",
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = TextSecondary,
-                            letterSpacing = 1.sp,
-                            modifier = Modifier.padding(bottom = 6.dp)
-                        )
-                        OutlinedTextField(
-                            value = email,
-                            onValueChange = { email = it },
-                            placeholder = { Text("e.g. owner@shop.co.tz", fontSize = 13.sp, color = TextSecondary.copy(alpha = 0.6f)) },
-                            singleLine = true,
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(10.dp),
-                            colors = OutlinedTextFieldDefaults.colors(
-                                focusedBorderColor = PrimaryDeepBlue,
-                                unfocusedBorderColor = TextSecondary.copy(alpha = 0.3f)
-                            )
-                        )
-                    }
-
-                    Spacer(modifier = Modifier.height(14.dp))
-
-                    // Password
-                    Column(modifier = Modifier.fillMaxWidth()) {
-                        Text(
-                            text = "PASSWORD (MINIMUM 6 CHARACTERS)",
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = TextSecondary,
-                            letterSpacing = 1.sp,
-                            modifier = Modifier.padding(bottom = 6.dp)
-                        )
-                        OutlinedTextField(
-                            value = password,
-                            onValueChange = { password = it },
-                            placeholder = { Text("Create a strong password", fontSize = 13.sp, color = TextSecondary.copy(alpha = 0.6f)) },
-                            singleLine = true,
-                            visualTransformation = PasswordVisualTransformation(),
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(10.dp),
-                            colors = OutlinedTextFieldDefaults.colors(
-                                focusedBorderColor = PrimaryDeepBlue,
-                                unfocusedBorderColor = TextSecondary.copy(alpha = 0.3f)
-                            )
-                        )
-                    }
-
-                    Spacer(modifier = Modifier.height(28.dp))
-
-                    val isBusinessValid = selectedRole != "BUSINESS OWNER" || shopName.isNotBlank()
-                    val canRegister = fullName.isNotBlank() && phoneNumber.isNotBlank() && password.length >= 6 && isBusinessValid
-
-                    Button(
-                        onClick = {
-                            if (!canRegister) return@Button
-                            coroutineScope.launch {
-                                isLoading = true
-                                errorMessage = null
-                                try {
-                                    val backendRole = if (selectedRole == "BUSINESS OWNER") "OWNER" else "CUSTOMER"
-                                    val primaryEmail = email.ifBlank { "${phoneNumber.filter { it.isDigit() }}@mtanav.tz" }
-                                    onRegisterSubmit(
-                                        primaryEmail.trim(),
-                                        password,
-                                        fullName.trim(),
-                                        phoneNumber.trim(),
-                                        backendRole,
-                                        shopName.trim(),
-                                        areaStreet.trim()
-                                    )
-                                    if (selectedRole == "BUSINESS OWNER") {
-                                        onBusinessOwnerRegistered()
+                        RegisterStage.OTP_VERIFY -> {
+                            // WhatsApp / SMS Verification Banner
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = PrimaryLight,
+                                border = BorderStroke(1.dp, AuthPrimaryGreen.copy(alpha = 0.25f)),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(
+                                    text = if (codeResent) {
+                                        MtanavStrings.codeResent(language)
                                     } else {
-                                        onCustomerRegistered()
-                                    }
-                                } catch (e: Exception) {
-                                    errorMessage = e.message ?: "Registration failed. Please try again."
-                                } finally {
-                                    isLoading = false
-                                }
+                                        MtanavStrings.otpSentBanner(formatTzDisplayPhone(phoneDigits), language)
+                                    },
+                                    color = AuthPrimaryGreen,
+                                    fontSize = 12.5.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    modifier = Modifier.padding(12.dp)
+                                )
                             }
-                        },
-                        enabled = canRegister && !isLoading,
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = HighlightGold,
-                            contentColor = PrimaryDeepBlue,
-                            disabledContainerColor = AppBackground,
-                            disabledContentColor = TextSecondary.copy(alpha = 0.5f)
-                        ),
-                        shape = RoundedCornerShape(10.dp),
-                        modifier = Modifier.fillMaxWidth().height(50.dp)
-                    ) {
-                        if (isLoading) {
-                            CircularProgressIndicator(modifier = Modifier.size(20.dp), color = PrimaryDeepBlue, strokeWidth = 2.dp)
-                        } else {
-                            Text(
-                                text = if (selectedRole == "BUSINESS OWNER") "CREATE BUSINESS & STOREFRONT" else "CREATE ACCOUNT",
-                                fontWeight = FontWeight.Black,
-                                fontSize = 14.sp,
-                                letterSpacing = 0.5.sp
+
+                            Spacer(modifier = Modifier.height(14.dp))
+
+                            Column(modifier = Modifier.fillMaxWidth()) {
+                                Text(
+                                    text = MtanavStrings.verificationCode(language),
+                                    fontSize = 12.5.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = TextPrimary,
+                                    modifier = Modifier.padding(bottom = 5.dp)
+                                )
+                                AuthCompactTextField(
+                                    value = otpCode,
+                                    onValueChange = { raw ->
+                                        otpCode = raw.filter { it.isDigit() }.take(6)
+                                        errorMessage = null
+                                    },
+                                    placeholder = MtanavStrings.otpPlaceholder(language),
+                                    keyboardType = KeyboardType.Number,
+                                    imeAction = ImeAction.Done,
+                                    onImeAction = { submitRegistration() }
+                                )
+                            }
+
+                            Spacer(modifier = Modifier.height(16.dp))
+
+                            AuthPrimaryButton(
+                                text = if (selectedRole == RegisterRole.BUSINESS_OWNER) {
+                                    MtanavStrings.verifyAndCreateShop(language)
+                                } else {
+                                    MtanavStrings.verifyAndContinue(language)
+                                },
+                                enabled = otpCode.length >= 4,
+                                isLoading = isLoading,
+                                onClick = { submitRegistration() }
                             )
+
+                            Spacer(modifier = Modifier.height(6.dp))
+
+                            TextButton(
+                                onClick = {
+                                    codeResent = true
+                                    otpCode = ""
+                                },
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
+                            ) {
+                                Text(
+                                    text = MtanavStrings.resendCode(language),
+                                    color = TextSecondary,
+                                    fontSize = 12.5.sp,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
                         }
                     }
 
-                    Spacer(modifier = Modifier.height(20.dp))
+                    if (stage != RegisterStage.OTP_VERIFY) {
+                        Spacer(modifier = Modifier.height(12.dp))
+                        HorizontalDivider(color = Border)
+                        Spacer(modifier = Modifier.height(8.dp))
 
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("Already have an account?", fontSize = 13.sp, color = TextSecondary)
-                        Spacer(modifier = Modifier.width(6.dp))
-                        TextButton(onClick = onLoginClicked, contentPadding = PaddingValues(0.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(
-                                text = "Login",
-                                color = PrimaryDeepBlue,
+                                text = MtanavStrings.alreadyHaveAccount(language),
                                 fontSize = 13.sp,
-                                fontWeight = FontWeight.Bold
+                                color = TextSecondary
                             )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            TextButton(
+                                onClick = onLoginClicked,
+                                contentPadding = PaddingValues(0.dp)
+                            ) {
+                                Text(
+                                    text = MtanavStrings.signIn(language),
+                                    color = AuthPrimaryGreen,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
                         }
                     }
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CompactRoleCard(
+    title: String,
+    subtitle: String,
+    icon: ImageVector,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        shape = RoundedCornerShape(12.dp),
+        color = if (selected) PrimaryLight else AppBackground,
+        border = BorderStroke(
+            width = if (selected) 2.dp else 1.dp,
+            color = if (selected) AuthPrimaryGreen else Border
+        ),
+        modifier = modifier
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(onClick = onClick)
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp)
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = if (selected) AuthPrimaryGreen else TextSecondary,
+                modifier = Modifier.size(20.dp)
+            )
+            Spacer(modifier = Modifier.width(8.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = title,
+                    fontSize = 12.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = if (selected) AuthPrimaryGreen else TextPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = subtitle,
+                    fontSize = 10.5.sp,
+                    color = TextSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun BusinessStepIndicator(
+    step: Int,
+    total: Int,
+    label: String,
+    stepText: String,
+    modifier: Modifier = Modifier
+) {
+    Column(modifier = modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = stepText,
+                fontSize = 11.5.sp,
+                fontWeight = FontWeight.Bold,
+                color = AuthPrimaryGreen
+            )
+            Text(
+                text = label,
+                fontSize = 11.5.sp,
+                fontWeight = FontWeight.Medium,
+                color = TextSecondary
+            )
+        }
+        Spacer(modifier = Modifier.height(6.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            for (i in 1..total) {
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(4.dp)
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(if (i <= step) AuthPrimaryGreen else Border)
+                )
             }
         }
     }

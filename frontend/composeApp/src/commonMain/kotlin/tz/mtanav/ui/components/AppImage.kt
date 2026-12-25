@@ -17,6 +17,7 @@ import tz.mtanav.theme.PrimaryLight
 import tz.mtanav.theme.TextPrimary
 
 @Composable
+@Suppress("UNUSED_PARAMETER")
 fun AppThumbnail(
     imageUrl: String?,
     fallbackIcon: String = "📦",
@@ -50,6 +51,7 @@ fun AppThumbnail(
 }
 
 @Composable
+@Suppress("UNUSED_PARAMETER")
 fun AppImage(
     imageUrl: String?,
     fallbackIcon: String = "🏪",

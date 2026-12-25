@@ -20,6 +20,8 @@ val Success = Color(0xFF247A50)
 val Warning = Color(0xFF946313)
 val Error = Color(0xFFB83C42)
 
+val AuthPrimaryGreen = Color(0xFF0F4C3A)
+val AuthPrimaryGreenDisabled = Color(0xFF0F4C3A).copy(alpha = 0.72f)
 val PrimaryDeepBlue = Primary
 val PrimaryBlue = Color(0xFF1A6052)
 val CampnavDeepBlue = Primary

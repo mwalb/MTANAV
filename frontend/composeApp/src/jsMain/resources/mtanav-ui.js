@@ -23,7 +23,7 @@
             products: 'Products', services: 'Services', promotions: 'Promotions', jobs: 'Local Jobs', earn: 'Earn Money',
             search: 'Search products & services...',
             findBuy: 'FIND & BUY', opportunities: 'OPPORTUNITIES (FURSA)',
-            filter: 'Filter', signIn: 'Sign in / Register', back: 'Back',
+            filter: 'Filter', signIn: 'Sign in / Register', myAccount: 'My Account', ownerDashboard: 'Owner Dashboard', adminPanel: 'Admin Panel', back: 'Back',
             tabExplore: 'Explore', tabDeals: 'Deals', tabJobs: 'Jobs', tabEarn: 'Earn',
             nearby: 'Nearby', showAll: 'Show all', loading: 'Finding shops near you...', failed: 'Could not load shops.',
             retry: 'Retry', noResults: 'No shops found here yet.', noResultsHint: 'Try another category or clear the filters.',
@@ -44,7 +44,7 @@
             products: 'Bidhaa', services: 'Huduma', promotions: 'Ofa', jobs: 'Kazi', earn: 'Pata Kipato',
             search: 'Tafuta bidhaa au huduma...',
             findBuy: 'TAFUTA & NUNUA', opportunities: 'FURSA',
-            filter: 'Chuja', signIn: 'Ingia / Jisajili', back: 'Rudi',
+            filter: 'Chuja', signIn: 'Ingia / Jisajili', myAccount: 'Akaunti Yangu', ownerDashboard: 'Dashibodi ya Mmiliki', adminPanel: 'Paneli ya Admin', back: 'Rudi',
             tabExplore: 'Gundua', tabDeals: 'Ofa', tabJobs: 'Kazi', tabEarn: 'Kipato',
             nearby: 'Karibu nawe', showAll: 'Onyesha zote', loading: 'Tunatafuta maduka karibu nawe...', failed: 'Imeshindwa kupakia maduka.',
             retry: 'Jaribu tena', noResults: 'Hakuna duka lililopatikana bado.', noResultsHint: 'Jaribu kundi lingine au futa vichujio.',
@@ -124,9 +124,10 @@
     // ------------------------------------------------------------------
     // State
     // ------------------------------------------------------------------
-    var cfg = { apiBase: 'https://mtanav-3.fly.dev/api', onAuth: noop, onPromotions: noop, onJobs: noop, onEarn: noop };
+    var cfg = { apiBase: 'https://mtanav-3.fly.dev/api', onAuth: noop, onPromotions: noop, onJobs: noop, onEarn: noop, onLangChange: noop };
     var state = {
         lang: 'en',
+        authState: 'guest',
         view: 'home',            // 'home' (desktop only) | 'results'
         kind: 'products',        // 'products' | 'services'
         context: { type: 'all' },// all | category | search
@@ -464,6 +465,19 @@
 
         $('view-home').classList.toggle('active', state.view === 'home');
         $('view-results').classList.toggle('active', state.view === 'results');
+
+        var authKey = state.authState === 'customer' ? 'myAccount'
+            : state.authState === 'owner' ? 'ownerDashboard'
+            : state.authState === 'admin' ? 'adminPanel'
+            : 'signIn';
+        var sidebarAuthSpan = document.querySelector('#sidebar-auth-btn span');
+        if (sidebarAuthSpan) sidebarAuthSpan.textContent = t(authKey);
+        var accountBtn = $('account-btn');
+        if (accountBtn) {
+            var authTitle = t(authKey);
+            accountBtn.setAttribute('title', authTitle);
+            accountBtn.setAttribute('aria-label', authTitle);
+        }
     }
 
     function applyLang() {
@@ -475,6 +489,7 @@
             el.setAttribute('title', v); el.setAttribute('aria-label', v);
         });
         try { localStorage.setItem('mtanav_lang', state.lang); } catch (e) { /* ignore */ }
+        cfg.onLangChange(state.lang);
         renderChrome();
         renderCategories();
         renderList();
@@ -852,6 +867,8 @@
         cfg.onPromotions = opts.onPromotions || noop;
         cfg.onJobs = opts.onJobs || noop;
         cfg.onEarn = opts.onEarn || noop;
+        cfg.onLangChange = opts.onLangChange || noop;
+        if (opts.authState) state.authState = opts.authState;
 
         if (!bound) {
             try {
@@ -862,6 +879,9 @@
             state.view = isMobile() ? 'results' : 'home';
             applyLang();
             requestLocation();
+        } else if ((opts.lang === 'en' || opts.lang === 'sw') && opts.lang !== state.lang) {
+            state.lang = opts.lang;
+            applyLang();
         }
         // (Re)load markers for the current context — the map instance may have been re-created.
         renderChrome();
@@ -869,10 +889,16 @@
         setTimeout(updateSheetLayout, 0);
     }
 
+    function setAuthState(nextState) {
+        state.authState = nextState || 'guest';
+        renderChrome();
+    }
+
     function onMarkerClick() { if (isMobile()) setSheet('peek'); }
 
     window.MtanavUI = {
         init: init,
+        setAuthState: setAuthState,
         buildInfoHtml: buildInfoHtml,
         wirePopup: wirePopup,
         onMarkerClick: onMarkerClick

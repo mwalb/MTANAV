@@ -30,7 +30,9 @@ sealed class Screen {
         val targetConversationId: Long? = null
     ) : Screen()
     data class CustomerPortal(
-        val initialSection: CustomerSection = CustomerSection.Dashboard,
+        val initialSection: CustomerSection = CustomerSection.OrdersAndBookings,
+        val initialOrdersSubTab: OrdersSubTab = OrdersSubTab.Orders,
+        val initialSavedSubTab: SavedSubTab = SavedSubTab.Shops,
         val targetConversationId: Long? = null,
         val targetBusinessIdForMessage: Long? = null
     ) : Screen()
@@ -95,8 +97,23 @@ fun App(locationNavigator: LocationNavigator) {
             when {
                 isAdmin -> currentScreen = Screen.AdminDashboard
                 isOwner -> currentScreen = Screen.OwnerPortal()
-                else -> currentScreen = Screen.CustomerPortal()
+                else -> currentScreen = Screen.HomeMap
             }
+        }
+    }
+
+    fun openAccountForCurrentUser() {
+        val user = repository.currentUser ?: run {
+            currentScreen = Screen.Login()
+            return
+        }
+        val roles = user.roles
+        val isOwner = roles.contains("ROLE_BUSINESS_OWNER") || roles.contains("ROLE_OWNER")
+        val isAdmin = roles.contains("ROLE_SUPER_ADMIN") || roles.contains("ROLE_ADMIN")
+        when {
+            isAdmin -> currentScreen = Screen.AdminDashboard
+            isOwner -> currentScreen = Screen.OwnerPortal()
+            else -> currentScreen = Screen.CustomerPortal()
         }
     }
 
@@ -139,7 +156,7 @@ fun App(locationNavigator: LocationNavigator) {
                             if (repository.currentUser == null) {
                                 currentScreen = Screen.Login()
                             } else {
-                                routeAfterAuth()
+                                openAccountForCurrentUser()
                             }
                         },
                         onOpenJobsRequested = {
@@ -150,9 +167,9 @@ fun App(locationNavigator: LocationNavigator) {
                         },
                         onOpenEarnRequested = {
                             if (repository.currentUser == null) {
-                                currentScreen = Screen.Login(targetScreenAfterAuth = Screen.CustomerPortal(CustomerSection.Earn))
+                                currentScreen = Screen.Login(targetScreenAfterAuth = Screen.CustomerPortal(CustomerSection.Payments))
                             } else {
-                                routeAfterAuth(Screen.CustomerPortal(CustomerSection.Earn))
+                                routeAfterAuth(Screen.CustomerPortal(CustomerSection.Payments))
                             }
                         },
                         onRegisterBusinessRequested = {
@@ -232,9 +249,9 @@ fun App(locationNavigator: LocationNavigator) {
                         onAuthRequested = { currentScreen = Screen.Login() },
                         onApplicationSubmitted = {
                             if (repository.currentUser == null) {
-                                currentScreen = Screen.Login(targetScreenAfterAuth = Screen.CustomerPortal(CustomerSection.Jobs))
+                                currentScreen = Screen.Login(targetScreenAfterAuth = Screen.CustomerPortal(CustomerSection.MyJobs))
                             } else {
-                                routeAfterAuth(Screen.CustomerPortal(CustomerSection.Jobs))
+                                routeAfterAuth(Screen.CustomerPortal(CustomerSection.MyJobs))
                             }
                         }
                     )
@@ -303,7 +320,7 @@ fun App(locationNavigator: LocationNavigator) {
                             if (screen.targetScreenAfterAuth != null) {
                                 routeAfterAuth(screen.targetScreenAfterAuth)
                             } else {
-                                routeAfterAuth(Screen.CustomerPortal())
+                                currentScreen = Screen.HomeMap
                             }
                         },
                         onBusinessOwnerRegistered = {
@@ -319,7 +336,7 @@ fun App(locationNavigator: LocationNavigator) {
                             currentScreen = Screen.Login(targetScreenAfterAuth = screen.targetScreenAfterAuth)
                         },
                         onBackClicked = {
-                            currentScreen = Screen.Login(targetScreenAfterAuth = screen.targetScreenAfterAuth)
+                            currentScreen = Screen.HomeMap
                         },
                         onRegisterSubmit = { email, password, fullName, phone, role, shopName, areaStreet ->
                             repository.register(
@@ -406,10 +423,14 @@ fun App(locationNavigator: LocationNavigator) {
                         onBackClicked = { currentScreen = Screen.HomeMap },
                         onAddToCartClicked = { cartItem ->
                             cartItems = cartItems + cartItem
+                            val cartTarget = Screen.CustomerPortal(
+                                initialSection = CustomerSection.OrdersAndBookings,
+                                initialOrdersSubTab = OrdersSubTab.Cart
+                            )
                             if (repository.currentUser == null) {
-                                currentScreen = Screen.Login(targetScreenAfterAuth = Screen.CustomerPortal(CustomerSection.Cart))
+                                currentScreen = Screen.Login(targetScreenAfterAuth = cartTarget)
                             } else {
-                                routeAfterAuth(Screen.CustomerPortal(CustomerSection.Cart))
+                                routeAfterAuth(cartTarget)
                             }
                         }
                     )
@@ -419,15 +440,24 @@ fun App(locationNavigator: LocationNavigator) {
                     CartAndCheckoutScreen(
                         cartItems = screen.items,
                         onBackClicked = {
+                            val cartTarget = Screen.CustomerPortal(
+                                initialSection = CustomerSection.OrdersAndBookings,
+                                initialOrdersSubTab = OrdersSubTab.Cart
+                            )
                             if (repository.currentUser == null) {
-                                currentScreen = Screen.Login(targetScreenAfterAuth = Screen.CustomerPortal(CustomerSection.Cart))
+                                currentScreen = Screen.Login(targetScreenAfterAuth = cartTarget)
                             } else {
-                                routeAfterAuth(Screen.CustomerPortal(CustomerSection.Cart))
+                                routeAfterAuth(cartTarget)
                             }
                         },
                         onOrderPlaced = {
                             cartItems = emptyList()
-                            routeAfterAuth(Screen.CustomerPortal(CustomerSection.Orders))
+                            routeAfterAuth(
+                                Screen.CustomerPortal(
+                                    initialSection = CustomerSection.OrdersAndBookings,
+                                    initialOrdersSubTab = OrdersSubTab.Orders
+                                )
+                            )
                         }
                     )
                 }
@@ -477,9 +507,13 @@ fun App(locationNavigator: LocationNavigator) {
                                 locationNavigator = locationNavigator,
                                 cartItems = cartItems,
                                 initialSection = screen.initialSection,
+                                initialOrdersSubTab = screen.initialOrdersSubTab,
+                                initialSavedSubTab = screen.initialSavedSubTab,
                                 targetConversationId = screen.targetConversationId,
                                 targetBusinessIdForMessage = screen.targetBusinessIdForMessage,
                                 onNavigateToPublicMap = { currentScreen = Screen.HomeMap },
+                                onBrowseJobsClicked = { currentScreen = Screen.LocalJobs },
+                                onOpenShopClicked = { bId -> currentScreen = Screen.ShopProducts(bId) },
                                 onLogoutClicked = {
                                     repository.authToken = null
                                     repository.currentUser = null

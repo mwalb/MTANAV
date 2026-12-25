@@ -1,5 +1,6 @@
 package tz.mtanav.map
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Color
 import android.widget.LinearLayout
@@ -38,6 +39,7 @@ class AndroidNativeMapController(
         googleMap?.setInfoWindowAdapter(object : GoogleMap.InfoWindowAdapter {
             override fun getInfoWindow(marker: Marker): android.view.View? = null
 
+            @SuppressLint("SetTextI18n")
             override fun getInfoContents(marker: Marker): android.view.View {
                 val business = markerMap[marker]
 

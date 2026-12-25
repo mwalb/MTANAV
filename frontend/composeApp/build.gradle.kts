@@ -1,17 +1,30 @@
-import org.jetbrains.kotlin.gradle.targets.js.dsl.ExperimentalWasmDsl
+import com.android.build.api.dsl.ApplicationExtension
 
 plugins {
     alias(libs.plugins.kotlin.multiplatform)
-    alias(libs.plugins.android.application)
     alias(libs.plugins.compose)
     alias(libs.plugins.kotlin.serialization)
 }
 
+val hasAndroidSdk = !System.getenv("ANDROID_HOME").isNullOrBlank() ||
+    !System.getenv("ANDROID_SDK_ROOT").isNullOrBlank() ||
+    rootProject.file("local.properties").let { it.exists() && it.readText().contains("sdk.dir") }
+
+val isWebOnly = System.getenv("VERCEL") == "1" ||
+    providers.gradleProperty("webOnly").map { it.toBoolean() }.getOrElse(false) ||
+    !hasAndroidSdk
+
+if (!isWebOnly) {
+    apply(plugin = "com.android.application")
+}
+
 kotlin {
-    androidTarget {
-        compilations.all {
-            kotlinOptions {
-                jvmTarget = "17"
+    if (!isWebOnly) {
+        androidTarget {
+            compilations.all {
+                kotlinOptions {
+                    jvmTarget = "17"
+                }
             }
         }
     }
@@ -19,11 +32,22 @@ kotlin {
     js(IR) {
         moduleName = "composeApp"
         browser {
+            webpackTask {
+                sourceMaps = false
+            }
             commonWebpackConfig {
                 outputFileName = "composeApp.js"
             }
         }
         binaries.executable()
+    }
+
+    targets.configureEach {
+        compilations.configureEach {
+            compilerOptions.configure {
+                freeCompilerArgs.add("-Xexpect-actual-classes")
+            }
+        }
     }
 
     sourceSets {
@@ -43,10 +67,14 @@ kotlin {
             implementation(libs.ktor.serialization.kotlinx.json)
         }
 
-        androidMain.dependencies {
-            implementation(libs.androidx.activity.compose)
-            implementation(libs.ktor.client.okhttp)
-            implementation(libs.play.services.maps)
+        if (!isWebOnly) {
+            val androidMain by getting {
+                dependencies {
+                    implementation(libs.androidx.activity.compose)
+                    implementation(libs.ktor.client.okhttp)
+                    implementation(libs.play.services.maps)
+                }
+            }
         }
 
         val jsMain by getting {
@@ -56,21 +84,23 @@ kotlin {
     }
 }
 
-android {
-    namespace = "tz.mtanav"
-    compileSdk = 34
+if (!isWebOnly) {
+    extensions.configure<ApplicationExtension>("android") {
+        namespace = "tz.mtanav"
+        compileSdk = 34
 
-    defaultConfig {
-        applicationId = "tz.mtanav"
-        minSdk = 24
-        targetSdk = 34
-        versionCode = 1
-        versionName = "1.0.0"
-    }
+        defaultConfig {
+            applicationId = "tz.mtanav"
+            minSdk = 24
+            targetSdk = 34
+            versionCode = 1
+            versionName = "1.0.0"
+        }
 
-    compileOptions {
-        sourceCompatibility = JavaVersion.VERSION_17
-        targetCompatibility = JavaVersion.VERSION_17
+        compileOptions {
+            sourceCompatibility = JavaVersion.VERSION_17
+            targetCompatibility = JavaVersion.VERSION_17
+        }
     }
 }
 
@@ -94,6 +124,7 @@ val unpackSkikoTask = tasks.register("unpackSkiko") {
                 into(file("src/jsMain/resources"))
                 include("skiko.js", "skiko.wasm")
                 include("**/skiko.js", "**/skiko.wasm")
+                includeEmptyDirs = false
                 eachFile {
                     path = name
                 }

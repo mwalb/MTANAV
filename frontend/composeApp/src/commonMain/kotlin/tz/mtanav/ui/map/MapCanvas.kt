@@ -3,6 +3,7 @@ package tz.mtanav.ui.map
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import tz.mtanav.model.MapBusiness
+import tz.mtanav.model.UserDto
 
 @Composable
 expect fun MapCanvas(
@@ -23,5 +24,6 @@ expect fun MapCanvas(
     onAuthRequested: () -> Unit = {},
     onMapClicked: () -> Unit = {},
     isDrawerOpen: Boolean = false,
+    currentUser: UserDto? = null,
     modifier: Modifier = Modifier
 )

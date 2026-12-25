@@ -16,11 +16,63 @@ import com.google.android.gms.maps.model.BitmapDescriptor
 import com.google.android.gms.maps.model.BitmapDescriptorFactory
 import com.google.android.gms.maps.model.LatLng
 import com.google.android.gms.maps.model.LatLngBounds
+import com.google.android.gms.maps.model.MapStyleOptions
 import com.google.android.gms.maps.model.Marker
 import com.google.android.gms.maps.model.MarkerOptions
 import tz.mtanav.config.ApiConfig
 import tz.mtanav.model.MapBusiness
 import tz.mtanav.model.hasValidCoordinates
+
+private const val MTANAV_MAP_STYLE_JSON = """
+[
+  {
+    "featureType": "poi.business",
+    "stylers": [{ "visibility": "off" }]
+  },
+  {
+    "featureType": "poi.attraction",
+    "stylers": [{ "visibility": "off" }]
+  },
+  {
+    "featureType": "poi.place_of_worship",
+    "stylers": [{ "visibility": "on" }, { "saturation": -100 }, { "lightness": 15 }]
+  },
+  {
+    "featureType": "poi.medical",
+    "stylers": [{ "visibility": "on" }, { "saturation": -100 }, { "lightness": 15 }]
+  },
+  {
+    "featureType": "poi.school",
+    "stylers": [{ "visibility": "on" }, { "saturation": -100 }, { "lightness": 15 }]
+  },
+  {
+    "featureType": "poi.government",
+    "stylers": [{ "visibility": "on" }, { "saturation": -100 }, { "lightness": 15 }]
+  },
+  {
+    "featureType": "transit.station",
+    "stylers": [{ "visibility": "on" }, { "saturation": -80 }, { "lightness": 10 }]
+  },
+  {
+    "featureType": "landscape",
+    "stylers": [{ "saturation": -85 }, { "lightness": 10 }]
+  },
+  {
+    "featureType": "road",
+    "elementType": "geometry",
+    "stylers": [{ "saturation": -100 }, { "lightness": 20 }]
+  },
+  {
+    "featureType": "road",
+    "elementType": "labels.text.fill",
+    "stylers": [{ "color": "#4b5563" }]
+  },
+  {
+    "featureType": "water",
+    "stylers": [{ "color": "#a5d8e6" }]
+  }
+]
+"""
 
 class AndroidNativeMapController(
     private val context: Context,
@@ -223,6 +275,8 @@ class AndroidNativeMapController(
 
     fun attachGoogleMap(map: GoogleMap) {
         this.googleMap = map
+        map.setMapStyle(MapStyleOptions(MTANAV_MAP_STYLE_JSON))
+        map.setOnPoiClickListener { /* Disable default Google POI clicks */ }
         googleMap?.uiSettings?.apply {
             isZoomControlsEnabled = false
             isMyLocationButtonEnabled = false

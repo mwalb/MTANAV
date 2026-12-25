@@ -213,7 +213,56 @@ class WebNativeMapController(
                 scaleControl: false,
                 streetViewControl: false,
                 rotateControl: false,
-                fullscreenControl: false
+                fullscreenControl: false,
+                clickableIcons: false,
+                styles: [
+                    {
+                        featureType: "poi.business",
+                        stylers: [{ visibility: "off" }]
+                    },
+                    {
+                        featureType: "poi.attraction",
+                        stylers: [{ visibility: "off" }]
+                    },
+                    {
+                        featureType: "poi.place_of_worship",
+                        stylers: [{ visibility: "on" }, { saturation: -100 }, { lightness: 15 }]
+                    },
+                    {
+                        featureType: "poi.medical",
+                        stylers: [{ visibility: "on" }, { saturation: -100 }, { lightness: 15 }]
+                    },
+                    {
+                        featureType: "poi.school",
+                        stylers: [{ visibility: "on" }, { saturation: -100 }, { lightness: 15 }]
+                    },
+                    {
+                        featureType: "poi.government",
+                        stylers: [{ visibility: "on" }, { saturation: -100 }, { lightness: 15 }]
+                    },
+                    {
+                        featureType: "transit.station",
+                        stylers: [{ visibility: "on" }, { saturation: -80 }, { lightness: 10 }]
+                    },
+                    {
+                        featureType: "landscape",
+                        stylers: [{ saturation: -85 }, { lightness: 10 }]
+                    },
+                    {
+                        featureType: "road",
+                        elementType: "geometry",
+                        stylers: [{ saturation: -100 }, { lightness: 20 }]
+                    },
+                    {
+                        featureType: "road",
+                        elementType: "labels.text.fill",
+                        stylers: [{ color: "#4b5563" }]
+                    },
+                    {
+                        featureType: "water",
+                        stylers: [{ color: "#a5d8e6" }]
+                    }
+                ]
             })
         """)
 

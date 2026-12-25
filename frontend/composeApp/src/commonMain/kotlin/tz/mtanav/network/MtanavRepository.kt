@@ -93,6 +93,7 @@ class MtanavRepository(private val baseUrl: String = ApiConfig.getBaseUrl()) {
                 itemCount = 2,
                 itemsSummary = "2 items • Stainless Steel Spoon Bundle",
                 paymentMethod = "M-Pesa",
+                customerPhone = "+255712345678",
                 businessPhone = "+255711000001",
                 businessLatitude = -6.8182,
                 businessLongitude = 39.2778
@@ -114,6 +115,7 @@ class MtanavRepository(private val baseUrl: String = ApiConfig.getBaseUrl()) {
                 notes = "Toyota Prado TX",
                 createdAt = "2026-10-08 11:15",
                 paymentMethod = "Mixx by Yas",
+                customerPhone = "+255712345678",
                 businessPhone = "+255711000004",
                 businessLatitude = -6.7580,
                 businessLongitude = 39.2450
@@ -724,7 +726,9 @@ class MtanavRepository(private val baseUrl: String = ApiConfig.getBaseUrl()) {
         stock: Int,
         variants: List<ProductVariantDto>,
         isNegotiable: Boolean = false,
-        imageUrl: String? = null
+        imageUrl: String? = null,
+        category: String? = null,
+        deliveryFee: Double? = null
     ): BusinessProductDto = withContext(Dispatchers.Default) {
         val newProduct = BusinessProductDto(
             id = (mockProducts.size + 100).toLong(),
@@ -737,6 +741,8 @@ class MtanavRepository(private val baseUrl: String = ApiConfig.getBaseUrl()) {
             availableQuantity = stock,
             availabilityStatus = if (stock <= 0) "OUT_OF_STOCK" else "IN_STOCK",
             isNegotiable = isNegotiable,
+            category = category,
+            deliveryFee = deliveryFee,
             imageUrl = imageUrl,
             variants = variants
         )
@@ -988,7 +994,8 @@ class MtanavRepository(private val baseUrl: String = ApiConfig.getBaseUrl()) {
                 mockBusinesses[idx] = newBiz
                 newBiz
             } else {
-                BusinessDto(
+                val fallbackBase = getFallbackMyBusinesses().firstOrNull { it.id == businessId }
+                val newBiz = BusinessDto(
                     id = businessId,
                     ownerId = currentUser?.id ?: 2L,
                     name = name,
@@ -997,13 +1004,16 @@ class MtanavRepository(private val baseUrl: String = ApiConfig.getBaseUrl()) {
                     phone = phone,
                     logoUrl = logoUrl,
                     websiteUrl = websiteUrl,
-                    verificationStatus = "VERIFIED",
+                    verificationStatus = fallbackBase?.verificationStatus ?: "VERIFIED",
                     supportsDelivery = supportsDelivery,
                     supportsPickup = supportsPickup,
                     latitude = latitude ?: -6.8182,
                     longitude = longitude ?: 39.2778,
-                    city = city ?: "Dar es Salaam"
+                    city = city ?: "Dar es Salaam",
+                    imageUrls = fallbackBase?.imageUrls ?: emptyList()
                 )
+                mockBusinesses.add(0, newBiz)
+                newBiz
             }
         }
         updated
@@ -1080,7 +1090,7 @@ class MtanavRepository(private val baseUrl: String = ApiConfig.getBaseUrl()) {
             }.body()
             response.data ?: throw Exception("Failed to upload photo")
         } catch (e: Exception) {
-            getFallbackMyBusinesses().first()
+            addBusinessPhotoUrl(businessId, imageUrl)
         }
     }
 
@@ -1214,6 +1224,19 @@ class MtanavRepository(private val baseUrl: String = ApiConfig.getBaseUrl()) {
     }
 
     suspend fun updateOrderStatus(orderId: Long, newStatus: String): OrderDto = withContext(Dispatchers.Default) {
+        val isMockSession = authToken.isNullOrBlank() || authToken == "mock-jwt-token"
+        if (!isMockSession) {
+            try {
+                withTimeoutOrNull(5_000L) {
+                    client.put("$baseUrl/orders/$orderId/status") {
+                        parameter("status", newStatus)
+                        authToken?.let { header(HttpHeaders.Authorization, "Bearer $it") }
+                    }
+                }
+            } catch (_: Throwable) {
+                // Fall through to local update
+            }
+        }
         val index = mockOrders.indexOfFirst { it.id == orderId }
         if (index >= 0) {
             val updated = mockOrders[index].copy(orderStatus = newStatus)
@@ -1225,6 +1248,19 @@ class MtanavRepository(private val baseUrl: String = ApiConfig.getBaseUrl()) {
     }
 
     suspend fun updateBookingStatus(bookingId: Long, newStatus: String): BookingDto = withContext(Dispatchers.Default) {
+        val isMockSession = authToken.isNullOrBlank() || authToken == "mock-jwt-token"
+        if (!isMockSession) {
+            try {
+                withTimeoutOrNull(5_000L) {
+                    client.put("$baseUrl/bookings/$bookingId/status") {
+                        parameter("status", newStatus)
+                        authToken?.let { header(HttpHeaders.Authorization, "Bearer $it") }
+                    }
+                }
+            } catch (_: Throwable) {
+                // Fall through to local update
+            }
+        }
         val index = mockBookings.indexOfFirst { it.id == bookingId }
         if (index >= 0) {
             val updated = mockBookings[index].copy(bookingStatus = newStatus)

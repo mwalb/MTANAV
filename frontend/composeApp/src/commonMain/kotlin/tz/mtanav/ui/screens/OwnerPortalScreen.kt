@@ -7,16 +7,20 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -27,36 +31,86 @@ import kotlinx.coroutines.launch
 import tz.mtanav.model.*
 import tz.mtanav.network.MtanavRepository
 import tz.mtanav.theme.*
+import tz.mtanav.ui.components.AppImage
+import tz.mtanav.ui.components.LanguageTogglePill
 import tz.mtanav.ui.components.MtanavIcons
+import tz.mtanav.ui.components.PhotoUploadField
+import tz.mtanav.ui.components.rememberPhotoPicker
 import tz.mtanav.ui.map.LocationNavigator
 import tz.mtanav.util.FormattingUtils
 
-enum class OwnerSection(val title: String) {
-    Dashboard("Dashboard"),
-    MyCatalog("My Catalog"),
-    OrdersAndBookings("Orders & Bookings"),
-    Messages("Customer Messages"),
-    Jobs("Manage Jobs"),
-    Promotions("Promotions / Marketing"),
-    MyBusiness("My Business"),
-    Payments("Payments"),
-    Verification("Verification"),
-    Profile("Profile"),
-    Settings("Settings")
+private val OwnerWhatsAppGreen = Color(0xFF25D366)
+
+enum class OwnerSection {
+    Home,
+    ProductsAndServices,
+    OrdersAndBookings,
+    Messages,
+    GrowAndJobs,
+    ShopProfileAndSettings
+}
+
+enum class GrowSubTab {
+    Promotions,
+    LocalJobs
+}
+
+enum class ShopProfileSubTab {
+    Profile,
+    Payments,
+    Settings
+}
+
+private fun ownerSectionLabel(section: OwnerSection, lang: AppLanguage): String = when (section) {
+    OwnerSection.Home -> MtanavStrings.ownerTabHome(lang)
+    OwnerSection.ProductsAndServices -> MtanavStrings.ownerTabProducts(lang)
+    OwnerSection.OrdersAndBookings -> MtanavStrings.tabOrdersBookings(lang)
+    OwnerSection.Messages -> MtanavStrings.tabMessages(lang)
+    OwnerSection.GrowAndJobs -> MtanavStrings.ownerTabGrowAndJobs(lang)
+    OwnerSection.ShopProfileAndSettings -> MtanavStrings.ownerTabShopProfile(lang)
+}
+
+private fun ownerSectionIcon(section: OwnerSection): ImageVector = when (section) {
+    OwnerSection.Home -> MtanavIcons.Storefront
+    OwnerSection.ProductsAndServices -> MtanavIcons.ShoppingBag
+    OwnerSection.OrdersAndBookings -> MtanavIcons.ShoppingCart
+    OwnerSection.Messages -> MtanavIcons.Chat
+    OwnerSection.GrowAndJobs -> MtanavIcons.LocalOffer
+    OwnerSection.ShopProfileAndSettings -> MtanavIcons.Settings
+}
+
+private fun buildShopPublicLink(business: BusinessDto?): String {
+    val id = business?.id ?: 1L
+    return "https://mtanav.co.tz/shop/$id"
+}
+
+private fun buildWhatsAppDirectLink(rawPhone: String?): String {
+    val normalized = MtanavStrings.normalizeTzPhone(rawPhone ?: "+255711000001")
+    val digits = normalized.filter { it.isDigit() }
+    return "https://wa.me/$digits"
 }
 
 @Composable
 fun OwnerPortalScreen(
     repository: MtanavRepository,
     locationNavigator: LocationNavigator,
-    initialSection: OwnerSection = OwnerSection.Dashboard,
+    initialSection: OwnerSection = OwnerSection.Home,
     targetConversationId: Long? = null,
     onNavigateToPublicMap: () -> Unit,
     onOpenPublicShop: ((Long) -> Unit)? = null,
     onLogoutClicked: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    var activeSection by remember { mutableStateOf(initialSection) }
+    val language = MtanavLocale.current
+
+    var activeSection by remember(initialSection) { mutableStateOf(initialSection) }
+    var activeGrowSubTab by remember { mutableStateOf(GrowSubTab.Promotions) }
+    var activeShopSubTab by remember { mutableStateOf(ShopProfileSubTab.Profile) }
+
+    var openAddProductRequestToken by remember { mutableStateOf(0) }
+    var hasSharedShopOnWhatsApp by remember { mutableStateOf(false) }
+    var showChecklistForSession by remember { mutableStateOf(false) }
+
     var myBusinesses by remember { mutableStateOf<List<BusinessDto>>(emptyList()) }
     var selectedBusiness by remember { mutableStateOf<BusinessDto?>(null) }
     var photoUsage by remember { mutableStateOf<PhotoUsageDto?>(null) }
@@ -74,6 +128,7 @@ fun OwnerPortalScreen(
     // Storefront preview state
     var showStorefrontPreview by remember { mutableStateOf(false) }
     var previewViewportIsMobile by remember { mutableStateOf(false) }
+    var showMobileOverflowMenu by remember { mutableStateOf(false) }
 
     val coroutineScope = rememberCoroutineScope()
 
@@ -94,14 +149,21 @@ fun OwnerPortalScreen(
                     products = repository.getBusinessProducts(currentBiz.id)
                     services = repository.getBusinessServices(currentBiz.id)
                     conversations = repository.getConversations()
+                    if (products.isEmpty() && services.isEmpty()) {
+                        showChecklistForSession = true
+                    }
                     try {
                         promotions = repository.getOwnerPromotions()
-                    } catch (e: Exception) {
+                    } catch (_: Exception) {
                         promotions = emptyList()
                     }
                 }
-            } catch (e: Exception) {
-                errorMessage = "Failed to load owner portal data."
+            } catch (_: Exception) {
+                errorMessage = if (language == AppLanguage.SW) {
+                    "Imeshindwa kupakia taarifa za duka lako."
+                } else {
+                    "Failed to load your shop data."
+                }
             } finally {
                 isLoading = false
             }
@@ -112,117 +174,391 @@ fun OwnerPortalScreen(
         loadOwnerData()
     }
 
-    var drawerOpen by remember { mutableStateOf(false) }
-
     val unreadMessagesCount = conversations.sumOf { it.unreadCount.toInt() }
     val pendingOrdersCount = orders.count { it.orderStatus == "PENDING" || it.orderStatus == "PROCESSING" }
-    val pendingBookingsCount = bookings.count { it.bookingStatus == "PENDING" || it.bookingStatus == "CONFIRMED" }
+    val pendingBookingsCount = bookings.count { it.bookingStatus == "PENDING" || it.bookingStatus == "UPCOMING" || it.bookingStatus == "CONFIRMED" }
     val stockAlertsCount = products.count { it.availableQuantity <= 5 || it.availabilityStatus == "OUT_OF_STOCK" }
+
+    fun shareShopViaWhatsApp() {
+        val shopLink = buildShopPublicLink(selectedBusiness)
+        val shareText = MtanavStrings.shopWhatsAppShareMessage(shopLink)
+        locationNavigator.openWhatsApp("", shareText)
+        hasSharedShopOnWhatsApp = true
+        message = if (language == AppLanguage.SW) {
+            "Inafungua WhatsApp kushiriki duka lako!"
+        } else {
+            "Opening WhatsApp to share your shop!"
+        }
+    }
+
+    fun triggerAddProductOrService() {
+        activeSection = OwnerSection.ProductsAndServices
+        openAddProductRequestToken += 1
+        message = null
+    }
+
+    fun triggerPreviewShop() {
+        val biz = selectedBusiness
+        if (biz != null) {
+            showStorefrontPreview = true
+        }
+    }
 
     BoxWithConstraints(
         modifier = modifier
             .fillMaxSize()
             .background(AppBackground)
     ) {
-        val screenWidth = maxWidth
-        val isDesktop = screenWidth >= 1024.dp
+        val isDesktop = maxWidth >= 840.dp
 
-        Row(modifier = Modifier.fillMaxSize()) {
-            if (isDesktop) {
+        if (isDesktop) {
+            Row(modifier = Modifier.fillMaxSize()) {
                 OwnerSidebar(
                     activeSection = activeSection,
                     business = selectedBusiness,
+                    language = language,
+                    onLanguageChange = { MtanavLocale.current = it },
                     unreadMessagesCount = unreadMessagesCount,
                     pendingOrdersCount = pendingOrdersCount,
                     pendingBookingsCount = pendingBookingsCount,
                     stockAlertsCount = stockAlertsCount,
-                    onSectionSelected = { activeSection = it },
+                    onSectionSelected = {
+                        activeSection = it
+                        message = null
+                    },
                     onNavigateToPublicMap = onNavigateToPublicMap,
                     onLogoutClicked = onLogoutClicked,
-                    modifier = Modifier.width(280.dp)
+                    modifier = Modifier.width(264.dp)
                 )
-            }
 
-            Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxHeight()
-                    .background(AppBackground)
-            ) {
-                // Top Mobile / Header Bar
-                Surface(
-                    color = SurfaceWhite,
-                    shadowElevation = 2.dp,
-                    modifier = Modifier.fillMaxWidth()
+                VerticalDivider(color = Border, modifier = Modifier.fillMaxHeight().width(1.dp))
+
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .background(AppBackground)
                 ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 12.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+                    // Desktop Top Header Bar
+                    Surface(
+                        color = SurfaceWhite,
+                        shadowElevation = 2.dp,
+                        modifier = Modifier.fillMaxWidth()
                     ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            if (!isDesktop) {
-                                IconButton(onClick = { drawerOpen = true }) {
-                                    Icon(
-                                        imageVector = MtanavIcons.Menu,
-                                        contentDescription = "Open Menu",
-                                        tint = PrimaryDeepBlue
-                                    )
-                                }
-                                Spacer(modifier = Modifier.width(8.dp))
-                            }
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 20.dp, vertical = 14.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
                             Column {
                                 Text(
-                                    text = activeSection.title.uppercase(),
-                                    fontSize = 16.sp,
+                                    text = ownerSectionLabel(activeSection, language),
+                                    fontSize = 18.sp,
                                     fontWeight = FontWeight.Black,
-                                    color = PrimaryDeepBlue,
-                                    letterSpacing = 0.5.sp
+                                    color = AuthPrimaryGreen
                                 )
                                 selectedBusiness?.name?.let {
-                                    Text(text = it, fontSize = 11.5.sp, color = TextSecondary)
+                                    Text(text = it, fontSize = 12.sp, color = TextSecondary)
+                                }
+                            }
+
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                OutlinedButton(
+                                    onClick = { triggerPreviewShop() },
+                                    shape = RoundedCornerShape(10.dp),
+                                    border = BorderStroke(1.dp, AuthPrimaryGreen),
+                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = MtanavIcons.Storefront,
+                                        contentDescription = null,
+                                        tint = AuthPrimaryGreen,
+                                        modifier = Modifier.size(15.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(
+                                        text = MtanavStrings.previewShop(language),
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = AuthPrimaryGreen
+                                    )
                                 }
                             }
                         }
+                    }
 
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                            OutlinedButton(
-                                onClick = { showStorefrontPreview = true },
-                                shape = RoundedCornerShape(8.dp),
-                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
+                    // Desktop Main Scrollable Body
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .verticalScroll(rememberScrollState())
+                            .padding(20.dp),
+                        verticalArrangement = Arrangement.spacedBy(16.dp)
+                    ) {
+                        OwnerStatusBanners(
+                            message = message,
+                            errorMessage = errorMessage,
+                            onDismissMessage = { message = null }
+                        )
+
+                        RenderOwnerSectionContent(
+                            activeSection = activeSection,
+                            activeGrowSubTab = activeGrowSubTab,
+                            onGrowSubTabChange = { activeGrowSubTab = it },
+                            activeShopSubTab = activeShopSubTab,
+                            onShopSubTabChange = { activeShopSubTab = it },
+                            selectedBusiness = selectedBusiness,
+                            photoUsage = photoUsage,
+                            orders = orders,
+                            bookings = bookings,
+                            products = products,
+                            services = services,
+                            promotions = promotions,
+                            unreadMessagesCount = unreadMessagesCount,
+                            pendingOrdersCount = pendingOrdersCount,
+                            pendingBookingsCount = pendingBookingsCount,
+                            openAddProductRequestToken = openAddProductRequestToken,
+                            hasSharedShopOnWhatsApp = hasSharedShopOnWhatsApp,
+                            showChecklistForSession = showChecklistForSession,
+                            language = language,
+                            repository = repository,
+                            locationNavigator = locationNavigator,
+                            targetConversationId = targetConversationId,
+                            onSectionChange = {
+                                activeSection = it
+                                message = null
+                            },
+                            onOpenShopSubTab = { subTab ->
+                                activeShopSubTab = subTab
+                                activeSection = OwnerSection.ShopProfileAndSettings
+                                message = null
+                            },
+                            onAddProductRequested = { triggerAddProductOrService() },
+                            onShareShopWhatsApp = { shareShopViaWhatsApp() },
+                            onPreviewShop = { triggerPreviewShop() },
+                            onRefreshData = { loadOwnerData() },
+                            onMessageChanged = { msg -> message = msg },
+                            onLogoutClicked = onLogoutClicked
+                        )
+
+                        Spacer(modifier = Modifier.height(32.dp))
+                    }
+                }
+            }
+        } else {
+            // =====================================================
+            // MOBILE-FIRST LAYOUT: Dark Green Header + 4-Tab Bottom Bar
+            // =====================================================
+            Column(modifier = Modifier.fillMaxSize()) {
+                // Mobile Dark Green Branded Top Header
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(
+                            brush = Brush.verticalGradient(
+                                colors = listOf(AuthPrimaryGreen, PrimaryBlue)
+                            )
+                        )
+                        .padding(horizontal = 14.dp, vertical = 10.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
-                                Icon(MtanavIcons.Storefront, contentDescription = null, tint = PrimaryDeepBlue, modifier = Modifier.size(14.dp))
-                                Spacer(modifier = Modifier.width(4.dp))
-                                Text("Preview Shop", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                Text(
+                                    text = MtanavStrings.myShopHeader(language),
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Black,
+                                    color = HighlightGold,
+                                    letterSpacing = 1.sp
+                                )
+                                if (selectedBusiness?.verificationStatus?.equals("VERIFIED", ignoreCase = true) == true) {
+                                    Icon(
+                                        imageVector = MtanavIcons.Verified,
+                                        contentDescription = null,
+                                        tint = HighlightGold,
+                                        modifier = Modifier.size(13.dp)
+                                    )
+                                }
+                            }
+                            Text(
+                                text = selectedBusiness?.name ?: ownerSectionLabel(activeSection, language),
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = SurfaceWhite,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            LanguageTogglePill(
+                                language = language,
+                                onLanguageChange = { MtanavLocale.current = it }
+                            )
+
+                            Box {
+                                IconButton(
+                                    onClick = { showMobileOverflowMenu = true },
+                                    modifier = Modifier.size(38.dp)
+                                ) {
+                                    Box {
+                                        Icon(
+                                            imageVector = MtanavIcons.Menu,
+                                            contentDescription = "More Menu",
+                                            tint = SurfaceWhite,
+                                            modifier = Modifier.size(22.dp)
+                                        )
+                                        if (unreadMessagesCount > 0) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(9.dp)
+                                                    .align(Alignment.TopEnd)
+                                                    .clip(CircleShape)
+                                                    .background(HighlightGold)
+                                            )
+                                        }
+                                    }
+                                }
+
+                                DropdownMenu(
+                                    expanded = showMobileOverflowMenu,
+                                    onDismissRequest = { showMobileOverflowMenu = false }
+                                ) {
+                                    DropdownMenuItem(
+                                        text = {
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                                modifier = Modifier.fillMaxWidth()
+                                            ) {
+                                                Text(
+                                                    text = MtanavStrings.tabMessages(language),
+                                                    fontWeight = if (activeSection == OwnerSection.Messages) FontWeight.Bold else FontWeight.Medium
+                                                )
+                                                if (unreadMessagesCount > 0) {
+                                                    Spacer(modifier = Modifier.width(8.dp))
+                                                    Surface(shape = CircleShape, color = AuthPrimaryGreen) {
+                                                        Text(
+                                                            text = "$unreadMessagesCount",
+                                                            color = SurfaceWhite,
+                                                            fontSize = 10.sp,
+                                                            fontWeight = FontWeight.Bold,
+                                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp)
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                        },
+                                        leadingIcon = {
+                                            Icon(MtanavIcons.Chat, contentDescription = null, tint = AuthPrimaryGreen, modifier = Modifier.size(18.dp))
+                                        },
+                                        onClick = {
+                                            showMobileOverflowMenu = false
+                                            activeSection = OwnerSection.Messages
+                                            message = null
+                                        }
+                                    )
+                                    DropdownMenuItem(
+                                        text = {
+                                            Text(
+                                                text = MtanavStrings.ownerTabGrowAndJobs(language),
+                                                fontWeight = if (activeSection == OwnerSection.GrowAndJobs) FontWeight.Bold else FontWeight.Medium
+                                            )
+                                        },
+                                        leadingIcon = {
+                                            Icon(MtanavIcons.LocalOffer, contentDescription = null, tint = AuthPrimaryGreen, modifier = Modifier.size(18.dp))
+                                        },
+                                        onClick = {
+                                            showMobileOverflowMenu = false
+                                            activeSection = OwnerSection.GrowAndJobs
+                                            message = null
+                                        }
+                                    )
+                                    DropdownMenuItem(
+                                        text = { Text(MtanavStrings.previewShop(language)) },
+                                        leadingIcon = {
+                                            Icon(MtanavIcons.Storefront, contentDescription = null, tint = AuthPrimaryGreen, modifier = Modifier.size(18.dp))
+                                        },
+                                        onClick = {
+                                            showMobileOverflowMenu = false
+                                            triggerPreviewShop()
+                                        }
+                                    )
+                                    HorizontalDivider(color = Border)
+                                    DropdownMenuItem(
+                                        text = {
+                                            Text(
+                                                text = MtanavStrings.backToMapWithArrow(language),
+                                                fontWeight = FontWeight.Bold,
+                                                color = AuthPrimaryGreen
+                                            )
+                                        },
+                                        leadingIcon = {
+                                            Icon(MtanavIcons.Map, contentDescription = null, tint = AuthPrimaryGreen, modifier = Modifier.size(18.dp))
+                                        },
+                                        onClick = {
+                                            showMobileOverflowMenu = false
+                                            onNavigateToPublicMap()
+                                        }
+                                    )
+                                    DropdownMenuItem(
+                                        text = {
+                                            Text(
+                                                text = if (language == AppLanguage.SW) "Ondoka" else "Sign Out",
+                                                color = ErrorRed,
+                                                fontWeight = FontWeight.SemiBold
+                                            )
+                                        },
+                                        leadingIcon = {
+                                            Icon(MtanavIcons.ExitToApp, contentDescription = null, tint = ErrorRed, modifier = Modifier.size(18.dp))
+                                        },
+                                        onClick = {
+                                            showMobileOverflowMenu = false
+                                            onLogoutClicked()
+                                        }
+                                    )
+                                }
                             }
                         }
                     }
                 }
 
-                // Main Content Body with overflow-y-auto / verticalScroll
+                // Mobile Scrollable Content Body
                 Column(
                     modifier = Modifier
-                        .fillMaxSize()
-                        .padding(16.dp)
-                        .verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(16.dp)
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = 14.dp, vertical = 14.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
-                    message?.let { msg ->
-                        Surface(shape = RoundedCornerShape(8.dp), color = SuccessGreen.copy(alpha = 0.1f), modifier = Modifier.fillMaxWidth()) {
-                            Text(msg, color = SuccessGreen, fontSize = 13.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(12.dp))
-                        }
-                    }
+                    OwnerStatusBanners(
+                        message = message,
+                        errorMessage = errorMessage,
+                        onDismissMessage = { message = null }
+                    )
 
-                    errorMessage?.let { err ->
-                        Surface(shape = RoundedCornerShape(8.dp), color = ErrorRed.copy(alpha = 0.1f), modifier = Modifier.fillMaxWidth()) {
-                            Text(err, color = ErrorRed, fontSize = 13.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(12.dp))
-                        }
-                    }
-
-                    renderOwnerSectionContent(
+                    RenderOwnerSectionContent(
                         activeSection = activeSection,
+                        activeGrowSubTab = activeGrowSubTab,
+                        onGrowSubTabChange = { activeGrowSubTab = it },
+                        activeShopSubTab = activeShopSubTab,
+                        onShopSubTabChange = { activeShopSubTab = it },
                         selectedBusiness = selectedBusiness,
                         photoUsage = photoUsage,
                         orders = orders,
@@ -233,52 +569,43 @@ fun OwnerPortalScreen(
                         unreadMessagesCount = unreadMessagesCount,
                         pendingOrdersCount = pendingOrdersCount,
                         pendingBookingsCount = pendingBookingsCount,
-                        stockAlertsCount = stockAlertsCount,
+                        openAddProductRequestToken = openAddProductRequestToken,
+                        hasSharedShopOnWhatsApp = hasSharedShopOnWhatsApp,
+                        showChecklistForSession = showChecklistForSession,
+                        language = language,
                         repository = repository,
                         locationNavigator = locationNavigator,
                         targetConversationId = targetConversationId,
-                        onSectionChange = { activeSection = it },
+                        onSectionChange = {
+                            activeSection = it
+                            message = null
+                        },
+                        onOpenShopSubTab = { subTab ->
+                            activeShopSubTab = subTab
+                            activeSection = OwnerSection.ShopProfileAndSettings
+                            message = null
+                        },
+                        onAddProductRequested = { triggerAddProductOrService() },
+                        onShareShopWhatsApp = { shareShopViaWhatsApp() },
+                        onPreviewShop = { triggerPreviewShop() },
                         onRefreshData = { loadOwnerData() },
                         onMessageChanged = { msg -> message = msg },
-                        onOpenPublicShop = onOpenPublicShop,
                         onLogoutClicked = onLogoutClicked
                     )
 
-                    Spacer(modifier = Modifier.height(48.dp))
+                    Spacer(modifier = Modifier.height(20.dp))
                 }
-            }
-        }
 
-        // Mobile Drawer Overlay
-        if (!isDesktop && drawerOpen) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(Color.Black.copy(alpha = 0.5f))
-                    .clickable { drawerOpen = false }
-            ) {
-                Surface(
-                    modifier = Modifier
-                        .fillMaxHeight()
-                        .width(280.dp)
-                        .align(Alignment.CenterStart),
-                    color = SurfaceWhite
-                ) {
-                    OwnerSidebar(
-                        activeSection = activeSection,
-                        business = selectedBusiness,
-                        unreadMessagesCount = unreadMessagesCount,
-                        pendingOrdersCount = pendingOrdersCount,
-                        pendingBookingsCount = pendingBookingsCount,
-                        stockAlertsCount = stockAlertsCount,
-                        onSectionSelected = {
-                            activeSection = it
-                            drawerOpen = false
-                        },
-                        onNavigateToPublicMap = onNavigateToPublicMap,
-                        onLogoutClicked = onLogoutClicked
-                    )
-                }
+                // Mobile 4-Tab Bottom Navigation Bar: Home | Products | Orders | Shop
+                OwnerMobileBottomBar(
+                    activeSection = activeSection,
+                    pendingCount = pendingOrdersCount + pendingBookingsCount,
+                    language = language,
+                    onSelect = { section ->
+                        activeSection = section
+                        message = null
+                    }
+                )
             }
         }
 
@@ -293,42 +620,75 @@ fun OwnerPortalScreen(
             ) {
                 Surface(
                     modifier = Modifier
-                        .fillMaxSize(if (previewViewportIsMobile) 0.88f else 0.96f)
+                        .fillMaxSize(if (previewViewportIsMobile) 0.90f else 0.96f)
                         .widthIn(max = if (previewViewportIsMobile) 440.dp else 1250.dp)
                         .clip(RoundedCornerShape(16.dp)),
                     color = SurfaceWhite,
                     shadowElevation = 12.dp
                 ) {
                     Column(modifier = Modifier.fillMaxSize()) {
-                        Surface(color = PrimaryDeepBlue, modifier = Modifier.fillMaxWidth()) {
+                        Surface(color = AuthPrimaryGreen, modifier = Modifier.fillMaxWidth()) {
                             Row(
-                                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Icon(MtanavIcons.Storefront, contentDescription = null, tint = HighlightGold, modifier = Modifier.size(20.dp))
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Icon(MtanavIcons.Storefront, contentDescription = null, tint = HighlightGold, modifier = Modifier.size(18.dp))
                                     Spacer(modifier = Modifier.width(8.dp))
-                                    Text("Customer Storefront Preview (${selectedBusiness?.name ?: ""})", color = SurfaceWhite, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                                    Text(
+                                        text = "${MtanavStrings.previewShop(language)} • ${selectedBusiness?.name ?: ""}",
+                                        color = SurfaceWhite,
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 13.sp,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
                                 }
 
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    Button(
-                                        onClick = { previewViewportIsMobile = !previewViewportIsMobile },
-                                        colors = ButtonDefaults.buttonColors(containerColor = if (previewViewportIsMobile) ActionTeal else PrimaryBlue),
-                                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                                        shape = RoundedCornerShape(6.dp)
-                                    ) {
-                                        Text(if (previewViewportIsMobile) "📱 Mobile View" else "🖥️ Desktop View", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                    if (onOpenPublicShop != null) {
+                                        val bizId = selectedBusiness?.id
+                                        if (bizId != null) {
+                                            OutlinedButton(
+                                                onClick = {
+                                                    showStorefrontPreview = false
+                                                    onOpenPublicShop(bizId)
+                                                },
+                                                border = BorderStroke(1.dp, HighlightGold),
+                                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                                                shape = RoundedCornerShape(6.dp)
+                                            ) {
+                                                Text(
+                                                    text = if (language == AppLanguage.SW) "Fungua Ukurasa" else "Open Page",
+                                                    color = HighlightGold,
+                                                    fontSize = 11.sp,
+                                                    fontWeight = FontWeight.Bold
+                                                )
+                                            }
+                                        }
+                                    }
+                                    if (isDesktop) {
+                                        Button(
+                                            onClick = { previewViewportIsMobile = !previewViewportIsMobile },
+                                            colors = ButtonDefaults.buttonColors(containerColor = if (previewViewportIsMobile) ActionTeal else PrimaryBlue),
+                                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                                            shape = RoundedCornerShape(6.dp)
+                                        ) {
+                                            Text(if (previewViewportIsMobile) "Mobile" else "Desktop", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                        }
                                     }
 
                                     Button(
                                         onClick = { showStorefrontPreview = false },
                                         colors = ButtonDefaults.buttonColors(containerColor = ErrorRed),
-                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
                                         shape = RoundedCornerShape(6.dp)
                                     ) {
-                                        Text("✕ Close Preview", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                        Text(if (language == AppLanguage.SW) "Funga" else "Close", fontSize = 11.sp, fontWeight = FontWeight.Bold)
                                     }
                                 }
                             }
@@ -353,8 +713,171 @@ fun OwnerPortalScreen(
 }
 
 @Composable
-private fun renderOwnerSectionContent(
+private fun OwnerStatusBanners(
+    message: String?,
+    errorMessage: String?,
+    onDismissMessage: () -> Unit
+) {
+    message?.let { msg ->
+        Surface(
+            shape = RoundedCornerShape(10.dp),
+            color = SuccessGreen.copy(alpha = 0.12f),
+            border = BorderStroke(1.dp, SuccessGreen.copy(alpha = 0.3f)),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(msg, color = SuccessGreen, fontSize = 12.5.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                IconButton(onClick = onDismissMessage, modifier = Modifier.size(22.dp)) {
+                    Icon(MtanavIcons.Close, contentDescription = null, tint = SuccessGreen, modifier = Modifier.size(14.dp))
+                }
+            }
+        }
+    }
+
+    errorMessage?.let { err ->
+        Surface(
+            shape = RoundedCornerShape(10.dp),
+            color = ErrorRed.copy(alpha = 0.10f),
+            border = BorderStroke(1.dp, ErrorRed.copy(alpha = 0.3f)),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text(err, color = ErrorRed, fontSize = 12.5.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(12.dp))
+        }
+    }
+}
+
+@Composable
+private fun OwnerMobileBottomBar(
     activeSection: OwnerSection,
+    pendingCount: Int,
+    language: AppLanguage,
+    onSelect: (OwnerSection) -> Unit
+) {
+    val navItems = listOf(
+        Triple(OwnerSection.Home, MtanavStrings.ownerTabHome(language), MtanavIcons.Storefront),
+        Triple(OwnerSection.ProductsAndServices, MtanavStrings.ownerTabProductsShort(language), MtanavIcons.ShoppingBag),
+        Triple(OwnerSection.OrdersAndBookings, MtanavStrings.ownerTabOrdersShort(language), MtanavIcons.ShoppingCart),
+        Triple(OwnerSection.ShopProfileAndSettings, MtanavStrings.ownerTabShopShort(language), MtanavIcons.Settings)
+    )
+
+    Surface(
+        color = SurfaceWhite,
+        shadowElevation = 8.dp,
+        border = BorderStroke(1.dp, Border),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 6.dp, vertical = 6.dp),
+            horizontalArrangement = Arrangement.SpaceAround,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            navItems.forEach { (section, label, icon) ->
+                val isSelected = activeSection == section
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center,
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(if (isSelected) PrimaryLight else Color.Transparent)
+                        .clickable { onSelect(section) }
+                        .padding(vertical = 6.dp, horizontal = 4.dp)
+                ) {
+                    Box {
+                        Icon(
+                            imageVector = icon,
+                            contentDescription = label,
+                            tint = if (isSelected) AuthPrimaryGreen else TextSecondary,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        if (section == OwnerSection.OrdersAndBookings && pendingCount > 0) {
+                            Surface(
+                                shape = CircleShape,
+                                color = HighlightGold,
+                                modifier = Modifier.align(Alignment.TopEnd).offset(x = 8.dp, y = (-4).dp)
+                            ) {
+                                Text(
+                                    text = if (pendingCount > 9) "9+" else "$pendingCount",
+                                    fontSize = 9.sp,
+                                    fontWeight = FontWeight.Black,
+                                    color = AuthPrimaryGreen,
+                                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 0.5.dp)
+                                )
+                            }
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = label,
+                        fontSize = 11.sp,
+                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                        color = if (isSelected) AuthPrimaryGreen else TextSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun OwnerSubTabBar(
+    tabs: List<String>,
+    selectedIndex: Int,
+    onSelect: (Int) -> Unit
+) {
+    Surface(
+        shape = RoundedCornerShape(12.dp),
+        color = SurfaceWhite,
+        border = BorderStroke(1.dp, Border),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(4.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            tabs.forEachIndexed { idx, label ->
+                val selected = idx == selectedIndex
+                Surface(
+                    shape = RoundedCornerShape(9.dp),
+                    color = if (selected) AuthPrimaryGreen else Color.Transparent,
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(9.dp))
+                        .clickable { onSelect(idx) }
+                ) {
+                    Text(
+                        text = label,
+                        fontSize = 12.5.sp,
+                        fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
+                        color = if (selected) SurfaceWhite else TextPrimary,
+                        textAlign = TextAlign.Center,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 9.dp)
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun RenderOwnerSectionContent(
+    activeSection: OwnerSection,
+    activeGrowSubTab: GrowSubTab,
+    onGrowSubTabChange: (GrowSubTab) -> Unit,
+    activeShopSubTab: ShopProfileSubTab,
+    onShopSubTabChange: (ShopProfileSubTab) -> Unit,
     selectedBusiness: BusinessDto?,
     photoUsage: PhotoUsageDto?,
     orders: List<OrderDto>,
@@ -365,18 +888,24 @@ private fun renderOwnerSectionContent(
     unreadMessagesCount: Int,
     pendingOrdersCount: Int,
     pendingBookingsCount: Int,
-    stockAlertsCount: Int,
+    openAddProductRequestToken: Int,
+    hasSharedShopOnWhatsApp: Boolean,
+    showChecklistForSession: Boolean,
+    language: AppLanguage,
     repository: MtanavRepository,
     locationNavigator: LocationNavigator,
     targetConversationId: Long?,
     onSectionChange: (OwnerSection) -> Unit,
+    onOpenShopSubTab: (ShopProfileSubTab) -> Unit,
+    onAddProductRequested: () -> Unit,
+    onShareShopWhatsApp: () -> Unit,
+    onPreviewShop: () -> Unit,
     onRefreshData: () -> Unit,
     onMessageChanged: (String?) -> Unit,
-    onOpenPublicShop: ((Long) -> Unit)? = null,
     onLogoutClicked: () -> Unit
 ) {
     when (activeSection) {
-        OwnerSection.Dashboard -> OwnerDashboardContent(
+        OwnerSection.Home -> OwnerHomeDashboardContent(
             business = selectedBusiness,
             products = products,
             services = services,
@@ -385,84 +914,84 @@ private fun renderOwnerSectionContent(
             unreadMessagesCount = unreadMessagesCount,
             pendingOrdersCount = pendingOrdersCount,
             pendingBookingsCount = pendingBookingsCount,
-            stockAlertsCount = stockAlertsCount,
+            hasSharedShopOnWhatsApp = hasSharedShopOnWhatsApp,
+            showChecklistForSession = showChecklistForSession,
+            language = language,
             onNavigateSection = onSectionChange,
-            locationNavigator = locationNavigator,
-            onOpenPublicShop = onOpenPublicShop
+            onOpenShopSubTab = onOpenShopSubTab,
+            onAddProductRequested = onAddProductRequested,
+            onShareShopWhatsApp = onShareShopWhatsApp,
+            onPreviewShop = onPreviewShop
         )
 
-        OwnerSection.MyCatalog -> OwnerCatalogContent(
+        OwnerSection.ProductsAndServices -> OwnerProductsAndServicesContent(
             products = products,
             services = services,
             business = selectedBusiness,
+            openAddRequestToken = openAddProductRequestToken,
+            language = language,
             repository = repository,
-            onRefreshData = onRefreshData
+            onRefreshData = onRefreshData,
+            onMessageChanged = onMessageChanged
         )
 
         OwnerSection.OrdersAndBookings -> OwnerOrdersAndBookingsContent(
             orders = orders,
             bookings = bookings,
+            language = language,
             repository = repository,
-            onStatusChanged = onRefreshData
+            locationNavigator = locationNavigator,
+            onStatusChanged = onRefreshData,
+            onMessageChanged = onMessageChanged
         )
 
         OwnerSection.Messages -> OwnerMessagesContent(
             repository = repository,
-            targetConversationId = targetConversationId
+            targetConversationId = targetConversationId,
+            language = language
         )
 
-        OwnerSection.Jobs -> OwnerJobsContent(
-            business = selectedBusiness,
-            repository = repository,
-            locationNavigator = locationNavigator
-        )
-
-        OwnerSection.Promotions -> OwnerPromotionsContent(
+        OwnerSection.GrowAndJobs -> OwnerGrowAndJobsContent(
+            activeSubTab = activeGrowSubTab,
+            onSubTabChange = onGrowSubTabChange,
             business = selectedBusiness,
             products = products,
             services = services,
             promotions = promotions,
+            language = language,
             repository = repository,
-            onRefreshData = onRefreshData
+            locationNavigator = locationNavigator,
+            onRefreshData = onRefreshData,
+            onMessageChanged = onMessageChanged
         )
 
-        OwnerSection.MyBusiness -> OwnerBusinessDetailsContent(
+        OwnerSection.ShopProfileAndSettings -> OwnerShopProfileAndSettingsContent(
+            activeSubTab = activeShopSubTab,
+            onSubTabChange = onShopSubTabChange,
             business = selectedBusiness,
             photoUsage = photoUsage,
-            productsCount = products.size,
-            servicesCount = services.size,
+            orders = orders,
+            bookings = bookings,
+            language = language,
             locationNavigator = locationNavigator,
             repository = repository,
-            onPhotosUpdated = onRefreshData,
-            onProfileSaved = onRefreshData
+            onRefreshData = onRefreshData,
+            onMessageChanged = onMessageChanged,
+            onLogoutClicked = onLogoutClicked
         )
-
-        OwnerSection.Payments -> OwnerPaymentsContent(orders = orders, bookings = bookings)
-
-        OwnerSection.Verification -> OwnerVerificationContent(business = selectedBusiness)
-        OwnerSection.Profile -> OwnerProfileContent(onMessageChanged = onMessageChanged, onLogoutClicked = onLogoutClicked)
-        OwnerSection.Settings -> OwnerSettingsContent(businessId = selectedBusiness?.id, repository = repository, onMessageChanged = onMessageChanged)
     }
 }
 
-private fun getSectionIcon(section: OwnerSection): androidx.compose.ui.graphics.vector.ImageVector = when (section) {
-    OwnerSection.Dashboard -> MtanavIcons.ViewModule
-    OwnerSection.MyCatalog -> MtanavIcons.ShoppingBag
-    OwnerSection.OrdersAndBookings -> MtanavIcons.ShoppingCart
-    OwnerSection.Messages -> MtanavIcons.Email
-    OwnerSection.Jobs -> MtanavIcons.Work
-    OwnerSection.Promotions -> MtanavIcons.LocalOffer
-    OwnerSection.MyBusiness -> MtanavIcons.Storefront
-    OwnerSection.Payments -> MtanavIcons.CheckCircle
-    OwnerSection.Verification -> MtanavIcons.Verified
-    OwnerSection.Profile -> MtanavIcons.Person
-    OwnerSection.Settings -> MtanavIcons.Settings
-}
+// ==========================================
+// DESKTOP SIDEBAR (6 CLEAN TABS)
+// ==========================================
 
 @Composable
 private fun OwnerSidebar(
     activeSection: OwnerSection,
     business: BusinessDto?,
+    language: AppLanguage,
+    onLanguageChange: (AppLanguage) -> Unit,
     unreadMessagesCount: Int = 0,
     pendingOrdersCount: Int = 0,
     pendingBookingsCount: Int = 0,
@@ -480,39 +1009,70 @@ private fun OwnerSidebar(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(brush = Brush.verticalGradient(colors = listOf(PrimaryDeepBlue, PrimaryBlue)))
-                .padding(horizontal = 20.dp, vertical = 20.dp)
+                .background(brush = Brush.verticalGradient(colors = listOf(AuthPrimaryGreen, PrimaryBlue)))
+                .padding(horizontal = 18.dp, vertical = 18.dp)
         ) {
-            Text("MTANAV", fontSize = 24.sp, fontWeight = FontWeight.Black, color = SurfaceWhite, letterSpacing = 1.2.sp)
-            Text("BUSINESS OWNER PORTAL", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = HighlightGold, letterSpacing = 1.2.sp)
-            Spacer(modifier = Modifier.height(10.dp))
-            business?.let {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column {
+                    Text(
+                        text = "MTANAV",
+                        fontSize = 22.sp,
+                        fontWeight = FontWeight.Black,
+                        color = SurfaceWhite,
+                        letterSpacing = 1.2.sp
+                    )
+                    Text(
+                        text = MtanavStrings.myShopHeader(language),
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = HighlightGold,
+                        letterSpacing = 1.2.sp
+                    )
+                }
+                LanguageTogglePill(
+                    language = language,
+                    onLanguageChange = onLanguageChange
+                )
+            }
+            Spacer(modifier = Modifier.height(12.dp))
+            business?.let { biz ->
                 Surface(shape = RoundedCornerShape(8.dp), color = SurfaceWhite.copy(alpha = 0.15f)) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 7.dp)
                     ) {
                         Icon(
                             imageVector = MtanavIcons.Storefront,
                             contentDescription = null,
-                            tint = SurfaceWhite,
-                            modifier = Modifier.size(14.dp)
+                            tint = HighlightGold,
+                            modifier = Modifier.size(15.dp)
                         )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(it.name, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = SurfaceWhite, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Spacer(modifier = Modifier.width(7.dp))
+                        Text(
+                            text = biz.name,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = SurfaceWhite,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
                     }
                 }
             }
         }
 
-        Spacer(modifier = Modifier.height(8.dp))
+        Spacer(modifier = Modifier.height(10.dp))
 
         Column(
             modifier = Modifier
                 .weight(1f)
                 .padding(horizontal = 10.dp)
-                .verticalScroll(rememberScrollState())
-                .padding(bottom = 32.dp),
+                .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             OwnerSection.entries.forEach { section ->
@@ -520,33 +1080,36 @@ private fun OwnerSidebar(
                 val badgeCount = when (section) {
                     OwnerSection.Messages -> unreadMessagesCount
                     OwnerSection.OrdersAndBookings -> pendingOrdersCount + pendingBookingsCount
-                    OwnerSection.MyCatalog -> stockAlertsCount
+                    OwnerSection.ProductsAndServices -> stockAlertsCount
                     else -> 0
                 }
 
                 Surface(
-                    shape = RoundedCornerShape(8.dp),
-                    color = if (isSelected) PrimaryDeepBlue else Color.Transparent,
-                    modifier = Modifier.fillMaxWidth().clickable { onSectionSelected(section) }
+                    shape = RoundedCornerShape(10.dp),
+                    color = if (isSelected) AuthPrimaryGreen else Color.Transparent,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(10.dp))
+                        .clickable { onSectionSelected(section) }
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween,
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 11.dp)
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             modifier = Modifier.weight(1f)
                         ) {
                             Icon(
-                                imageVector = getSectionIcon(section),
+                                imageVector = ownerSectionIcon(section),
                                 contentDescription = null,
-                                tint = if (isSelected) SurfaceWhite else TextSecondary,
-                                modifier = Modifier.size(16.dp)
+                                tint = if (isSelected) HighlightGold else TextSecondary,
+                                modifier = Modifier.size(17.dp)
                             )
                             Spacer(modifier = Modifier.width(10.dp))
                             Text(
-                                text = section.title,
+                                text = ownerSectionLabel(section, language),
                                 fontSize = 13.sp,
                                 fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
                                 color = if (isSelected) SurfaceWhite else TextPrimary,
@@ -559,13 +1122,13 @@ private fun OwnerSidebar(
                             Spacer(modifier = Modifier.width(6.dp))
                             Surface(
                                 shape = RoundedCornerShape(percent = 50),
-                                color = if (isSelected) HighlightGold else if (section == OwnerSection.MyCatalog && stockAlertsCount > 0) ErrorRed else PrimaryBlue
+                                color = if (isSelected) HighlightGold else if (section == OwnerSection.ProductsAndServices && stockAlertsCount > 0) ErrorRed else PrimaryBlue
                             ) {
                                 Text(
                                     text = badgeCount.toString(),
                                     fontSize = 10.5.sp,
                                     fontWeight = FontWeight.Bold,
-                                    color = if (isSelected) PrimaryDeepBlue else SurfaceWhite,
+                                    color = if (isSelected) AuthPrimaryGreen else SurfaceWhite,
                                     modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
                                 )
                             }
@@ -575,25 +1138,21 @@ private fun OwnerSidebar(
             }
         }
 
-        HorizontalDivider(color = Color(0xFFE2E8F0), modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp))
+        HorizontalDivider(color = Border, modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp))
 
         Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(
                 onClick = onNavigateToPublicMap,
                 modifier = Modifier.fillMaxWidth().height(42.dp),
-                border = BorderStroke(1.dp, PrimaryDeepBlue),
-                shape = RoundedCornerShape(8.dp)
+                border = BorderStroke(1.dp, AuthPrimaryGreen),
+                shape = RoundedCornerShape(10.dp)
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(
-                        imageVector = MtanavIcons.Map,
-                        contentDescription = null,
-                        tint = PrimaryDeepBlue,
-                        modifier = Modifier.size(16.dp)
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text("Public Map Discovery", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = PrimaryDeepBlue)
-                }
+                Text(
+                    text = MtanavStrings.backToMapWithArrow(language),
+                    fontSize = 12.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = AuthPrimaryGreen
+                )
             }
 
             TextButton(onClick = onLogoutClicked, modifier = Modifier.fillMaxWidth().height(38.dp)) {
@@ -605,7 +1164,12 @@ private fun OwnerSidebar(
                         modifier = Modifier.size(16.dp)
                     )
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text("Sign out", color = ErrorRed, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    Text(
+                        text = if (language == AppLanguage.SW) "Ondoka" else "Sign Out",
+                        color = ErrorRed,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold
+                    )
                 }
             }
         }
@@ -613,12 +1177,11 @@ private fun OwnerSidebar(
 }
 
 // ==========================================
-// 1. DASHBOARD — OPERATIONAL COMMAND CENTER
+// 1. HOME DASHBOARD — ACTION-FIRST
 // ==========================================
 
 @Composable
-@Suppress("UNUSED_PARAMETER")
-private fun OwnerDashboardContent(
+private fun OwnerHomeDashboardContent(
     business: BusinessDto?,
     products: List<BusinessProductDto>,
     services: List<BusinessServiceDto>,
@@ -627,80 +1190,356 @@ private fun OwnerDashboardContent(
     unreadMessagesCount: Int,
     pendingOrdersCount: Int,
     pendingBookingsCount: Int,
-    stockAlertsCount: Int,
+    hasSharedShopOnWhatsApp: Boolean,
+    showChecklistForSession: Boolean,
+    language: AppLanguage,
     onNavigateSection: (OwnerSection) -> Unit,
-    locationNavigator: LocationNavigator,
-    onOpenPublicShop: ((Long) -> Unit)? = null
+    onOpenShopSubTab: (ShopProfileSubTab) -> Unit,
+    onAddProductRequested: () -> Unit,
+    onShareShopWhatsApp: () -> Unit,
+    onPreviewShop: () -> Unit
 ) {
-    val totalRevenue = orders.filter { it.orderStatus != "CANCELLED" }.sumOf { it.totalAmount } +
+    val totalSales = orders.filter { it.orderStatus != "CANCELLED" }.sumOf { it.totalAmount } +
             bookings.filter { it.bookingStatus != "CANCELLED" }.sumOf { it.price }
 
-    var shareSuccess by remember { mutableStateOf(false) }
+    val shopViews = business?.shopViews ?: 0
+    val mapClicks = business?.mapClicks ?: 0
+    val whatsappLeads = business?.whatsappLeads ?: 0
 
-    val lowStockItems = products.filter { it.availableQuantity <= (business?.id?.let { 5 } ?: 5) }
+    val hasShopPhoto = !business?.logoUrl.isNullOrBlank() || !business?.imageUrls.isNullOrEmpty()
+    val hasFirstItem = products.isNotEmpty() || services.isNotEmpty()
+    val allChecklistDone = hasShopPhoto && hasFirstItem && hasSharedShopOnWhatsApp
+    val shouldShowChecklist = (!hasFirstItem || showChecklistForSession) && !allChecklistDone
 
-    Column(verticalArrangement = Arrangement.spacedBy(20.dp), modifier = Modifier.fillMaxWidth()) {
+    val lowStockItems = products.filter { it.availableQuantity <= 5 }
 
-        // KPI grid
-        androidx.compose.foundation.layout.BoxWithConstraints {
-            val isXl = maxWidth >= 1200.dp
-            val isSm = maxWidth >= 600.dp && !isXl
+    Column(verticalArrangement = Arrangement.spacedBy(16.dp), modifier = Modifier.fillMaxWidth()) {
 
-            if (isXl) {
-                Row(horizontalArrangement = Arrangement.spacedBy(16.dp), modifier = Modifier.fillMaxWidth()) {
-                    OwnerKpiCard("ACTIVE LISTINGS", "${products.size + services.size}", "${products.size} Products • ${services.size} Services", PrimaryDeepBlue, { onNavigateSection(OwnerSection.MyCatalog) }, Modifier.weight(1f))
-                    OwnerKpiCard("LOW-STOCK ALERTS", "${lowStockItems.size}", "Items needing restock", if (lowStockItems.isNotEmpty()) ErrorRed else SuccessGreen, { onNavigateSection(OwnerSection.MyCatalog) }, Modifier.weight(1f))
-                    OwnerKpiCard("CUSTOMER LEADS", "${pendingOrdersCount + pendingBookingsCount + unreadMessagesCount}", "Pending orders & messages", HighlightGold, { onNavigateSection(OwnerSection.OrdersAndBookings) }, Modifier.weight(1f))
-                    OwnerKpiCard("ESTIMATED REVENUE", FormattingUtils.formatTsh(totalRevenue), "Total order value", ActionTeal, { onNavigateSection(OwnerSection.Payments) }, Modifier.weight(1f))
-                }
-            } else if (isSm) {
-                Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(16.dp), modifier = Modifier.fillMaxWidth()) {
-                        OwnerKpiCard("ACTIVE LISTINGS", "${products.size + services.size}", "${products.size} Products • ${services.size} Services", PrimaryDeepBlue, { onNavigateSection(OwnerSection.MyCatalog) }, Modifier.weight(1f))
-                        OwnerKpiCard("LOW-STOCK ALERTS", "${lowStockItems.size}", "Items needing restock", if (lowStockItems.isNotEmpty()) ErrorRed else SuccessGreen, { onNavigateSection(OwnerSection.MyCatalog) }, Modifier.weight(1f))
+        // 1. Quick Actions (Action-First at top!)
+        Card(
+            shape = RoundedCornerShape(14.dp),
+            colors = CardDefaults.cardColors(containerColor = SurfaceWhite),
+            border = BorderStroke(1.dp, Border),
+            elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Text(
+                    text = MtanavStrings.quickActions(language),
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Black,
+                    color = AuthPrimaryGreen
+                )
+
+                BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                    val wideActions = maxWidth >= 600.dp
+                    if (wideActions) {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Button(
+                                onClick = onAddProductRequested,
+                                colors = ButtonDefaults.buttonColors(containerColor = AuthPrimaryGreen),
+                                shape = RoundedCornerShape(10.dp),
+                                modifier = Modifier.weight(1f).height(46.dp)
+                            ) {
+                                Icon(MtanavIcons.Add, contentDescription = null, tint = HighlightGold, modifier = Modifier.size(18.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = MtanavStrings.addProductOrService(language),
+                                    fontSize = 12.5.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+
+                            Button(
+                                onClick = onShareShopWhatsApp,
+                                colors = ButtonDefaults.buttonColors(containerColor = OwnerWhatsAppGreen),
+                                shape = RoundedCornerShape(10.dp),
+                                modifier = Modifier.weight(1f).height(46.dp)
+                            ) {
+                                Icon(MtanavIcons.Share, contentDescription = null, tint = SurfaceWhite, modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = MtanavStrings.shareShopOnWhatsApp(language),
+                                    fontSize = 12.5.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = SurfaceWhite,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+
+                            OutlinedButton(
+                                onClick = onPreviewShop,
+                                border = BorderStroke(1.dp, AuthPrimaryGreen),
+                                shape = RoundedCornerShape(10.dp),
+                                modifier = Modifier.height(46.dp)
+                            ) {
+                                Icon(MtanavIcons.Storefront, contentDescription = null, tint = AuthPrimaryGreen, modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = MtanavStrings.previewShop(language),
+                                    fontSize = 12.5.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = AuthPrimaryGreen
+                                )
+                            }
+                        }
+                    } else {
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                            Button(
+                                onClick = onAddProductRequested,
+                                colors = ButtonDefaults.buttonColors(containerColor = AuthPrimaryGreen),
+                                shape = RoundedCornerShape(10.dp),
+                                modifier = Modifier.fillMaxWidth().height(46.dp)
+                            ) {
+                                Icon(MtanavIcons.Add, contentDescription = null, tint = HighlightGold, modifier = Modifier.size(18.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = MtanavStrings.addProductOrService(language),
+                                    fontSize = 13.5.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                                Button(
+                                    onClick = onShareShopWhatsApp,
+                                    colors = ButtonDefaults.buttonColors(containerColor = OwnerWhatsAppGreen),
+                                    shape = RoundedCornerShape(10.dp),
+                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                                    modifier = Modifier.weight(1.35f).height(44.dp)
+                                ) {
+                                    Icon(MtanavIcons.Share, contentDescription = null, tint = SurfaceWhite, modifier = Modifier.size(15.dp))
+                                    Spacer(modifier = Modifier.width(5.dp))
+                                    Text(
+                                        text = MtanavStrings.shareShopOnWhatsApp(language),
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = SurfaceWhite,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+
+                                OutlinedButton(
+                                    onClick = onPreviewShop,
+                                    border = BorderStroke(1.dp, AuthPrimaryGreen),
+                                    shape = RoundedCornerShape(10.dp),
+                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                                    modifier = Modifier.weight(0.95f).height(44.dp)
+                                ) {
+                                    Icon(MtanavIcons.Storefront, contentDescription = null, tint = AuthPrimaryGreen, modifier = Modifier.size(15.dp))
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Text(
+                                        text = MtanavStrings.previewShop(language),
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = AuthPrimaryGreen,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                        }
                     }
-                    Row(horizontalArrangement = Arrangement.spacedBy(16.dp), modifier = Modifier.fillMaxWidth()) {
-                        OwnerKpiCard("CUSTOMER LEADS", "${pendingOrdersCount + pendingBookingsCount + unreadMessagesCount}", "Pending orders & messages", HighlightGold, { onNavigateSection(OwnerSection.OrdersAndBookings) }, Modifier.weight(1f))
-                        OwnerKpiCard("ESTIMATED REVENUE", FormattingUtils.formatTsh(totalRevenue), "Total order value", ActionTeal, { onNavigateSection(OwnerSection.Payments) }, Modifier.weight(1f))
-                    }
-                }
-            } else {
-                Column(verticalArrangement = Arrangement.spacedBy(16.dp), modifier = Modifier.fillMaxWidth()) {
-                    OwnerKpiCard("ACTIVE LISTINGS", "${products.size + services.size}", "${products.size} Products • ${services.size} Services", PrimaryDeepBlue, { onNavigateSection(OwnerSection.MyCatalog) }, Modifier.fillMaxWidth())
-                    OwnerKpiCard("LOW-STOCK ALERTS", "${lowStockItems.size}", "Items needing restock", if (lowStockItems.isNotEmpty()) ErrorRed else SuccessGreen, { onNavigateSection(OwnerSection.MyCatalog) }, Modifier.fillMaxWidth())
-                    OwnerKpiCard("CUSTOMER LEADS", "${pendingOrdersCount + pendingBookingsCount + unreadMessagesCount}", "Pending orders & messages", HighlightGold, { onNavigateSection(OwnerSection.OrdersAndBookings) }, Modifier.fillMaxWidth())
-                    OwnerKpiCard("ESTIMATED REVENUE", FormattingUtils.formatTsh(totalRevenue), "Total order value", ActionTeal, { onNavigateSection(OwnerSection.Payments) }, Modifier.fillMaxWidth())
                 }
             }
         }
 
-        // Below KPI Row
-        androidx.compose.foundation.layout.BoxWithConstraints {
-            val isLg = maxWidth >= 1024.dp
+        // 2. Shop Setup Checklist Card (shown for new shops with 0 items, hidden once all 3 steps are done)
+        if (shouldShowChecklist) {
+            ShopSetupChecklistCard(
+                hasShopPhoto = hasShopPhoto,
+                hasFirstProduct = hasFirstItem,
+                hasSharedWhatsApp = hasSharedShopOnWhatsApp,
+                language = language,
+                onAddPhotoClick = { onOpenShopSubTab(ShopProfileSubTab.Profile) },
+                onAddFirstProductClick = onAddProductRequested,
+                onShareWhatsAppClick = onShareShopWhatsApp
+            )
+        }
 
-            if (isLg) {
-                Row(horizontalArrangement = Arrangement.spacedBy(24.dp), modifier = Modifier.fillMaxWidth()) {
-                    // Left Column (col-span-7 out of 12)
-                    Column(modifier = Modifier.weight(7f), verticalArrangement = Arrangement.spacedBy(20.dp)) {
-                        RecentActivitySection(orders, bookings, lowStockItems, onNavigateSection)
-                    }
-                    // Right Column (col-span-5 out of 12)
-                    Column(modifier = Modifier.weight(5f), verticalArrangement = Arrangement.spacedBy(20.dp)) {
-                        QuickActionsSection(business, onNavigateSection, { shareSuccess = true }, onOpenPublicShop)
-                        if (shareSuccess) {
-                            Text("Shop link copied to clipboard!", color = SuccessGreen, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                        }
-                        ShopHealthSection(business, products, services)
-                    }
+        // 3. Four Compact Stat Cards (2x2 on mobile, 4-across on desktop)
+        val viewsSubtitle = if (language == AppLanguage.SW) {
+            "$mapClicks Ramani • $whatsappLeads WhatsApp"
+        } else {
+            "$mapClicks Map Clicks • $whatsappLeads WhatsApp Leads"
+        }
+
+        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+            val isFourCol = maxWidth >= 900.dp
+            if (isFourCol) {
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
+                    OwnerCompactStatCard(
+                        title = MtanavStrings.statPendingOrders(language),
+                        value = "${pendingOrdersCount + pendingBookingsCount}",
+                        subtitle = if (language == AppLanguage.SW) "$pendingOrdersCount oda • $pendingBookingsCount miadi" else "$pendingOrdersCount orders • $pendingBookingsCount bookings",
+                        accentColor = HighlightGold,
+                        onClick = { onNavigateSection(OwnerSection.OrdersAndBookings) },
+                        modifier = Modifier.weight(1f)
+                    )
+                    OwnerCompactStatCard(
+                        title = MtanavStrings.statUnreadMessages(language),
+                        value = "$unreadMessagesCount",
+                        subtitle = if (language == AppLanguage.SW) "Maswali ya wateja" else "Customer chats",
+                        accentColor = PrimaryBlue,
+                        onClick = { onNavigateSection(OwnerSection.Messages) },
+                        modifier = Modifier.weight(1f)
+                    )
+                    OwnerCompactStatCard(
+                        title = MtanavStrings.statTotalSales(language),
+                        value = FormattingUtils.formatTsh(totalSales),
+                        subtitle = if (language == AppLanguage.SW) "Jumla ya mauzo" else "Confirmed & pending",
+                        accentColor = ActionTeal,
+                        onClick = { onOpenShopSubTab(ShopProfileSubTab.Payments) },
+                        modifier = Modifier.weight(1f)
+                    )
+                    OwnerCompactStatCard(
+                        title = MtanavStrings.statShopViews(language),
+                        value = "$shopViews",
+                        subtitle = viewsSubtitle,
+                        accentColor = AuthPrimaryGreen,
+                        onClick = onPreviewShop,
+                        modifier = Modifier.weight(1f)
+                    )
                 }
             } else {
-                Column(verticalArrangement = Arrangement.spacedBy(20.dp), modifier = Modifier.fillMaxWidth()) {
-                    QuickActionsSection(business, onNavigateSection, { shareSuccess = true }, onOpenPublicShop)
-                    if (shareSuccess) {
-                        Text("Shop link copied to clipboard!", color = SuccessGreen, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                        OwnerCompactStatCard(
+                            title = MtanavStrings.statPendingOrders(language),
+                            value = "${pendingOrdersCount + pendingBookingsCount}",
+                            subtitle = if (language == AppLanguage.SW) "$pendingOrdersCount oda • $pendingBookingsCount miadi" else "$pendingOrdersCount orders • $pendingBookingsCount bookings",
+                            accentColor = HighlightGold,
+                            onClick = { onNavigateSection(OwnerSection.OrdersAndBookings) },
+                            modifier = Modifier.weight(1f)
+                        )
+                        OwnerCompactStatCard(
+                            title = MtanavStrings.statUnreadMessages(language),
+                            value = "$unreadMessagesCount",
+                            subtitle = if (language == AppLanguage.SW) "Maswali ya wateja" else "Customer chats",
+                            accentColor = PrimaryBlue,
+                            onClick = { onNavigateSection(OwnerSection.Messages) },
+                            modifier = Modifier.weight(1f)
+                        )
                     }
-                    RecentActivitySection(orders, bookings, lowStockItems, onNavigateSection)
-                    ShopHealthSection(business, products, services)
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                        OwnerCompactStatCard(
+                            title = MtanavStrings.statTotalSales(language),
+                            value = FormattingUtils.formatTsh(totalSales),
+                            subtitle = if (language == AppLanguage.SW) "Jumla ya mauzo" else "Orders & bookings",
+                            accentColor = ActionTeal,
+                            onClick = { onOpenShopSubTab(ShopProfileSubTab.Payments) },
+                            modifier = Modifier.weight(1f)
+                        )
+                        OwnerCompactStatCard(
+                            title = MtanavStrings.statShopViews(language),
+                            value = "$shopViews",
+                            subtitle = viewsSubtitle,
+                            accentColor = AuthPrimaryGreen,
+                            onClick = onPreviewShop,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+            }
+        }
+
+        // 4. Recent Activity Summary
+        Card(
+            shape = RoundedCornerShape(14.dp),
+            colors = CardDefaults.cardColors(containerColor = SurfaceWhite),
+            border = BorderStroke(1.dp, Border),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(
+                    text = if (language == AppLanguage.SW) "Shughuli za Hivi Karibuni" else "Recent Activity",
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = AuthPrimaryGreen
+                )
+
+                if (orders.isEmpty() && bookings.isEmpty() && lowStockItems.isEmpty()) {
+                    Text(
+                        text = if (language == AppLanguage.SW) {
+                            "Hakuna oda au tahadhari za hivi karibuni bado. Shiriki duka lako WhatsApp upate wateja!"
+                        } else {
+                            "No recent orders or alerts yet. Share your shop on WhatsApp to bring in your first customers!"
+                        },
+                        color = TextSecondary,
+                        fontSize = 13.sp
+                    )
+                } else {
+                    orders.take(3).forEach { order ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "${if (language == AppLanguage.SW) "Oda" else "Order"} #${order.id} • ${order.customerName}",
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 13.5.sp,
+                                    color = TextPrimary
+                                )
+                                Text(
+                                    text = "${FormattingUtils.formatTsh(order.totalAmount)} • ${order.orderStatus}",
+                                    fontSize = 12.sp,
+                                    color = TextSecondary
+                                )
+                            }
+                            TextButton(onClick = { onNavigateSection(OwnerSection.OrdersAndBookings) }) {
+                                Text(
+                                    text = if (language == AppLanguage.SW) "Fungua" else "View",
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = AuthPrimaryGreen
+                                )
+                            }
+                        }
+                        HorizontalDivider(color = Border)
+                    }
+
+                    lowStockItems.take(3).forEach { item ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "${if (language == AppLanguage.SW) "Stoo Ndogo" else "Low Stock"}: ${item.productName}",
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 13.5.sp,
+                                    color = ErrorRed
+                                )
+                                Text(
+                                    text = if (language == AppLanguage.SW) "Zimebaki ${item.availableQuantity} tu" else "Only ${item.availableQuantity} left",
+                                    fontSize = 12.sp,
+                                    color = TextSecondary
+                                )
+                            }
+                            TextButton(onClick = { onNavigateSection(OwnerSection.ProductsAndServices) }) {
+                                Text(
+                                    text = if (language == AppLanguage.SW) "Ongeza" else "Restock",
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = AuthPrimaryGreen
+                                )
+                            }
+                        }
+                        HorizontalDivider(color = Border)
+                    }
                 }
             }
         }
@@ -708,77 +1547,126 @@ private fun OwnerDashboardContent(
 }
 
 @Composable
-private fun RecentActivitySection(
-    orders: List<OrderDto>,
-    bookings: List<BookingDto>,
-    lowStockItems: List<BusinessProductDto>,
-    onNavigateSection: (OwnerSection) -> Unit
+private fun ShopSetupChecklistCard(
+    hasShopPhoto: Boolean,
+    hasFirstProduct: Boolean,
+    hasSharedWhatsApp: Boolean,
+    language: AppLanguage,
+    onAddPhotoClick: () -> Unit,
+    onAddFirstProductClick: () -> Unit,
+    onShareWhatsAppClick: () -> Unit
 ) {
-    Card(shape = RoundedCornerShape(12.dp), colors = CardDefaults.cardColors(containerColor = SurfaceWhite), modifier = Modifier.fillMaxWidth()) {
-        Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            Text("Recent Activity", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = PrimaryDeepBlue)
+    val completedCount = listOf(hasShopPhoto, hasFirstProduct, hasSharedWhatsApp).count { it }
+    val progress = completedCount / 3f
 
-            if (orders.isEmpty() && bookings.isEmpty() && lowStockItems.isEmpty()) {
-                Text("No recent activity.", color = TextSecondary, fontSize = 14.sp)
-            } else {
-                val recentOrders = orders.take(3)
-                recentOrders.forEach { order ->
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Column {
-                            Text("Order #${order.id}", fontWeight = FontWeight.Bold, fontSize = 14.sp)
-                            Text("Status: ${order.orderStatus}", fontSize = 12.sp, color = TextSecondary)
-                        }
-                        TextButton(onClick = { onNavigateSection(OwnerSection.OrdersAndBookings) }) {
-                            Text("View", fontSize = 12.sp)
-                        }
-                    }
-                    HorizontalDivider()
-                }
-
-                lowStockItems.take(3).forEach { item ->
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Column {
-                            Text("Low Stock: ${item.productName}", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = ErrorRed)
-                            Text("Only ${item.availableQuantity} left", fontSize = 12.sp, color = TextSecondary)
-                        }
-                        TextButton(onClick = { onNavigateSection(OwnerSection.MyCatalog) }) {
-                            Text("Restock", fontSize = 12.sp)
-                        }
-                    }
-                    HorizontalDivider()
+    Card(
+        shape = RoundedCornerShape(14.dp),
+        colors = CardDefaults.cardColors(containerColor = SurfaceWhite),
+        border = BorderStroke(1.5.dp, HighlightGold.copy(alpha = 0.7f)),
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = MtanavStrings.shopSetupChecklist(language),
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Black,
+                    color = AuthPrimaryGreen
+                )
+                Surface(shape = RoundedCornerShape(999.dp), color = HighlightGold.copy(alpha = 0.22f)) {
+                    Text(
+                        text = "$completedCount / 3",
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.Black,
+                        color = Warning,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp)
+                    )
                 }
             }
+
+            LinearProgressIndicator(
+                progress = { progress },
+                color = AuthPrimaryGreen,
+                trackColor = PrimaryLight,
+                modifier = Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(999.dp))
+            )
+
+            ChecklistStepRow(
+                title = MtanavStrings.checklistStepPhoto(language),
+                done = hasShopPhoto,
+                actionLabel = if (language == AppLanguage.SW) "Weka" else "Add",
+                onClick = onAddPhotoClick
+            )
+            ChecklistStepRow(
+                title = MtanavStrings.checklistStepFirstProduct(language),
+                done = hasFirstProduct,
+                actionLabel = if (language == AppLanguage.SW) "Ongeza" else "Add",
+                onClick = onAddFirstProductClick
+            )
+            ChecklistStepRow(
+                title = MtanavStrings.checklistStepShareWhatsApp(language),
+                done = hasSharedWhatsApp,
+                actionLabel = if (language == AppLanguage.SW) "Shiriki" else "Share",
+                onClick = onShareWhatsAppClick
+            )
         }
     }
 }
 
 @Composable
-@Suppress("UNUSED_PARAMETER")
-private fun QuickActionsSection(
-    business: BusinessDto?,
-    onNavigateSection: (OwnerSection) -> Unit,
-    onShare: () -> Unit,
-    onOpenPublicShop: ((Long) -> Unit)? = null
+private fun ChecklistStepRow(
+    title: String,
+    done: Boolean,
+    actionLabel: String,
+    onClick: () -> Unit
 ) {
-    Card(shape = RoundedCornerShape(12.dp), colors = CardDefaults.cardColors(containerColor = SurfaceWhite), modifier = Modifier.fillMaxWidth()) {
-        Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            Text("Quick Actions", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = PrimaryDeepBlue)
+    Surface(
+        shape = RoundedCornerShape(10.dp),
+        color = if (done) SuccessGreen.copy(alpha = 0.08f) else AppBackground,
+        border = BorderStroke(1.dp, if (done) SuccessGreen.copy(alpha = 0.3f) else Border),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(10.dp))
+            .clickable(enabled = !done) { onClick() }
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.weight(1f)
+            ) {
+                Icon(
+                    imageVector = if (done) MtanavIcons.CheckCircle else MtanavIcons.ArrowForward,
+                    contentDescription = null,
+                    tint = if (done) SuccessGreen else AuthPrimaryGreen,
+                    modifier = Modifier.size(18.dp)
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = title,
+                    fontSize = 13.sp,
+                    fontWeight = if (done) FontWeight.SemiBold else FontWeight.Bold,
+                    color = if (done) SuccessGreen else TextPrimary
+                )
+            }
 
-            Button(onClick = { onNavigateSection(OwnerSection.MyCatalog) }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = PrimaryDeepBlue)) {
-                Text("+ Add Listing")
-            }
-            Button(onClick = { onNavigateSection(OwnerSection.Promotions) }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = PrimaryBlue)) {
-                Text("Promotions & Marketing")
-            }
-            Button(onClick = { onNavigateSection(OwnerSection.Jobs) }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = ActionTeal)) {
-                Text("Manage Jobs")
-            }
-            Button(onClick = { onNavigateSection(OwnerSection.MyBusiness) }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = HighlightGold, contentColor = PrimaryDeepBlue)) {
-                Text("My Business")
-            }
-            if (business != null && onOpenPublicShop != null) {
-                OutlinedButton(onClick = { onOpenPublicShop(business.id) }, modifier = Modifier.fillMaxWidth()) {
-                    Text("Preview Shop")
+            if (!done) {
+                Surface(shape = RoundedCornerShape(8.dp), color = AuthPrimaryGreen) {
+                    Text(
+                        text = actionLabel,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = SurfaceWhite,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                    )
                 }
             }
         }
@@ -786,98 +1674,124 @@ private fun QuickActionsSection(
 }
 
 @Composable
-private fun ShopHealthSection(
-    business: BusinessDto?,
-    products: List<BusinessProductDto>,
-    services: List<BusinessServiceDto>
-) {
-    Card(shape = RoundedCornerShape(12.dp), colors = CardDefaults.cardColors(containerColor = SurfaceWhite), modifier = Modifier.fillMaxWidth()) {
-        Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            Text("Shop Health", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = PrimaryDeepBlue)
-
-            var score = 100
-            val issues = mutableListOf<String>()
-
-            if (business?.imageUrls.isNullOrEmpty()) { score -= 20; issues.add("Missing shop photos") }
-            if (products.isEmpty() && services.isEmpty()) { score -= 30; issues.add("No active listings") }
-            if (business?.address.isNullOrBlank()) { score -= 10; issues.add("Missing address") }
-
-            Text("Profile Completeness: $score%", fontWeight = FontWeight.Bold, fontSize = 24.sp, color = if (score > 70) SuccessGreen else ErrorRed)
-
-            if (issues.isNotEmpty()) {
-                Text("To improve:", fontSize = 14.sp, fontWeight = FontWeight.Bold)
-                issues.forEach { issue ->
-                    Text("• $issue", fontSize = 12.sp, color = TextSecondary)
-                }
-            } else {
-                Text("Your shop is in great shape!", color = SuccessGreen, fontSize = 14.sp)
-            }
-        }
-    }
-}
-
-
-@Composable
-private fun OwnerKpiCard(
+private fun OwnerCompactStatCard(
     title: String,
     value: String,
     subtitle: String,
-    color: Color,
+    accentColor: Color,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     Card(
         shape = RoundedCornerShape(12.dp),
         colors = CardDefaults.cardColors(containerColor = SurfaceWhite),
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
-        modifier = modifier.clickable { onClick() }
+        border = BorderStroke(1.dp, Border),
+        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+        modifier = modifier
+            .clip(RoundedCornerShape(12.dp))
+            .clickable { onClick() }
     ) {
-        Column(modifier = Modifier.padding(16.dp)) {
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Text(title, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = TextSecondary)
-                Box(modifier = Modifier.size(8.dp).clip(RoundedCornerShape(percent = 50)).background(color))
+        Column(modifier = Modifier.padding(12.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = title,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = TextSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+                Spacer(modifier = Modifier.width(4.dp))
+                Box(modifier = Modifier.size(8.dp).clip(CircleShape).background(accentColor))
             }
             Spacer(modifier = Modifier.height(6.dp))
-            Text(value, fontSize = 18.sp, fontWeight = FontWeight.Black, color = TextPrimary)
+            Text(
+                text = value,
+                fontSize = 17.sp,
+                fontWeight = FontWeight.Black,
+                color = TextPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
             Spacer(modifier = Modifier.height(2.dp))
-            Text(subtitle, fontSize = 11.sp, color = TextSecondary)
+            Text(
+                text = subtitle,
+                fontSize = 10.5.sp,
+                color = TextSecondary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
         }
     }
 }
 
 // ==========================================
-// 2. MY CATALOG — UNIFIED PRODUCT & SERVICE MANAGEMENT
+// 2. PRODUCTS & SERVICES + ULTRA-FAST 10-SECOND ADD FORM
 // ==========================================
 
 @Composable
-private fun OwnerCatalogContent(
+private fun OwnerProductsAndServicesContent(
     products: List<BusinessProductDto>,
     services: List<BusinessServiceDto>,
     business: BusinessDto?,
+    openAddRequestToken: Int,
+    language: AppLanguage,
     repository: MtanavRepository,
-    onRefreshData: () -> Unit
+    onRefreshData: () -> Unit,
+    onMessageChanged: (String?) -> Unit
 ) {
-    var selectedTab by remember { mutableStateOf("ALL") }
+    var selectedFilter by remember { mutableStateOf("ALL") }
     var showCreateModal by remember { mutableStateOf(false) }
 
+    // 10-Second Form Essentials
     var listingType by remember { mutableStateOf("PRODUCT") }
+    var photoDataUrl by remember { mutableStateOf<String?>(null) }
+    var photoSizeKb by remember { mutableStateOf<Int?>(null) }
     var nameInput by remember { mutableStateOf("") }
-    var categoryInput by remember { mutableStateOf("General") }
     var priceInput by remember { mutableStateOf("") }
     var negotiableInput by remember { mutableStateOf(false) }
-    var descInput by remember { mutableStateOf("") }
-    var buyerInstructionsInput by remember { mutableStateOf("") }
-    
-    // Multiple item photos (up to 5)
-    var photoInput by remember { mutableStateOf("") }
-    var itemPhotoUrls by remember { mutableStateOf<List<String>>(emptyList()) }
+    var selectedCategory by remember { mutableStateOf(MtanavTaxonomy.BroadProductCategories.first().nameEn) }
+    var categoryMenuExpanded by remember { mutableStateOf(false) }
 
+    // Collapsible More Details (Optional)
+    var showMoreDetails by remember { mutableStateOf(false) }
     var stockQtyInput by remember { mutableStateOf("50") }
     var durationMinutesInput by remember { mutableStateOf("60") }
+    var descInput by remember { mutableStateOf("") }
+    var deliveryFeeInput by remember { mutableStateOf("") }
+    var formError by remember { mutableStateOf<String?>(null) }
 
     val coroutineScope = rememberCoroutineScope()
 
-    val filteredProducts = when (selectedTab) {
+    fun resetAndOpenCreateModal() {
+        listingType = "PRODUCT"
+        photoDataUrl = null
+        photoSizeKb = null
+        nameInput = ""
+        priceInput = ""
+        negotiableInput = false
+        selectedCategory = MtanavTaxonomy.BroadProductCategories.first().nameEn
+        showMoreDetails = false
+        stockQtyInput = "50"
+        durationMinutesInput = "60"
+        descInput = ""
+        deliveryFeeInput = ""
+        formError = null
+        showCreateModal = true
+    }
+
+    LaunchedEffect(openAddRequestToken) {
+        if (openAddRequestToken > 0) {
+            resetAndOpenCreateModal()
+        }
+    }
+
+    val filteredProducts = when (selectedFilter) {
         "PRODUCTS" -> products
         "LOW_STOCK" -> products.filter { it.availableQuantity in 1..5 && it.availabilityStatus != "OUT_OF_STOCK" }
         "OUT_OF_STOCK" -> products.filter { it.availableQuantity <= 0 || it.availabilityStatus == "OUT_OF_STOCK" }
@@ -885,75 +1799,126 @@ private fun OwnerCatalogContent(
         else -> products
     }
 
-    val filteredServices = when (selectedTab) {
+    val filteredServices = when (selectedFilter) {
         "SERVICES" -> services
-        "PRODUCTS" -> emptyList()
-        "LOW_STOCK" -> emptyList()
-        "OUT_OF_STOCK" -> emptyList()
+        "PRODUCTS", "LOW_STOCK", "OUT_OF_STOCK" -> emptyList()
         else -> services
     }
 
-    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Column {
-                Text("UNIFIED CATALOGUE MANAGEMENT", fontSize = 14.sp, fontWeight = FontWeight.Black, color = PrimaryDeepBlue, letterSpacing = 0.5.sp)
-                Text("${products.size} Products • ${services.size} Services active", fontSize = 12.sp, color = TextSecondary)
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = MtanavStrings.myProductsAndServices(language),
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.Black,
+                    color = AuthPrimaryGreen
+                )
+                Text(
+                    text = if (language == AppLanguage.SW) {
+                        "Bidhaa ${products.size} • Huduma ${services.size}"
+                    } else {
+                        "${products.size} Products • ${services.size} Services"
+                    },
+                    fontSize = 12.sp,
+                    color = TextSecondary
+                )
             }
 
             Button(
-                onClick = { showCreateModal = true },
-                colors = ButtonDefaults.buttonColors(containerColor = PrimaryDeepBlue),
-                shape = RoundedCornerShape(8.dp),
-                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp)
+                onClick = { resetAndOpenCreateModal() },
+                colors = ButtonDefaults.buttonColors(containerColor = AuthPrimaryGreen),
+                shape = RoundedCornerShape(10.dp),
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
             ) {
-                Icon(MtanavIcons.Add, contentDescription = null, tint = SurfaceWhite, modifier = Modifier.size(14.dp))
-                Spacer(modifier = Modifier.width(6.dp))
-                Text("+ Add Listing", fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                Icon(MtanavIcons.Add, contentDescription = null, tint = HighlightGold, modifier = Modifier.size(16.dp))
+                Spacer(modifier = Modifier.width(5.dp))
+                Text(
+                    text = MtanavStrings.addProductOrService(language),
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 12.sp,
+                    maxLines = 1
+                )
             }
         }
 
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+        // Scrollable mobile-friendly filter pills
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
+        ) {
             listOf(
-                "ALL" to "All Items (${products.size + services.size})",
-                "PRODUCTS" to "Products (${products.size})",
-                "SERVICES" to "Services (${services.size})",
-                "LOW_STOCK" to "Low Stock (${products.count { it.availableQuantity in 1..5 }})",
-                "OUT_OF_STOCK" to "Out of Stock (${products.count { it.availableQuantity <= 0 }})"
+                "ALL" to (if (language == AppLanguage.SW) "Zote (${products.size + services.size})" else "All (${products.size + services.size})"),
+                "PRODUCTS" to (if (language == AppLanguage.SW) "Bidhaa (${products.size})" else "Products (${products.size})"),
+                "SERVICES" to (if (language == AppLanguage.SW) "Huduma (${services.size})" else "Services (${services.size})"),
+                "LOW_STOCK" to (if (language == AppLanguage.SW) "Stoo Ndogo (${products.count { it.availableQuantity in 1..5 }})" else "Low Stock (${products.count { it.availableQuantity in 1..5 }})"),
+                "OUT_OF_STOCK" to (if (language == AppLanguage.SW) "Zimeisha (${products.count { it.availableQuantity <= 0 }})" else "Out of Stock (${products.count { it.availableQuantity <= 0 }})")
             ).forEach { (tabKey, tabLabel) ->
-                val isSelected = selectedTab == tabKey
-                Button(
-                    onClick = { selectedTab = tabKey },
-                    colors = ButtonDefaults.buttonColors(containerColor = if (isSelected) PrimaryDeepBlue else SurfaceWhite, contentColor = if (isSelected) SurfaceWhite else TextPrimary),
-                    border = if (!isSelected) BorderStroke(1.dp, Color(0xFFCBD5E1)) else null,
-                    shape = RoundedCornerShape(8.dp),
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                val isSelected = selectedFilter == tabKey
+                Surface(
+                    shape = RoundedCornerShape(999.dp),
+                    color = if (isSelected) AuthPrimaryGreen else SurfaceWhite,
+                    border = if (!isSelected) BorderStroke(1.dp, Border) else null,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(999.dp))
+                        .clickable { selectedFilter = tabKey }
                 ) {
-                    Text(tabLabel, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    Text(
+                        text = tabLabel,
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = if (isSelected) SurfaceWhite else TextPrimary,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
+                    )
                 }
             }
         }
 
-        // Empty state replaced broken ▯ with Lucide SVG Icon
         if (products.isEmpty() && services.isEmpty()) {
             Card(
                 shape = RoundedCornerShape(14.dp),
                 colors = CardDefaults.cardColors(containerColor = SurfaceWhite),
-                elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+                border = BorderStroke(1.dp, Border),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(
-                    modifier = Modifier.padding(32.dp).fillMaxWidth(),
+                    modifier = Modifier.padding(28.dp).fillMaxWidth(),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    Icon(MtanavIcons.ShoppingBag, contentDescription = null, tint = PrimaryDeepBlue, modifier = Modifier.size(48.dp))
+                    Icon(MtanavIcons.ShoppingBag, contentDescription = null, tint = AuthPrimaryGreen, modifier = Modifier.size(44.dp))
                     Spacer(modifier = Modifier.height(10.dp))
-                    Text("No listings in your catalog yet", fontSize = 17.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
+                    Text(
+                        text = if (language == AppLanguage.SW) "Bado hujaongeza bidhaa au huduma" else "No products or services yet",
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = TextPrimary,
+                        textAlign = TextAlign.Center
+                    )
                     Spacer(modifier = Modifier.height(6.dp))
-                    Text("Get discovered by local buyers instantly! Add your physical products or service packages.", fontSize = 13.sp, color = TextSecondary, textAlign = TextAlign.Center)
+                    Text(
+                        text = if (language == AppLanguage.SW) {
+                            "Ongeza bidhaa yako ya kwanza ndani ya sekunde 10 wateja wakuone kwenye ramani."
+                        } else {
+                            "Add your first item in 10 seconds so nearby customers can find your shop."
+                        },
+                        fontSize = 12.5.sp,
+                        color = TextSecondary,
+                        textAlign = TextAlign.Center
+                    )
+                    Spacer(modifier = Modifier.height(14.dp))
+                    Button(
+                        onClick = { resetAndOpenCreateModal() },
+                        colors = ButtonDefaults.buttonColors(containerColor = AuthPrimaryGreen),
+                        shape = RoundedCornerShape(10.dp)
+                    ) {
+                        Icon(MtanavIcons.Add, contentDescription = null, tint = HighlightGold, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(MtanavStrings.addProductOrService(language), fontWeight = FontWeight.Bold)
+                    }
                 }
             }
         } else {
@@ -961,37 +1926,76 @@ private fun OwnerCatalogContent(
                 val isOutOfStock = p.availableQuantity <= 0 || p.availabilityStatus == "OUT_OF_STOCK"
                 val isLowStock = p.availableQuantity in 1..5 && !isOutOfStock
                 val statusLabel = when {
-                    isOutOfStock -> "OUT OF STOCK"
-                    isLowStock -> "LOW STOCK (${p.availableQuantity})"
-                    else -> "IN STOCK (${p.availableQuantity})"
+                    isOutOfStock -> if (language == AppLanguage.SW) "IMEISHA" else "OUT OF STOCK"
+                    isLowStock -> if (language == AppLanguage.SW) "ZIMEBAKI ${p.availableQuantity}" else "LOW (${p.availableQuantity})"
+                    else -> if (language == AppLanguage.SW) "INAPATIKANA (${p.availableQuantity})" else "IN STOCK (${p.availableQuantity})"
                 }
                 val statusColor = when {
                     isOutOfStock -> ErrorRed
-                    isLowStock -> PrimaryDeepBlue
+                    isLowStock -> Warning
                     else -> SuccessGreen
                 }
 
                 Card(
                     shape = RoundedCornerShape(12.dp),
                     colors = CardDefaults.cardColors(containerColor = SurfaceWhite),
-                    elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+                    border = BorderStroke(1.dp, Border),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Column(modifier = Modifier.padding(16.dp)) {
-                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.Top) {
+                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            AppImage(
+                                imageUrl = p.imageUrl,
+                                fallbackIcon = "📦",
+                                categoryType = "PRODUCT",
+                                modifier = Modifier.size(56.dp),
+                                shape = RoundedCornerShape(10.dp)
+                            )
                             Column(modifier = Modifier.weight(1f)) {
-                                Text(p.productName, fontWeight = FontWeight.Black, fontSize = 16.sp, color = TextPrimary)
-                                Text("Physical Product • SKU: ${p.sku ?: "MTN-${p.id}"}", fontSize = 12.sp, color = TextSecondary)
+                                Text(p.productName, fontWeight = FontWeight.Bold, fontSize = 15.sp, color = TextPrimary)
+                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Text(
+                                        text = FormattingUtils.formatTsh(p.price),
+                                        fontWeight = FontWeight.Black,
+                                        color = ActionTeal,
+                                        fontSize = 14.5.sp
+                                    )
+                                    if (p.isNegotiable) {
+                                        Surface(shape = RoundedCornerShape(6.dp), color = HighlightGold.copy(alpha = 0.2f)) {
+                                            Text(
+                                                text = if (language == AppLanguage.SW) "Maelewano" else "Negotiable",
+                                                fontSize = 10.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = Warning,
+                                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                            )
+                                        }
+                                    }
+                                }
+                                p.category?.takeIf { it.isNotBlank() }?.let { cat ->
+                                    Text(cat, fontSize = 11.5.sp, color = TextSecondary)
+                                }
                             }
-                            Surface(shape = RoundedCornerShape(6.dp), color = statusColor.copy(alpha = 0.15f)) {
-                                Text(statusLabel, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = statusColor, modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp))
+                            Surface(shape = RoundedCornerShape(6.dp), color = statusColor.copy(alpha = 0.14f)) {
+                                Text(
+                                    text = statusLabel,
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = statusColor,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                )
                             }
                         }
 
-                        Spacer(modifier = Modifier.height(10.dp))
-                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                            Text(FormattingUtils.formatTsh(kotlin.math.round(p.price).toDouble()), fontWeight = FontWeight.Black, color = ActionTeal, fontSize = 16.sp)
-
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.End,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
                             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                 OutlinedButton(
                                     onClick = {
@@ -1010,9 +2014,10 @@ private fun OwnerCatalogContent(
                                             onRefreshData()
                                         }
                                     },
-                                    shape = RoundedCornerShape(6.dp),
-                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
-                                ) { Text("-1 Stock", fontSize = 10.sp) }
+                                    shape = RoundedCornerShape(8.dp),
+                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                                    modifier = Modifier.height(32.dp)
+                                ) { Text("-1", fontSize = 11.sp, fontWeight = FontWeight.Bold) }
 
                                 OutlinedButton(
                                     onClick = {
@@ -1031,9 +2036,10 @@ private fun OwnerCatalogContent(
                                             onRefreshData()
                                         }
                                     },
-                                    shape = RoundedCornerShape(6.dp),
-                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
-                                ) { Text("+1 Stock", fontSize = 10.sp) }
+                                    shape = RoundedCornerShape(8.dp),
+                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                                    modifier = Modifier.height(32.dp)
+                                ) { Text("+1", fontSize = 11.sp, fontWeight = FontWeight.Bold) }
 
                                 Button(
                                     onClick = {
@@ -1043,9 +2049,10 @@ private fun OwnerCatalogContent(
                                         }
                                     },
                                     colors = ButtonDefaults.buttonColors(containerColor = ErrorRed),
-                                    shape = RoundedCornerShape(6.dp),
-                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
-                                ) { Text("Delete", fontSize = 10.sp) }
+                                    shape = RoundedCornerShape(8.dp),
+                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                                    modifier = Modifier.height(32.dp)
+                                ) { Text(if (language == AppLanguage.SW) "Futa" else "Delete", fontSize = 11.sp, fontWeight = FontWeight.Bold) }
                             }
                         }
                     }
@@ -1056,162 +2063,354 @@ private fun OwnerCatalogContent(
                 Card(
                     shape = RoundedCornerShape(12.dp),
                     colors = CardDefaults.cardColors(containerColor = SurfaceWhite),
-                    elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+                    border = BorderStroke(1.dp, Border),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Column(modifier = Modifier.padding(16.dp)) {
-                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.Top) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(s.serviceName, fontWeight = FontWeight.Black, fontSize = 16.sp, color = TextPrimary)
-                                Text("Service Package • Duration: ${s.durationMinutes} mins", fontSize = 12.sp, color = TextSecondary)
-                            }
-                            Surface(shape = RoundedCornerShape(6.dp), color = SuccessGreen.copy(alpha = 0.15f)) {
-                                Text("AVAILABLE", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = SuccessGreen, modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp))
-                            }
+                    Row(
+                        modifier = Modifier.padding(14.dp).fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        AppImage(
+                            imageUrl = s.serviceIcon,
+                            fallbackIcon = "🔧",
+                            categoryType = "SERVICE",
+                            modifier = Modifier.size(56.dp),
+                            shape = RoundedCornerShape(10.dp)
+                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(s.serviceName, fontWeight = FontWeight.Bold, fontSize = 15.sp, color = TextPrimary)
+                            Text(FormattingUtils.formatTsh(s.price), fontWeight = FontWeight.Black, color = ActionTeal, fontSize = 14.5.sp)
+                            Text(
+                                text = if (language == AppLanguage.SW) "Huduma • Dakika ${s.durationMinutes}" else "Service • ${s.durationMinutes} mins",
+                                fontSize = 11.5.sp,
+                                color = TextSecondary
+                            )
                         }
-
-                        Spacer(modifier = Modifier.height(10.dp))
-                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                            Text(FormattingUtils.formatTsh(kotlin.math.round(s.price).toDouble()), fontWeight = FontWeight.Black, color = ActionTeal, fontSize = 16.sp)
-
-                            Button(
-                                onClick = {
-                                    coroutineScope.launch {
-                                        repository.deleteService(s.id)
-                                        onRefreshData()
-                                    }
-                                },
-                                colors = ButtonDefaults.buttonColors(containerColor = ErrorRed),
-                                shape = RoundedCornerShape(6.dp),
-                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
-                            ) { Text("Delete Service", fontSize = 10.sp) }
-                        }
+                        Button(
+                            onClick = {
+                                coroutineScope.launch {
+                                    repository.deleteService(s.id)
+                                    onRefreshData()
+                                }
+                            },
+                            colors = ButtonDefaults.buttonColors(containerColor = ErrorRed),
+                            shape = RoundedCornerShape(8.dp),
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                            modifier = Modifier.height(32.dp)
+                        ) { Text(if (language == AppLanguage.SW) "Futa" else "Delete", fontSize = 11.sp, fontWeight = FontWeight.Bold) }
                     }
                 }
             }
         }
 
-        // CREATE/EDIT LISTING MODAL WITH UP TO 5 ITEM PHOTOS
+        // ULTRA-FAST 10-SECOND ADD PRODUCT / SERVICE MODAL
         if (showCreateModal) {
+            val categoryOptions = if (listingType == "PRODUCT") {
+                MtanavTaxonomy.BroadProductCategories
+            } else {
+                MtanavTaxonomy.BroadServiceCategories
+            }
+
             AlertDialog(
                 onDismissRequest = { showCreateModal = false },
-                title = { Text("Create New Listing (Catalog)", fontSize = 16.sp, fontWeight = FontWeight.Bold) },
+                title = {
+                    Text(
+                        text = MtanavStrings.addProductOrService(language),
+                        fontSize = 17.sp,
+                        fontWeight = FontWeight.Black,
+                        color = AuthPrimaryGreen
+                    )
+                },
                 text = {
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Button(
-                                onClick = { listingType = "PRODUCT" },
-                                colors = ButtonDefaults.buttonColors(containerColor = if (listingType == "PRODUCT") PrimaryDeepBlue else Color.LightGray),
-                                modifier = Modifier.weight(1f)
-                            ) { Text("Physical Product") }
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                        modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState())
+                    ) {
+                        // Product / Service quick switch
+                        OwnerSubTabBar(
+                            tabs = listOf(
+                                MtanavStrings.products(language),
+                                MtanavStrings.services(language)
+                            ),
+                            selectedIndex = if (listingType == "PRODUCT") 0 else 1,
+                            onSelect = { idx ->
+                                val nextType = if (idx == 0) "PRODUCT" else "SERVICE"
+                                if (nextType != listingType) {
+                                    listingType = nextType
+                                    selectedCategory = if (nextType == "PRODUCT") {
+                                        MtanavTaxonomy.BroadProductCategories.first().nameEn
+                                    } else {
+                                        MtanavTaxonomy.BroadServiceCategories.first().nameEn
+                                    }
+                                }
+                            }
+                        )
 
-                            Button(
-                                onClick = { listingType = "SERVICE" },
-                                colors = ButtonDefaults.buttonColors(containerColor = if (listingType == "SERVICE") PrimaryDeepBlue else Color.LightGray),
-                                modifier = Modifier.weight(1f)
-                            ) { Text("Service Package") }
-                        }
+                        // 1. Photo (Camera / Gallery upload with instant preview & compression)
+                        PhotoUploadField(
+                            photoUrl = photoDataUrl,
+                            sizeKb = photoSizeKb,
+                            label = if (language == AppLanguage.SW) "1. Picha" else "1. Photo",
+                            language = language,
+                            onPhotoPicked = { picked ->
+                                photoDataUrl = picked.dataUrl
+                                photoSizeKb = picked.sizeKb
+                            },
+                            onRemovePhoto = {
+                                photoDataUrl = null
+                                photoSizeKb = null
+                            }
+                        )
 
-                        OutlinedTextField(value = nameInput, onValueChange = { nameInput = it }, label = { Text("Item Name") }, placeholder = { Text("e.g. Premium Rice 25kg / Plumbing Repair") }, modifier = Modifier.fillMaxWidth())
-                        OutlinedTextField(value = categoryInput, onValueChange = { categoryInput = it }, label = { Text("Category / Subcategory") }, placeholder = { Text("e.g. Groceries / Home Maintenance") }, modifier = Modifier.fillMaxWidth())
-                        OutlinedTextField(value = priceInput, onValueChange = { priceInput = it }, label = { Text("Price (TZS)") }, placeholder = { Text("e.g. 45000") }, modifier = Modifier.fillMaxWidth())
+                        // 2. Name
+                        OutlinedTextField(
+                            value = nameInput,
+                            onValueChange = {
+                                nameInput = it
+                                formError = null
+                            },
+                            label = { Text(if (language == AppLanguage.SW) "2. Jina la Bidhaa / Huduma" else "2. Name") },
+                            placeholder = {
+                                Text(
+                                    if (listingType == "PRODUCT") {
+                                        if (language == AppLanguage.SW) "mf. Chaja ya iPhone 13" else "e.g. iPhone 13 Charger"
+                                    } else {
+                                        if (language == AppLanguage.SW) "mf. Kuosha Gari Kamili" else "e.g. Full Car Wash"
+                                    }
+                                )
+                            },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
 
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Checkbox(checked = negotiableInput, onCheckedChange = { negotiableInput = it })
-                            Text("Negotiable Price (Bei ya Maelewano)")
-                        }
+                        // 3. Price (TSh) + Quick Negotiable toggle
+                        OutlinedTextField(
+                            value = priceInput,
+                            onValueChange = { raw ->
+                                if (raw.isEmpty() || raw.all { it.isDigit() || it == ',' }) {
+                                    priceInput = raw
+                                    formError = null
+                                }
+                            },
+                            label = { Text(if (language == AppLanguage.SW) "3. Bei (TSh)" else "3. Price (TSh)") },
+                            placeholder = { Text("e.g. 25,000") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
 
-                        OutlinedTextField(value = descInput, onValueChange = { descInput = it }, label = { Text("Description") }, placeholder = { Text("Detailed product or service specifications...") }, minLines = 2, modifier = Modifier.fillMaxWidth())
-                        OutlinedTextField(value = buyerInstructionsInput, onValueChange = { buyerInstructionsInput = it }, label = { Text("Buyer Instructions (Optional)") }, placeholder = { Text("Pickup instructions or booking requirements...") }, modifier = Modifier.fillMaxWidth())
-
-                        // Item Photos (Up to 5 images)
-                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text("Item Photos (${itemPhotoUrls.size} / 5)", fontWeight = FontWeight.Bold, fontSize = 12.sp)
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-                                OutlinedTextField(
-                                    value = photoInput,
-                                    onValueChange = { photoInput = it },
-                                    label = { Text("Photo URL") },
-                                    placeholder = { Text("https://...") },
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = if (negotiableInput) HighlightGold.copy(alpha = 0.16f) else AppBackground,
+                            border = BorderStroke(1.dp, if (negotiableInput) HighlightGold else Border),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(10.dp))
+                                .clickable { negotiableInput = !negotiableInput }
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = MtanavStrings.negotiablePriceLabel(language),
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = TextPrimary,
                                     modifier = Modifier.weight(1f)
                                 )
-                                Button(
-                                    onClick = {
-                                        if (photoInput.isNotBlank() && itemPhotoUrls.size < 5) {
-                                            itemPhotoUrls = itemPhotoUrls + photoInput.trim()
-                                            photoInput = ""
-                                        }
-                                    },
-                                    enabled = itemPhotoUrls.size < 5 && photoInput.isNotBlank(),
-                                    colors = ButtonDefaults.buttonColors(containerColor = PrimaryBlue)
-                                ) { Text("Add") }
+                                Switch(
+                                    checked = negotiableInput,
+                                    onCheckedChange = { negotiableInput = it }
+                                )
+                            }
+                        }
+
+                        // 4. Category (Simple Dropdown)
+                        Box(modifier = Modifier.fillMaxWidth()) {
+                            val selectedDisplay = categoryOptions.firstOrNull { it.nameEn == selectedCategory }?.label(language) ?: selectedCategory
+                            OutlinedButton(
+                                onClick = { categoryMenuExpanded = true },
+                                shape = RoundedCornerShape(8.dp),
+                                border = BorderStroke(1.dp, Border),
+                                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 14.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column {
+                                        Text(
+                                            text = if (language == AppLanguage.SW) "4. Kundi (Category)" else "4. Category",
+                                            fontSize = 11.sp,
+                                            color = TextSecondary
+                                        )
+                                        Text(
+                                            text = selectedDisplay,
+                                            fontSize = 14.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = TextPrimary
+                                        )
+                                    }
+                                    Icon(MtanavIcons.FilterList, contentDescription = null, tint = AuthPrimaryGreen, modifier = Modifier.size(18.dp))
+                                }
                             }
 
-                            if (itemPhotoUrls.isNotEmpty()) {
-                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
-                                    itemPhotoUrls.forEachIndexed { index, url ->
-                                        Box(modifier = Modifier.size(54.dp).clip(RoundedCornerShape(6.dp))) {
-                                            tz.mtanav.ui.components.AppImage(imageUrl = url, fallbackIcon = "📦", categoryType = "PRODUCT", modifier = Modifier.fillMaxSize())
-                                            IconButton(
-                                                onClick = { itemPhotoUrls = itemPhotoUrls.filterIndexed { i, _ -> i != index } },
-                                                modifier = Modifier.align(Alignment.TopEnd).size(20.dp)
-                                            ) {
-                                                Surface(shape = RoundedCornerShape(percent = 50), color = ErrorRed) {
-                                                    Text("×", color = SurfaceWhite, fontSize = 11.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxSize())
-                                                }
-                                            }
+                            DropdownMenu(
+                                expanded = categoryMenuExpanded,
+                                onDismissRequest = { categoryMenuExpanded = false }
+                            ) {
+                                categoryOptions.forEach { cat ->
+                                    DropdownMenuItem(
+                                        text = { Text(cat.label(language), fontWeight = FontWeight.Medium) },
+                                        onClick = {
+                                            selectedCategory = cat.nameEn
+                                            categoryMenuExpanded = false
                                         }
-                                    }
+                                    )
                                 }
                             }
                         }
 
-                        if (listingType == "PRODUCT") {
-                            OutlinedTextField(value = stockQtyInput, onValueChange = { stockQtyInput = it }, label = { Text("Stock Quantity") }, placeholder = { Text("e.g. 50") }, modifier = Modifier.fillMaxWidth())
-                        } else {
-                            OutlinedTextField(value = durationMinutesInput, onValueChange = { durationMinutesInput = it }, label = { Text("Estimated Duration (Minutes)") }, placeholder = { Text("e.g. 60") }, modifier = Modifier.fillMaxWidth())
+                        // Collapsible "More Details (Optional)" toggle
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = PrimaryLight.copy(alpha = 0.5f),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(10.dp))
+                                .clickable { showMoreDetails = !showMoreDetails }
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = MtanavStrings.moreDetailsOptional(language),
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = AuthPrimaryGreen
+                                )
+                                Text(
+                                    text = if (showMoreDetails) "▲" else "▼",
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = AuthPrimaryGreen
+                                )
+                            }
+                        }
+
+                        if (showMoreDetails) {
+                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                if (listingType == "PRODUCT") {
+                                    OutlinedTextField(
+                                        value = stockQtyInput,
+                                        onValueChange = { if (it.isEmpty() || it.all { c -> c.isDigit() }) stockQtyInput = it },
+                                        label = { Text(if (language == AppLanguage.SW) "Idadi Stooni (Stock)" else "Stock Count") },
+                                        placeholder = { Text("50") },
+                                        singleLine = true,
+                                        modifier = Modifier.fillMaxWidth()
+                                    )
+                                    OutlinedTextField(
+                                        value = deliveryFeeInput,
+                                        onValueChange = { if (it.isEmpty() || it.all { c -> c.isDigit() || c == ',' }) deliveryFeeInput = it },
+                                        label = { Text(if (language == AppLanguage.SW) "Gharama ya Usafiri (TSh)" else "Delivery Fee (TSh)") },
+                                        placeholder = { Text("e.g. 3,000") },
+                                        singleLine = true,
+                                        modifier = Modifier.fillMaxWidth()
+                                    )
+                                } else {
+                                    OutlinedTextField(
+                                        value = durationMinutesInput,
+                                        onValueChange = { if (it.isEmpty() || it.all { c -> c.isDigit() }) durationMinutesInput = it },
+                                        label = { Text(if (language == AppLanguage.SW) "Muda wa Huduma (Dakika)" else "Estimated Duration (Minutes)") },
+                                        placeholder = { Text("60") },
+                                        singleLine = true,
+                                        modifier = Modifier.fillMaxWidth()
+                                    )
+                                }
+
+                                OutlinedTextField(
+                                    value = descInput,
+                                    onValueChange = { descInput = it },
+                                    label = { Text(if (language == AppLanguage.SW) "Maelezo Mafupi" else "Description") },
+                                    minLines = 2,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                            }
+                        }
+
+                        formError?.let { err ->
+                            Text(err, fontSize = 12.sp, color = ErrorRed, fontWeight = FontWeight.Bold)
                         }
                     }
                 },
                 confirmButton = {
                     Button(
                         onClick = {
+                            val trimmedName = nameInput.trim()
+                            val parsedPrice = priceInput.replace(",", "").toDoubleOrNull()
+                            if (trimmedName.isBlank()) {
+                                formError = if (language == AppLanguage.SW) "Tafadhali weka jina." else "Please enter a name."
+                                return@Button
+                            }
+                            if (parsedPrice == null || parsedPrice <= 0.0) {
+                                formError = if (language == AppLanguage.SW) "Tafadhali weka bei sahihi (TSh)." else "Please enter a valid price (TSh)."
+                                return@Button
+                            }
+
                             coroutineScope.launch {
                                 business?.let { b ->
-                                    val coverImg = itemPhotoUrls.firstOrNull()
                                     if (listingType == "PRODUCT") {
                                         repository.createProduct(
                                             businessId = b.id,
                                             businessName = b.name,
-                                            name = nameInput,
-                                            description = descInput,
-                                            price = priceInput.toDoubleOrNull() ?: 10000.0,
+                                            name = trimmedName,
+                                            description = descInput.trim(),
+                                            price = parsedPrice,
                                             stock = stockQtyInput.toIntOrNull() ?: 50,
                                             variants = emptyList(),
                                             isNegotiable = negotiableInput,
-                                            imageUrl = coverImg
+                                            imageUrl = photoDataUrl,
+                                            category = selectedCategory,
+                                            deliveryFee = deliveryFeeInput.replace(",", "").toDoubleOrNull()
                                         )
                                     } else {
                                         repository.createService(
                                             businessId = b.id,
                                             businessName = b.name,
-                                            name = nameInput,
-                                            description = descInput,
-                                            price = priceInput.toDoubleOrNull() ?: 20000.0,
+                                            name = trimmedName,
+                                            description = descInput.trim(),
+                                            price = parsedPrice,
                                             durationMinutes = durationMinutesInput.toIntOrNull() ?: 60,
-                                            serviceIcon = coverImg
+                                            serviceIcon = photoDataUrl
                                         )
                                     }
                                     showCreateModal = false
+                                    onMessageChanged(
+                                        if (language == AppLanguage.SW) "\"$trimmedName\" imeongezwa dukani!" else "\"$trimmedName\" added to your shop!"
+                                    )
                                     onRefreshData()
                                 }
                             }
                         },
-                        colors = ButtonDefaults.buttonColors(containerColor = PrimaryDeepBlue)
-                    ) { Text("Save & Publish Listing", fontWeight = FontWeight.Bold) }
+                        colors = ButtonDefaults.buttonColors(containerColor = AuthPrimaryGreen),
+                        shape = RoundedCornerShape(10.dp)
+                    ) {
+                        Text(
+                            text = if (language == AppLanguage.SW) "Hifadhi" else "Save & Publish",
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
                 },
                 dismissButton = {
-                    TextButton(onClick = { showCreateModal = false }) { Text("Cancel") }
+                    TextButton(onClick = { showCreateModal = false }) {
+                        Text(MtanavStrings.cancelAction(language))
+                    }
                 }
             )
         }
@@ -1219,1168 +2418,403 @@ private fun OwnerCatalogContent(
 }
 
 // ==========================================
-// 3. MY BUSINESS — EXPLICIT SAVING & REAL PHOTO UPLOADS
+// 3. ORDERS & BOOKINGS (ONE-TAP WHATSAPP, CALL & SIMPLE STATUS)
 // ==========================================
 
 @Composable
-@Suppress("UNUSED_PARAMETER")
-private fun OwnerBusinessDetailsContent(
-    business: BusinessDto?,
-    photoUsage: PhotoUsageDto?,
-    productsCount: Int,
-    servicesCount: Int,
-    locationNavigator: LocationNavigator,
-    repository: MtanavRepository,
-    onPhotosUpdated: () -> Unit,
-    onProfileSaved: () -> Unit
-) {
-    var shopName by remember(business) { mutableStateOf(business?.name ?: "") }
-    var shopTagline by remember(business) { mutableStateOf(business?.description ?: "") }
-    var shopAddress by remember(business) { mutableStateOf(business?.address ?: "") }
-    var districtInput by remember(business) { mutableStateOf(business?.city ?: "Kinondoni, Dar es Salaam") }
-    var shopPhone by remember(business) { mutableStateOf(business?.phone ?: "") }
-    var shopWhatsapp by remember(business) { mutableStateOf(business?.phone ?: "") }
-    var shopLogoUrl by remember(business) { mutableStateOf(business?.logoUrl ?: "") }
-    var shopWebsiteUrl by remember(business) { mutableStateOf(business?.websiteUrl ?: "") }
-    var operatingHours by remember { mutableStateOf("Mon-Sat: 08:00 AM - 08:00 PM") }
-    var supportsDelivery by remember(business) { mutableStateOf(business?.supportsDelivery ?: true) }
-    var supportsPickup by remember(business) { mutableStateOf(business?.supportsPickup ?: true) }
-
-    var lat by remember(business) { mutableStateOf(business?.latitude ?: -6.8182) }
-    var lng by remember(business) { mutableStateOf(business?.longitude ?: 39.2778) }
-    var gpsStatus by remember { mutableStateOf<String?>(null) }
-    var isLocating by remember { mutableStateOf(false) }
-
-    // Real Photo Uploads state for Gallery
-    var newPhotoUrlInput by remember { mutableStateOf("") }
-    var isUploadingPhoto by remember { mutableStateOf(false) }
-
-    // Explicit saving state with strict error handling (do not show success when saving fails)
-    var isSaving by remember { mutableStateOf(false) }
-    var saveError by remember { mutableStateOf<String?>(null) }
-    var isSaveSuccess by remember { mutableStateOf(false) }
-
-    val coroutineScope = rememberCoroutineScope()
-
-    Column(verticalArrangement = Arrangement.spacedBy(18.dp)) {
-        Card(
-            shape = RoundedCornerShape(14.dp),
-            colors = CardDefaults.cardColors(containerColor = SurfaceWhite),
-            elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Column(modifier = Modifier.padding(20.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text("COMPLETE SHOP MANAGEMENT", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = TextSecondary, letterSpacing = 0.5.sp)
-                        Text(shopName.ifBlank { "My Business" }, fontSize = 20.sp, fontWeight = FontWeight.Black, color = TextPrimary)
-                    }
-
-                    if (business != null && shopWebsiteUrl.isNotBlank()) {
-                        Button(
-                            onClick = { locationNavigator.openWebsite(shopWebsiteUrl) },
-                            colors = ButtonDefaults.buttonColors(containerColor = ActionTeal),
-                            shape = RoundedCornerShape(8.dp)
-                        ) {
-                            Text("VISIT WEBSITE ↗", fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
-                        }
-                    }
-                }
-            }
-        }
-
-        // Editable Form with Explicit Save Button
-        Card(
-            shape = RoundedCornerShape(16.dp),
-            colors = CardDefaults.cardColors(containerColor = SurfaceWhite),
-            elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Column(modifier = Modifier.padding(22.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                Text("EDIT SHOP PROFILE & LOCATION", fontSize = 12.sp, fontWeight = FontWeight.Black, color = PrimaryDeepBlue)
-
-                OutlinedTextField(value = shopName, onValueChange = { shopName = it }, label = { Text("Business Name") }, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = shopTagline, onValueChange = { shopTagline = it }, label = { Text("Tagline / Category Description") }, modifier = Modifier.fillMaxWidth())
-                
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
-                    OutlinedTextField(value = shopAddress, onValueChange = { shopAddress = it }, label = { Text("Address / Landmark") }, modifier = Modifier.weight(1f))
-                    OutlinedTextField(value = districtInput, onValueChange = { districtInput = it }, label = { Text("District / City") }, modifier = Modifier.weight(1f))
-                }
-
-                // GPS Location Capture
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text("GPS Coordinates: Lat $lat, Lng $lng", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = PrimaryDeepBlue)
-                        Button(
-                            onClick = {
-                                isLocating = true
-                                gpsStatus = "Fetching your exact GPS location..."
-                                locationNavigator.getCurrentLocation(
-                                    onSuccess = { latitude, longitude ->
-                                        lat = latitude
-                                        lng = longitude
-                                        isLocating = false
-                                        gpsStatus = "Successfully captured GPS location: Lat $latitude, Lng $longitude"
-                                    },
-                                    onError = { err ->
-                                        isLocating = false
-                                        gpsStatus = "Error: $err. Please enter manually."
-                                    }
-                                )
-                            },
-                            colors = ButtonDefaults.buttonColors(containerColor = PrimaryBlue),
-                            shape = RoundedCornerShape(8.dp)
-                        ) {
-                            Text(if (isLocating) "Locating..." else "Use My Current Location", fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                        }
-                    }
-                    gpsStatus?.let {
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Text(it, fontSize = 11.sp, color = if (it.startsWith("Error")) ErrorRed else SuccessGreen, fontWeight = FontWeight.Bold)
-                    }
-                }
-
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
-                    OutlinedTextField(value = shopPhone, onValueChange = { shopPhone = it }, label = { Text("Phone Number") }, modifier = Modifier.weight(1f))
-                    OutlinedTextField(value = shopWhatsapp, onValueChange = { shopWhatsapp = it }, label = { Text("WhatsApp Number") }, modifier = Modifier.weight(1f))
-                }
-
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
-                    OutlinedTextField(value = shopLogoUrl, onValueChange = { shopLogoUrl = it }, label = { Text("Logo / Banner Image URL") }, modifier = Modifier.weight(1f))
-                    OutlinedTextField(value = shopWebsiteUrl, onValueChange = { shopWebsiteUrl = it }, label = { Text("Website URL (Optional)") }, modifier = Modifier.weight(1f))
-                }
-
-                OutlinedTextField(value = operatingHours, onValueChange = { operatingHours = it }, label = { Text("Operating Hours") }, modifier = Modifier.fillMaxWidth())
-
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(20.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Checkbox(checked = supportsDelivery, onCheckedChange = { supportsDelivery = it })
-                        Text("Supports Delivery")
-                    }
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Checkbox(checked = supportsPickup, onCheckedChange = { supportsPickup = it })
-                        Text("Supports Pickup")
-                    }
-                }
-
-                // Gallery Photos Management (Real Photo Uploads up to 5 photos)
-                Spacer(modifier = Modifier.height(10.dp))
-                Text("Shop Gallery & Banner Photos (${business?.imageUrls?.size ?: 0} / 5 allowed)", fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-                    OutlinedTextField(
-                        value = newPhotoUrlInput,
-                        onValueChange = { newPhotoUrlInput = it },
-                        label = { Text("Add Gallery Photo URL") },
-                        placeholder = { Text("https://...") },
-                        modifier = Modifier.weight(1f)
-                    )
-                    Button(
-                        onClick = {
-                            if (newPhotoUrlInput.isNotBlank() && business != null) {
-                                isUploadingPhoto = true
-                                coroutineScope.launch {
-                                    try {
-                                        repository.addBusinessPhoto(business.id, newPhotoUrlInput.trim())
-                                        newPhotoUrlInput = ""
-                                        onPhotosUpdated()
-                                    } catch (e: Exception) {
-                                        saveError = "Failed to upload gallery photo."
-                                    } finally {
-                                        isUploadingPhoto = false
-                                    }
-                                }
-                            }
-                        },
-                        enabled = !isUploadingPhoto && newPhotoUrlInput.isNotBlank(),
-                        colors = ButtonDefaults.buttonColors(containerColor = PrimaryBlue)
-                    ) { Text(if (isUploadingPhoto) "Uploading..." else "Upload") }
-                }
-
-                if (business?.imageUrls?.isNotEmpty() == true) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                        business.imageUrls.forEach { url ->
-                            Box(modifier = Modifier.size(70.dp).clip(RoundedCornerShape(8.dp))) {
-                                tz.mtanav.ui.components.AppImage(imageUrl = url, fallbackIcon = "🏪", categoryType = "BUSINESS", modifier = Modifier.fillMaxSize())
-                                IconButton(
-                                    onClick = {
-                                        coroutineScope.launch {
-                                            business.let { b ->
-                                                try {
-                                                    repository.deleteBusinessPhotoUrl(b.id, url)
-                                                    onPhotosUpdated()
-                                                } catch (e: Exception) { /* ignored */ }
-                                            }
-                                        }
-                                    },
-                                    modifier = Modifier.align(Alignment.TopEnd).size(22.dp)
-                                ) {
-                                    Surface(shape = RoundedCornerShape(percent = 50), color = ErrorRed) {
-                                        Text("×", color = SurfaceWhite, fontSize = 12.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxSize())
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(10.dp))
-
-                // Prominent Save and Reset Action Row
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    OutlinedButton(
-                        onClick = {
-                            shopName = business?.name ?: ""
-                            shopTagline = business?.description ?: ""
-                            shopAddress = business?.address ?: ""
-                            districtInput = business?.city ?: "Dar es Salaam"
-                            shopPhone = business?.phone ?: ""
-                            shopWhatsapp = business?.phone ?: ""
-                            shopLogoUrl = business?.logoUrl ?: ""
-                            shopWebsiteUrl = business?.websiteUrl ?: ""
-                            saveError = null
-                            isSaveSuccess = false
-                        },
-                        shape = RoundedCornerShape(8.dp)
-                    ) {
-                        Text("Reset Changes", fontWeight = FontWeight.Bold, color = TextSecondary)
-                    }
-
-                    Button(
-                        onClick = {
-                            isSaving = true
-                            saveError = null
-                            isSaveSuccess = false
-                            coroutineScope.launch {
-                                try {
-                                    business?.let { b ->
-                                        repository.updateBusinessProfile(
-                                            businessId = b.id,
-                                            name = shopName,
-                                            description = shopTagline,
-                                            address = shopAddress,
-                                            phone = shopPhone,
-                                            logoUrl = shopLogoUrl,
-                                            websiteUrl = shopWebsiteUrl.ifBlank { null },
-                                            city = districtInput,
-                                            supportsDelivery = supportsDelivery,
-                                            supportsPickup = supportsPickup,
-                                            latitude = lat,
-                                            longitude = lng
-                                        )
-                                        isSaveSuccess = true
-                                        onProfileSaved()
-                                    }
-                                } catch (e: Exception) {
-                                    saveError = "Failed to save business profile. Please check network and try again."
-                                    isSaveSuccess = false
-                                } finally {
-                                    isSaving = false
-                                }
-                            }
-                        },
-                        colors = ButtonDefaults.buttonColors(containerColor = PrimaryDeepBlue),
-                        shape = RoundedCornerShape(8.dp),
-                        enabled = !isSaving
-                    ) {
-                        Text(if (isSaving) "Saving Profile..." else "Save Business Profile", fontWeight = FontWeight.Bold)
-                    }
-                }
-
-                saveError?.let { err ->
-                    Text(err, color = ErrorRed, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                }
-
-                if (isSaveSuccess) {
-                    Text("Business profile saved successfully! ✓", color = SuccessGreen, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                }
-            }
-        }
-    }
-}
-
-// ==========================================
-// 4. MANAGE JOBS
-// ==========================================
-
-@Composable
-private fun OwnerJobsContent(business: BusinessDto?, repository: MtanavRepository, locationNavigator: LocationNavigator) {
-    var ownerJobs by remember { mutableStateOf<List<JobDto>>(emptyList()) }
-    var showCreateDialog by remember { mutableStateOf(false) }
-
-    var titleInput by remember { mutableStateOf("") }
-    var categoryInput by remember { mutableStateOf("Delivery and Logistics") }
-    var descInput by remember { mutableStateOf("") }
-    var locationInput by remember { mutableStateOf(business?.address ?: "Dar es Salaam") }
-    var salaryInput by remember { mutableStateOf("350000") }
-    var qualificationsInput by remember { mutableStateOf("") }
-
-    var jobLat by remember { mutableStateOf(business?.latitude ?: -6.8182) }
-    var jobLng by remember { mutableStateOf(business?.longitude ?: 39.2778) }
-    var jobGeoStatus by remember { mutableStateOf<String?>(null) }
-    var isLocatingJob by remember { mutableStateOf(false) }
-
-    var message by remember { mutableStateOf<String?>(null) }
-    val coroutineScope = rememberCoroutineScope()
-
-    fun loadJobs() {
-        coroutineScope.launch {
-            try {
-                ownerJobs = repository.getOwnerJobs()
-            } catch (e: Exception) { /* ignored */ }
-        }
-    }
-
-    LaunchedEffect(Unit) { loadJobs() }
-
-    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            Text("MANAGE JOBS & RECRUITMENT (${ownerJobs.size})", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
-            Button(
-                onClick = { showCreateDialog = true },
-                colors = ButtonDefaults.buttonColors(containerColor = PrimaryDeepBlue),
-                shape = RoundedCornerShape(8.dp)
-            ) {
-                Icon(MtanavIcons.Add, contentDescription = null, tint = SurfaceWhite, modifier = Modifier.size(14.dp))
-                Spacer(modifier = Modifier.width(6.dp))
-                Text("+ Post Job", fontWeight = FontWeight.Bold)
-            }
-        }
-
-        message?.let { Text(it, color = SuccessGreen, fontSize = 13.sp, fontWeight = FontWeight.Bold) }
-
-        // Empty state replaced broken ▯ with Lucide SVG Icon
-        if (ownerJobs.isEmpty()) {
-            Card(shape = RoundedCornerShape(12.dp), colors = CardDefaults.cardColors(containerColor = SurfaceWhite), modifier = Modifier.fillMaxWidth()) {
-                Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(32.dp).fillMaxWidth()) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Icon(MtanavIcons.Work, contentDescription = null, tint = PrimaryDeepBlue, modifier = Modifier.size(48.dp))
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Text("No job listings posted yet", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
-                        Text("Recruit local drivers and workers by clicking '+ Post Job'.", fontSize = 12.5.sp, color = TextSecondary)
-                    }
-                }
-            }
-        } else {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                ownerJobs.forEach { job ->
-                    Card(shape = RoundedCornerShape(12.dp), colors = CardDefaults.cardColors(containerColor = SurfaceWhite), modifier = Modifier.fillMaxWidth()) {
-                        Column(modifier = Modifier.padding(16.dp)) {
-                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                Text(job.title, fontWeight = FontWeight.Bold, fontSize = 15.sp)
-                                Text("TSh ${job.budgetAmount.toInt()}", fontWeight = FontWeight.Black, color = ActionTeal)
-                            }
-                            Text("Location: ${job.location}", fontSize = 12.sp, color = TextSecondary)
-                        }
-                    }
-                }
-            }
-        }
-
-        if (showCreateDialog) {
-            AlertDialog(
-                onDismissRequest = { showCreateDialog = false },
-                title = { Text("Post New Job Listing", fontSize = 16.sp, fontWeight = FontWeight.Bold) },
-                text = {
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
-                        OutlinedTextField(value = titleInput, onValueChange = { titleInput = it }, label = { Text("Job Title") }, modifier = Modifier.fillMaxWidth())
-                        OutlinedTextField(value = categoryInput, onValueChange = { categoryInput = it }, label = { Text("Category") }, modifier = Modifier.fillMaxWidth())
-                        OutlinedTextField(value = descInput, onValueChange = { descInput = it }, label = { Text("Description") }, minLines = 2, modifier = Modifier.fillMaxWidth())
-
-                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                            OutlinedTextField(value = locationInput, onValueChange = { locationInput = it }, label = { Text("Location Address") }, modifier = Modifier.weight(1f))
-                            Button(
-                                onClick = {
-                                    isLocatingJob = true
-                                    jobGeoStatus = "Acquiring GPS location..."
-                                    locationNavigator.getCurrentLocation(
-                                        onSuccess = { lat, lng ->
-                                            jobLat = lat
-                                            jobLng = lng
-                                            isLocatingJob = false
-                                            jobGeoStatus = "GPS Location captured: Lat $lat, Lng $lng"
-                                        },
-                                        onError = { err ->
-                                            isLocatingJob = false
-                                            jobGeoStatus = "Error: $err"
-                                        }
-                                    )
-                                },
-                                colors = ButtonDefaults.buttonColors(containerColor = PrimaryBlue),
-                                shape = RoundedCornerShape(8.dp)
-                            ) { Text(if (isLocatingJob) "Locating..." else "Use My Current Location") }
-                        }
-                        jobGeoStatus?.let { Text(it, fontSize = 11.sp, color = if (it.startsWith("Error")) ErrorRed else SuccessGreen, fontWeight = FontWeight.Bold) }
-
-                        OutlinedTextField(value = salaryInput, onValueChange = { salaryInput = it }, label = { Text("Monthly Budget / Salary (TZS)") }, modifier = Modifier.fillMaxWidth())
-                        OutlinedTextField(value = qualificationsInput, onValueChange = { qualificationsInput = it }, label = { Text("Required Qualifications") }, modifier = Modifier.fillMaxWidth())
-                    }
-                },
-                confirmButton = {
-                    Button(
-                        onClick = {
-                            coroutineScope.launch {
-                                repository.createJob(
-                                    CreateJobRequest(
-                                        title = titleInput,
-                                        category = categoryInput,
-                                        description = descInput,
-                                        location = locationInput,
-                                        budgetAmount = salaryInput.toDoubleOrNull() ?: 350000.0,
-                                        businessId = business?.id,
-                                        qualifications = qualificationsInput
-                                    )
-                                )
-                                message = "Job posted successfully!"
-                                showCreateDialog = false
-                                loadJobs()
-                            }
-                        },
-                        colors = ButtonDefaults.buttonColors(containerColor = PrimaryDeepBlue)
-                    ) { Text("Publish Job", fontWeight = FontWeight.Bold) }
-                },
-                dismissButton = {
-                    TextButton(onClick = { showCreateDialog = false }) { Text("Cancel") }
-                }
-            )
-        }
-    }
-}
-
-// ==========================================
-// 5. ORDERS & BOOKINGS COMBINED
-// ==========================================
-
-@Composable
-@Suppress("UNUSED_PARAMETER")
 private fun OwnerOrdersAndBookingsContent(
     orders: List<OrderDto>,
     bookings: List<BookingDto>,
+    language: AppLanguage,
     repository: MtanavRepository,
-    onStatusChanged: () -> Unit
+    locationNavigator: LocationNavigator,
+    onStatusChanged: () -> Unit,
+    onMessageChanged: (String?) -> Unit
 ) {
-    var tab by remember { mutableStateOf("ORDERS") }
+    var selectedTab by remember { mutableStateOf(0) }
+    val coroutineScope = rememberCoroutineScope()
 
-    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-            Button(
-                onClick = { tab = "ORDERS" },
-                colors = ButtonDefaults.buttonColors(containerColor = if (tab == "ORDERS") PrimaryDeepBlue else SurfaceWhite, contentColor = if (tab == "ORDERS") SurfaceWhite else TextPrimary),
-                border = if (tab != "ORDERS") BorderStroke(1.dp, Color(0xFFCBD5E1)) else null,
-                modifier = Modifier.weight(1f)
-            ) { Text("Customer Orders (${orders.size})", fontWeight = FontWeight.Bold) }
+    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        OwnerSubTabBar(
+            tabs = listOf(
+                "${MtanavStrings.subTabOrders(language)} (${orders.size})",
+                "${MtanavStrings.subTabBookings(language)} (${bookings.size})"
+            ),
+            selectedIndex = selectedTab,
+            onSelect = { selectedTab = it }
+        )
 
-            Button(
-                onClick = { tab = "BOOKINGS" },
-                colors = ButtonDefaults.buttonColors(containerColor = if (tab == "BOOKINGS") PrimaryDeepBlue else SurfaceWhite, contentColor = if (tab == "BOOKINGS") SurfaceWhite else TextPrimary),
-                border = if (tab != "BOOKINGS") BorderStroke(1.dp, Color(0xFFCBD5E1)) else null,
-                modifier = Modifier.weight(1f)
-            ) { Text("Service Bookings (${bookings.size})", fontWeight = FontWeight.Bold) }
-        }
-
-        if (tab == "ORDERS") {
+        if (selectedTab == 0) {
             if (orders.isEmpty()) {
-                Card(shape = RoundedCornerShape(12.dp), colors = CardDefaults.cardColors(containerColor = SurfaceWhite), modifier = Modifier.fillMaxWidth()) {
+                Card(
+                    shape = RoundedCornerShape(14.dp),
+                    colors = CardDefaults.cardColors(containerColor = SurfaceWhite),
+                    border = BorderStroke(1.dp, Border),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
                     Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(32.dp).fillMaxWidth()) {
-                        Text("No customer orders received yet.", color = TextSecondary)
+                        Text(
+                            text = if (language == AppLanguage.SW) "Hakuna oda za wateja bado." else "No customer orders yet.",
+                            color = TextSecondary,
+                            fontSize = 13.5.sp
+                        )
                     }
                 }
             } else {
                 orders.forEach { ord ->
-                    Card(shape = RoundedCornerShape(12.dp), colors = CardDefaults.cardColors(containerColor = SurfaceWhite), modifier = Modifier.fillMaxWidth()) {
-                        Column(modifier = Modifier.padding(16.dp)) {
-                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                Text("Order #${ord.id} • ${ord.customerName}", fontWeight = FontWeight.Bold, fontSize = 15.sp)
-                                Text(FormattingUtils.formatTsh(ord.totalAmount), fontWeight = FontWeight.Black, color = ActionTeal)
+                    val customerPhone = MtanavStrings.normalizeTzPhone(ord.customerPhone ?: "+255712345678")
+                    val statusUpper = ord.orderStatus.uppercase()
+                    val isFinal = statusUpper == "COMPLETED" || statusUpper == "DELIVERED" || statusUpper == "CANCELLED"
+                    val isPending = statusUpper == "PENDING"
+
+                    Card(
+                        shape = RoundedCornerShape(14.dp),
+                        colors = CardDefaults.cardColors(containerColor = SurfaceWhite),
+                        border = BorderStroke(1.dp, Border),
+                        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.Top
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = "${if (language == AppLanguage.SW) "Oda" else "Order"} #${ord.id} • ${ord.customerName}",
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 15.sp,
+                                        color = TextPrimary
+                                    )
+                                    ord.itemsSummary?.let {
+                                        Text(it, fontSize = 12.5.sp, color = TextSecondary)
+                                    }
+                                    ord.deliveryAddress?.takeIf { it.isNotBlank() }?.let { addr ->
+                                        Text(
+                                            text = "${ord.orderType} • $addr",
+                                            fontSize = 12.sp,
+                                            color = TextSecondary
+                                        )
+                                    }
+                                }
+                                Column(horizontalAlignment = Alignment.End) {
+                                    Text(
+                                        text = FormattingUtils.formatTsh(ord.totalAmount),
+                                        fontWeight = FontWeight.Black,
+                                        color = ActionTeal,
+                                        fontSize = 15.sp
+                                    )
+                                    Spacer(modifier = Modifier.height(4.dp))
+                                    OwnerStatusBadge(statusUpper)
+                                }
                             }
-                            Text("Status: ${ord.orderStatus}", fontSize = 12.sp, color = TextSecondary)
+
+                            // One-Tap WhatsApp Customer & Call Customer Buttons
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                                Button(
+                                    onClick = {
+                                        val msg = MtanavStrings.ownerOrderWhatsAppMessage(
+                                            customerName = ord.customerName,
+                                            orderId = ord.id,
+                                            shopName = ord.businessName,
+                                            lang = language
+                                        )
+                                        locationNavigator.openWhatsApp(customerPhone, msg)
+                                    },
+                                    colors = ButtonDefaults.buttonColors(containerColor = OwnerWhatsAppGreen),
+                                    shape = RoundedCornerShape(10.dp),
+                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                                    modifier = Modifier.weight(1f).height(40.dp)
+                                ) {
+                                    Icon(MtanavIcons.Chat, contentDescription = null, tint = SurfaceWhite, modifier = Modifier.size(15.dp))
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(
+                                        text = MtanavStrings.whatsappCustomer(language),
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = SurfaceWhite,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+
+                                OutlinedButton(
+                                    onClick = { locationNavigator.openPhoneCall(customerPhone) },
+                                    border = BorderStroke(1.dp, AuthPrimaryGreen),
+                                    shape = RoundedCornerShape(10.dp),
+                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                                    modifier = Modifier.weight(1f).height(40.dp)
+                                ) {
+                                    Icon(MtanavIcons.Phone, contentDescription = null, tint = AuthPrimaryGreen, modifier = Modifier.size(15.dp))
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(
+                                        text = MtanavStrings.callCustomer(language),
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = AuthPrimaryGreen,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+
+                            // Simple Status Buttons: Accept | Ready / Completed | Cancel
+                            if (!isFinal) {
+                                HorizontalDivider(color = Border)
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                                    if (isPending) {
+                                        Button(
+                                            onClick = {
+                                                coroutineScope.launch {
+                                                    repository.updateOrderStatus(ord.id, "PROCESSING")
+                                                    onMessageChanged(if (language == AppLanguage.SW) "Oda #${ord.id} imekubaliwa." else "Order #${ord.id} accepted.")
+                                                    onStatusChanged()
+                                                }
+                                            },
+                                            colors = ButtonDefaults.buttonColors(containerColor = AuthPrimaryGreen),
+                                            shape = RoundedCornerShape(8.dp),
+                                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                                            modifier = Modifier.weight(1f).height(36.dp)
+                                        ) {
+                                            Text(MtanavStrings.acceptAction(language), fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                                        }
+                                    }
+
+                                    Button(
+                                        onClick = {
+                                            coroutineScope.launch {
+                                                repository.updateOrderStatus(ord.id, "COMPLETED")
+                                                onMessageChanged(if (language == AppLanguage.SW) "Oda #${ord.id} iko tayari!" else "Order #${ord.id} marked ready / completed.")
+                                                onStatusChanged()
+                                            }
+                                        },
+                                        colors = ButtonDefaults.buttonColors(containerColor = ActionTeal),
+                                        shape = RoundedCornerShape(8.dp),
+                                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                                        modifier = Modifier.weight(1.2f).height(36.dp)
+                                    ) {
+                                        Text(MtanavStrings.readyCompletedAction(language), fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                                    }
+
+                                    OutlinedButton(
+                                        onClick = {
+                                            coroutineScope.launch {
+                                                repository.updateOrderStatus(ord.id, "CANCELLED")
+                                                onMessageChanged(if (language == AppLanguage.SW) "Oda #${ord.id} imeghairiwa." else "Order #${ord.id} cancelled.")
+                                                onStatusChanged()
+                                            }
+                                        },
+                                        border = BorderStroke(1.dp, ErrorRed),
+                                        shape = RoundedCornerShape(8.dp),
+                                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                                        modifier = Modifier.weight(0.9f).height(36.dp)
+                                    ) {
+                                        Text(MtanavStrings.cancelAction(language), fontSize = 12.sp, fontWeight = FontWeight.Bold, color = ErrorRed, maxLines = 1)
+                                    }
+                                }
+                            }
                         }
                     }
                 }
             }
         } else {
             if (bookings.isEmpty()) {
-                Card(shape = RoundedCornerShape(12.dp), colors = CardDefaults.cardColors(containerColor = SurfaceWhite), modifier = Modifier.fillMaxWidth()) {
+                Card(
+                    shape = RoundedCornerShape(14.dp),
+                    colors = CardDefaults.cardColors(containerColor = SurfaceWhite),
+                    border = BorderStroke(1.dp, Border),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
                     Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(32.dp).fillMaxWidth()) {
-                        Text("No service bookings received yet.", color = TextSecondary)
+                        Text(
+                            text = if (language == AppLanguage.SW) "Hakuna miadi ya huduma bado." else "No service bookings yet.",
+                            color = TextSecondary,
+                            fontSize = 13.5.sp
+                        )
                     }
                 }
             } else {
                 bookings.forEach { b ->
-                    Card(shape = RoundedCornerShape(12.dp), colors = CardDefaults.cardColors(containerColor = SurfaceWhite), modifier = Modifier.fillMaxWidth()) {
-                        Column(modifier = Modifier.padding(16.dp)) {
-                            Text("${b.serviceName} • ${b.customerName}", fontWeight = FontWeight.Bold, fontSize = 15.sp)
-                            Text("Date: ${b.bookingDate} at ${b.bookingTime}", fontSize = 12.sp, color = TextSecondary)
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
+                    val customerPhone = MtanavStrings.normalizeTzPhone(b.customerPhone ?: "+255712345678")
+                    val statusUpper = b.bookingStatus.uppercase()
+                    val isFinal = statusUpper == "COMPLETED" || statusUpper == "CANCELLED"
+                    val isPending = statusUpper == "PENDING" || statusUpper == "UPCOMING"
 
-// ==========================================
-// 6. PROMOTIONS / MARKETING (Full Implementation)
-// ==========================================
-
-@Composable
-@Suppress("UNUSED_PARAMETER")
-private fun OwnerPromotionsContent(
-    business: BusinessDto?,
-    products: List<BusinessProductDto>,
-    services: List<BusinessServiceDto>,
-    promotions: List<PromotionDto>,
-    repository: MtanavRepository,
-    onRefreshData: () -> Unit
-) {
-    var showCreateModal by remember { mutableStateOf(false) }
-    var titleInput by remember { mutableStateOf("") }
-    var descInput by remember { mutableStateOf("") }
-    var categoryInput by remember { mutableStateOf("General") }
-    var originalPriceInput by remember { mutableStateOf("") }
-    var promoPriceInput by remember { mutableStateOf("") }
-    var termsInput by remember { mutableStateOf("") }
-    var imageUrlInput by remember { mutableStateOf("") }
-
-    val coroutineScope = rememberCoroutineScope()
-
-    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Column {
-                Text("PROMOTIONS & MARKETING CAMPAIGNS", fontSize = 14.sp, fontWeight = FontWeight.Black, color = PrimaryDeepBlue, letterSpacing = 0.5.sp)
-                Text("${promotions.size} Active & Past Campaigns", fontSize = 12.sp, color = TextSecondary)
-            }
-
-            Button(
-                onClick = { showCreateModal = true },
-                colors = ButtonDefaults.buttonColors(containerColor = PrimaryDeepBlue),
-                shape = RoundedCornerShape(8.dp)
-            ) {
-                Icon(MtanavIcons.Add, contentDescription = null, tint = SurfaceWhite, modifier = Modifier.size(14.dp))
-                Spacer(modifier = Modifier.width(6.dp))
-                Text("+ Create Promotion", fontWeight = FontWeight.Bold, fontSize = 12.sp)
-            }
-        }
-
-        if (promotions.isEmpty()) {
-            Card(
-                shape = RoundedCornerShape(14.dp),
-                colors = CardDefaults.cardColors(containerColor = SurfaceWhite),
-                elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(
-                    modifier = Modifier.padding(32.dp).fillMaxWidth(),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    Icon(MtanavIcons.LocalOffer, contentDescription = null, tint = PrimaryDeepBlue, modifier = Modifier.size(48.dp))
-                    Spacer(modifier = Modifier.height(10.dp))
-                    Text("No promotion campaigns running", fontSize = 17.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
-                    Spacer(modifier = Modifier.height(6.dp))
-                    Text("Boost visibility on the public map and push special offers to local buyers in your city.", fontSize = 13.sp, color = TextSecondary, textAlign = TextAlign.Center)
-                    Spacer(modifier = Modifier.height(18.dp))
-                    Button(
-                        onClick = { showCreateModal = true },
-                        colors = ButtonDefaults.buttonColors(containerColor = PrimaryDeepBlue),
-                        shape = RoundedCornerShape(8.dp)
-                    ) {
-                        Text("+ Create First Promotion", fontWeight = FontWeight.Bold, fontSize = 13.sp)
-                    }
-                }
-            }
-        } else {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                promotions.forEach { promo ->
                     Card(
-                        shape = RoundedCornerShape(12.dp),
+                        shape = RoundedCornerShape(14.dp),
                         colors = CardDefaults.cardColors(containerColor = SurfaceWhite),
-                        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+                        border = BorderStroke(1.dp, Border),
+                        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Column(modifier = Modifier.padding(16.dp)) {
-                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.Top) {
+                        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.Top
+                            ) {
                                 Column(modifier = Modifier.weight(1f)) {
-                                    Text(promo.title, fontWeight = FontWeight.Black, fontSize = 16.sp, color = TextPrimary)
-                                    Text(promo.description, fontSize = 12.sp, color = TextSecondary)
-                                }
-                                Surface(shape = RoundedCornerShape(6.dp), color = SuccessGreen.copy(alpha = 0.15f)) {
-                                    Text(promo.status, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = SuccessGreen, modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp))
-                                }
-                            }
-                            Spacer(modifier = Modifier.height(8.dp))
-                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                Text("Offer Price: ${FormattingUtils.formatTsh(promo.promotionalPrice ?: 0.0)}", fontWeight = FontWeight.Bold, color = ActionTeal, fontSize = 14.sp)
-                                Text("Impressions: ${promo.impressionsCount} • Clicks: ${promo.clicksCount}", fontSize = 11.sp, color = TextSecondary)
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        // Create Promotion Modal
-        if (showCreateModal) {
-            AlertDialog(
-                onDismissRequest = { showCreateModal = false },
-                title = { Text("Create Promotion Campaign", fontSize = 16.sp, fontWeight = FontWeight.Bold) },
-                text = {
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
-                        OutlinedTextField(value = titleInput, onValueChange = { titleInput = it }, label = { Text("Campaign Title") }, placeholder = { Text("e.g. Weekend Flash Sale - 20% Off") }, modifier = Modifier.fillMaxWidth())
-                        OutlinedTextField(value = categoryInput, onValueChange = { categoryInput = it }, label = { Text("Category") }, modifier = Modifier.fillMaxWidth())
-                        OutlinedTextField(value = descInput, onValueChange = { descInput = it }, label = { Text("Offer Description") }, minLines = 2, modifier = Modifier.fillMaxWidth())
-                        
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                            OutlinedTextField(value = originalPriceInput, onValueChange = { originalPriceInput = it }, label = { Text("Original Price (TZS)") }, modifier = Modifier.weight(1f))
-                            OutlinedTextField(value = promoPriceInput, onValueChange = { promoPriceInput = it }, label = { Text("Promotional Price (TZS)") }, modifier = Modifier.weight(1f))
-                        }
-
-                        OutlinedTextField(value = termsInput, onValueChange = { termsInput = it }, label = { Text("Terms & Conditions") }, placeholder = { Text("e.g. Valid while stock lasts.") }, modifier = Modifier.fillMaxWidth())
-                        
-                        // Promotion Image Upload & Selection Control
-                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text("Promotion Banner Image", fontWeight = FontWeight.Bold, fontSize = 12.sp)
-                            OutlinedTextField(
-                                value = imageUrlInput,
-                                onValueChange = { imageUrlInput = it },
-                                label = { Text("Image URL") },
-                                placeholder = { Text("https://...") },
-                                modifier = Modifier.fillMaxWidth()
-                            )
-
-                            // Quick selection from existing product or shop photos
-                            val availablePhotos = (business?.imageUrls ?: emptyList()) + products.mapNotNull { it.imageUrl }
-                            if (availablePhotos.isNotEmpty()) {
-                                Text("Or select from existing shop/product photos:", fontSize = 11.sp, color = TextSecondary)
-                                Row(
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
-                                ) {
-                                    availablePhotos.distinct().forEach { photo ->
-                                        Box(
-                                            modifier = Modifier
-                                                .size(50.dp)
-                                                .clip(RoundedCornerShape(6.dp))
-                                                .border(
-                                                    width = if (imageUrlInput == photo) 2.dp else 0.dp,
-                                                    color = if (imageUrlInput == photo) PrimaryDeepBlue else Color.Transparent,
-                                                    shape = RoundedCornerShape(6.dp)
-                                                )
-                                                .clickable { imageUrlInput = photo }
-                                        ) {
-                                            tz.mtanav.ui.components.AppImage(
-                                                imageUrl = photo,
-                                                fallbackIcon = "🖼️",
-                                                categoryType = "PRODUCT",
-                                                modifier = Modifier.fillMaxSize()
-                                            )
-                                        }
+                                    Text("${b.serviceName} • ${b.customerName}", fontWeight = FontWeight.Bold, fontSize = 15.sp, color = TextPrimary)
+                                    Text("${b.bookingDate} • ${b.bookingTime}", fontSize = 12.5.sp, color = TextSecondary)
+                                    b.notes?.takeIf { it.isNotBlank() }?.let { note ->
+                                        Text(note, fontSize = 12.sp, color = TextSecondary)
                                     }
                                 }
+                                Column(horizontalAlignment = Alignment.End) {
+                                    Text(FormattingUtils.formatTsh(b.price), fontWeight = FontWeight.Black, color = ActionTeal, fontSize = 15.sp)
+                                    Spacer(modifier = Modifier.height(4.dp))
+                                    OwnerStatusBadge(statusUpper)
+                                }
                             }
 
-                            // Preview & Remove/Replace
-                            if (imageUrlInput.isNotBlank()) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                    modifier = Modifier.fillMaxWidth()
-                                ) {
-                                    Box(modifier = Modifier.size(60.dp).clip(RoundedCornerShape(6.dp))) {
-                                        tz.mtanav.ui.components.AppImage(
-                                            imageUrl = imageUrlInput,
-                                            fallbackIcon = "🖼️",
-                                            categoryType = "PRODUCT",
-                                            modifier = Modifier.fillMaxSize()
+                            // One-Tap WhatsApp Customer & Call Customer Buttons
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                                Button(
+                                    onClick = {
+                                        val msg = MtanavStrings.ownerBookingWhatsAppMessage(
+                                            customerName = b.customerName,
+                                            serviceName = b.serviceName,
+                                            date = b.bookingDate,
+                                            time = b.bookingTime,
+                                            shopName = b.businessName,
+                                            lang = language
                                         )
-                                    }
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text("Image Preview Selected", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = SuccessGreen)
-                                        TextButton(
-                                            onClick = { imageUrlInput = "" },
-                                            contentPadding = PaddingValues(0.dp)
-                                        ) {
-                                            Text("Remove / Replace Image", fontSize = 11.sp, color = ErrorRed)
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                },
-                confirmButton = {
-                    Button(
-                        onClick = {
-                            coroutineScope.launch {
-                                business?.let { b ->
-                                    repository.createPromotion(
-                                        CreatePromotionRequest(
-                                            businessId = b.id,
-                                            title = titleInput,
-                                            description = descInput,
-                                            category = categoryInput,
-                                            originalPrice = originalPriceInput.toDoubleOrNull(),
-                                            promotionalPrice = promoPriceInput.toDoubleOrNull(),
-                                            termsAndConditions = termsInput,
-                                            imageUrl = imageUrlInput.ifBlank { null }
-                                        )
+                                        locationNavigator.openWhatsApp(customerPhone, msg)
+                                    },
+                                    colors = ButtonDefaults.buttonColors(containerColor = OwnerWhatsAppGreen),
+                                    shape = RoundedCornerShape(10.dp),
+                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                                    modifier = Modifier.weight(1f).height(40.dp)
+                                ) {
+                                    Icon(MtanavIcons.Chat, contentDescription = null, tint = SurfaceWhite, modifier = Modifier.size(15.dp))
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(
+                                        text = MtanavStrings.whatsappCustomer(language),
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = SurfaceWhite,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
                                     )
-                                    showCreateModal = false
-                                    onRefreshData()
+                                }
+
+                                OutlinedButton(
+                                    onClick = { locationNavigator.openPhoneCall(customerPhone) },
+                                    border = BorderStroke(1.dp, AuthPrimaryGreen),
+                                    shape = RoundedCornerShape(10.dp),
+                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                                    modifier = Modifier.weight(1f).height(40.dp)
+                                ) {
+                                    Icon(MtanavIcons.Phone, contentDescription = null, tint = AuthPrimaryGreen, modifier = Modifier.size(15.dp))
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(
+                                        text = MtanavStrings.callCustomer(language),
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = AuthPrimaryGreen,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
                                 }
                             }
-                        },
-                        colors = ButtonDefaults.buttonColors(containerColor = PrimaryDeepBlue)
-                    ) { Text("Publish Campaign", fontWeight = FontWeight.Bold) }
-                },
-                dismissButton = {
-                    TextButton(onClick = { showCreateModal = false }) { Text("Cancel") }
+
+                            if (!isFinal) {
+                                HorizontalDivider(color = Border)
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                                    if (isPending) {
+                                        Button(
+                                            onClick = {
+                                                coroutineScope.launch {
+                                                    repository.updateBookingStatus(b.id, "CONFIRMED")
+                                                    onMessageChanged(if (language == AppLanguage.SW) "Miadi #${b.id} imekubaliwa." else "Booking #${b.id} accepted.")
+                                                    onStatusChanged()
+                                                }
+                                            },
+                                            colors = ButtonDefaults.buttonColors(containerColor = AuthPrimaryGreen),
+                                            shape = RoundedCornerShape(8.dp),
+                                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                                            modifier = Modifier.weight(1f).height(36.dp)
+                                        ) {
+                                            Text(MtanavStrings.acceptAction(language), fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                                        }
+                                    }
+
+                                    Button(
+                                        onClick = {
+                                            coroutineScope.launch {
+                                                repository.updateBookingStatus(b.id, "COMPLETED")
+                                                onMessageChanged(if (language == AppLanguage.SW) "Miadi #${b.id} imekamilika!" else "Booking #${b.id} marked ready / completed.")
+                                                onStatusChanged()
+                                            }
+                                        },
+                                        colors = ButtonDefaults.buttonColors(containerColor = ActionTeal),
+                                        shape = RoundedCornerShape(8.dp),
+                                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                                        modifier = Modifier.weight(1.2f).height(36.dp)
+                                    ) {
+                                        Text(MtanavStrings.readyCompletedAction(language), fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                                    }
+
+                                    OutlinedButton(
+                                        onClick = {
+                                            coroutineScope.launch {
+                                                repository.updateBookingStatus(b.id, "CANCELLED")
+                                                onMessageChanged(if (language == AppLanguage.SW) "Miadi #${b.id} imeghairiwa." else "Booking #${b.id} cancelled.")
+                                                onStatusChanged()
+                                            }
+                                        },
+                                        border = BorderStroke(1.dp, ErrorRed),
+                                        shape = RoundedCornerShape(8.dp),
+                                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                                        modifier = Modifier.weight(0.9f).height(36.dp)
+                                    ) {
+                                        Text(MtanavStrings.cancelAction(language), fontSize = 12.sp, fontWeight = FontWeight.Bold, color = ErrorRed, maxLines = 1)
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
-            )
+            }
         }
     }
 }
 
 @Composable
-private fun OwnerPaymentsContent(orders: List<OrderDto>, bookings: List<BookingDto>) {
-    Card(shape = RoundedCornerShape(14.dp), colors = CardDefaults.cardColors(containerColor = SurfaceWhite), modifier = Modifier.fillMaxWidth()) {
-        Column(modifier = Modifier.padding(20.dp)) {
-            Text("PAYMENTS & EARNINGS LEDGER", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = PrimaryDeepBlue)
-            Spacer(modifier = Modifier.height(8.dp))
-            val total = orders.sumOf { it.totalAmount } + bookings.sumOf { it.price }
-            Text("Total Verified Revenue: ${FormattingUtils.formatTsh(total)}", fontSize = 18.sp, fontWeight = FontWeight.Black, color = ActionTeal)
-        }
+private fun OwnerStatusBadge(status: String) {
+    val upper = status.uppercase()
+    val (bg, fg) = when (upper) {
+        "COMPLETED", "DELIVERED", "CONFIRMED", "VERIFIED" -> SuccessGreen.copy(alpha = 0.14f) to SuccessGreen
+        "CANCELLED", "REJECTED" -> ErrorRed.copy(alpha = 0.13f) to ErrorRed
+        "PENDING", "UPCOMING" -> HighlightGold.copy(alpha = 0.22f) to Warning
+        else -> PrimaryLight to AuthPrimaryGreen
     }
-}
-
-@Composable
-private fun OwnerVerificationContent(business: BusinessDto?) {
-    Card(shape = RoundedCornerShape(14.dp), colors = CardDefaults.cardColors(containerColor = SurfaceWhite), modifier = Modifier.fillMaxWidth()) {
-        Column(modifier = Modifier.padding(20.dp)) {
-            Text("BUSINESS VERIFICATION STATUS", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = PrimaryDeepBlue)
-            Spacer(modifier = Modifier.height(8.dp))
-            Text("Status: ${business?.verificationStatus ?: "VERIFIED"}", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = ActionTeal)
-            Text("Verified status increases buyer trust and unlocks priority map placement.", fontSize = 12.5.sp, color = TextSecondary)
-        }
+    Surface(shape = RoundedCornerShape(6.dp), color = bg) {
+        Text(
+            text = upper,
+            fontSize = 10.sp,
+            fontWeight = FontWeight.Bold,
+            color = fg,
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+        )
     }
 }
 
 // ==========================================
-// 7. PRACTICAL MERCHANT SETTINGS (Grouped & Persistable)
+// 4. MESSAGES (CUSTOMER CHATS & REPLIES)
 // ==========================================
 
 @Composable
-private fun OwnerSettingsContent(
-    businessId: Long?,
+private fun OwnerMessagesContent(
     repository: MtanavRepository,
-    onMessageChanged: (String?) -> Unit
+    targetConversationId: Long?,
+    language: AppLanguage
 ) {
-    if (businessId == null) {
-        Text("Please select a business first.")
-        return
-    }
-
-    var autoConfirm by remember { mutableStateOf(true) }
-    var whatsappNotifications by remember { mutableStateOf(true) }
-    var defaultNegotiable by remember { mutableStateOf(true) }
-
-    var lowStockThreshold by remember { mutableStateOf("5") }
-    var autoOutOfStock by remember { mutableStateOf(true) }
-
-    var payOnDelivery by remember { mutableStateOf(false) }
-    var mpesa by remember { mutableStateOf(false) }
-    var mixxByYas by remember { mutableStateOf(false) }
-    var airtelMoney by remember { mutableStateOf(false) }
-    var haloPesa by remember { mutableStateOf(false) }
-    var azamPesa by remember { mutableStateOf(false) }
-    var bankDirect by remember { mutableStateOf(false) }
-    var merchantPaymentNumber by remember { mutableStateOf("") }
-    
-    var deliveryPricingRule by remember { mutableStateOf("Calculated / Negotiated via WhatsApp") }
-    var deliveryFlatFee by remember { mutableStateOf("") }
-
-    var isPaused by remember { mutableStateOf(false) }
-    var pauseNote by remember { mutableStateOf("") }
-
-    var selectedLanguage by remember { mutableStateOf("English") }
-    var dataSaverMode by remember { mutableStateOf(false) }
-
-    var isSavingSettings by remember { mutableStateOf(false) }
-    var hasUnsavedChanges by remember { mutableStateOf(false) }
-    var saveError by remember { mutableStateOf<String?>(null) }
-    var isLoaded by remember { mutableStateOf(false) }
-
-    val coroutineScope = rememberCoroutineScope()
-
-    LaunchedEffect(businessId) {
-        try {
-            val settings = repository.getBusinessSettings(businessId)
-            autoConfirm = settings.autoConfirmOrders
-            whatsappNotifications = settings.whatsappNotifications
-            defaultNegotiable = settings.defaultNegotiable
-            lowStockThreshold = settings.lowStockThreshold.toString()
-            autoOutOfStock = settings.autoOutOfStock
-            
-            val methods = settings.acceptedPaymentMethods.split(",").map { it.trim() }
-            payOnDelivery = methods.contains("Cash on Delivery / Store Pickup")
-            mpesa = methods.contains("M-Pesa")
-            mixxByYas = methods.contains("Mixx by Yas")
-            airtelMoney = methods.contains("Airtel Money")
-            haloPesa = methods.contains("HaloPesa")
-            azamPesa = methods.contains("AzamPesa")
-            bankDirect = methods.contains("Bank Transfer")
-            
-            merchantPaymentNumber = settings.merchantPaymentNumber ?: ""
-            deliveryPricingRule = settings.deliveryPricingRule.ifBlank { "Calculated / Negotiated via WhatsApp" }
-            deliveryFlatFee = settings.deliveryFlatFee?.let { FormattingUtils.formatTsh(it).replace("TSh ", "").replace(",", "") } ?: ""
-            
-            isPaused = settings.isPaused
-            pauseNote = settings.pauseNote ?: ""
-            selectedLanguage = settings.displayLanguage.ifBlank { "English" }
-            dataSaverMode = settings.dataSaverMode
-            isLoaded = true
-            hasUnsavedChanges = false
-        } catch (e: Exception) {
-            saveError = "Failed to load settings."
-        }
-    }
-
-    // A helper to track changes
-    val currentValues = listOf(
-        autoConfirm, whatsappNotifications, defaultNegotiable, lowStockThreshold, autoOutOfStock,
-        payOnDelivery, mpesa, mixxByYas, airtelMoney, haloPesa, azamPesa, bankDirect,
-        merchantPaymentNumber, deliveryPricingRule, deliveryFlatFee, isPaused, pauseNote,
-        selectedLanguage, dataSaverMode
-    )
-    
-    LaunchedEffect(currentValues) {
-        if (isLoaded) hasUnsavedChanges = true
-    }
-
-    Box(modifier = Modifier.fillMaxSize()) {
-        Column(
-            modifier = Modifier
-                .widthIn(max = 896.dp)
-                .fillMaxWidth()
-                .align(Alignment.TopCenter)
-                .padding(bottom = 96.dp), // pb-24
-            verticalArrangement = Arrangement.spacedBy(24.dp)
-        ) {
-            // Group 1: Orders & Inquiries
-            Card(
-                shape = RoundedCornerShape(12.dp),
-                colors = CardDefaults.cardColors(containerColor = SurfaceWhite),
-                border = BorderStroke(1.dp, Color(0xFFE5E7EB)),
-                elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
-                    Text("Orders & Inquiries", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = PrimaryDeepBlue)
-                    
-                    Row(modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text("Automatic Order Confirmation", fontWeight = FontWeight.Bold, fontSize = 14.sp)
-                            Text("Automatically confirm eligible incoming orders.", fontSize = 12.sp, color = TextSecondary)
-                        }
-                        Switch(checked = autoConfirm, onCheckedChange = { autoConfirm = it })
-                    }
-                    
-                    Row(modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text("WhatsApp Order & Lead Notifications", fontWeight = FontWeight.Bold, fontSize = 14.sp)
-                            Text("Receive supported order and customer inquiry notifications through WhatsApp.", fontSize = 12.sp, color = TextSecondary)
-                        }
-                        Switch(checked = whatsappNotifications, onCheckedChange = { whatsappNotifications = it })
-                    }
-                    
-                    Row(modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text("Default \"Bei ya Maelewano\" (Negotiable Price) on New Listings", fontWeight = FontWeight.Bold, fontSize = 14.sp)
-                            Text("New listings should default to negotiable pricing.", fontSize = 12.sp, color = TextSecondary)
-                        }
-                        Switch(checked = defaultNegotiable, onCheckedChange = { defaultNegotiable = it })
-                    }
-                }
-            }
-            
-            // Group 2: Inventory & Stock Rules
-            Card(
-                shape = RoundedCornerShape(12.dp),
-                colors = CardDefaults.cardColors(containerColor = SurfaceWhite),
-                border = BorderStroke(1.dp, Color(0xFFE5E7EB)),
-                elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
-                    Text("Inventory & Stock Rules", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = PrimaryDeepBlue)
-                    
-                    OutlinedTextField(
-                        value = lowStockThreshold,
-                        onValueChange = { if (it.isEmpty() || it.all { char -> char.isDigit() }) lowStockThreshold = it },
-                        label = { Text("Low-Stock Alert Threshold") },
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    
-                    Row(modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text("Automatically Mark Zero-Stock Items as Out of Stock", fontWeight = FontWeight.Bold, fontSize = 14.sp)
-                            Text("Automatically mark products with zero available stock as out of stock.", fontSize = 12.sp, color = TextSecondary)
-                        }
-                        Switch(checked = autoOutOfStock, onCheckedChange = { autoOutOfStock = it })
-                    }
-                }
-            }
-
-            // Group 3: Payments & Delivery
-            Card(
-                shape = RoundedCornerShape(12.dp),
-                colors = CardDefaults.cardColors(containerColor = SurfaceWhite),
-                border = BorderStroke(1.dp, Color(0xFFE5E7EB)),
-                elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
-                    Text("Payments & Delivery Defaults (Tanzania)", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = PrimaryDeepBlue)
-                    
-                    Text("Accepted Payment Methods", fontSize = 14.sp, fontWeight = FontWeight.Bold)
-                    
-                    // grid grid-cols-2 sm:grid-cols-3 gap-2.5
-                    Layout(
-                        content = {
-                            PaymentMethodTile("Cash on Delivery / Store Pickup", payOnDelivery) { payOnDelivery = !payOnDelivery }
-                            PaymentMethodTile("M-Pesa", mpesa) { mpesa = !mpesa }
-                            PaymentMethodTile("Mixx by Yas", mixxByYas) { mixxByYas = !mixxByYas }
-                            PaymentMethodTile("Airtel Money", airtelMoney) { airtelMoney = !airtelMoney }
-                            PaymentMethodTile("HaloPesa", haloPesa) { haloPesa = !haloPesa }
-                            PaymentMethodTile("AzamPesa", azamPesa) { azamPesa = !azamPesa }
-                            PaymentMethodTile("Bank Transfer", bankDirect) { bankDirect = !bankDirect }
-                        }
-                    ) { measurables, constraints ->
-                        val isSmall = constraints.maxWidth < 600
-                        val columns = if (isSmall) 2 else 3
-                        val gap = 10.dp.roundToPx()
-                        val itemWidth = (constraints.maxWidth - (columns - 1) * gap) / columns
-                        val placeables = measurables.map { it.measure(constraints.copy(minWidth = itemWidth, maxWidth = itemWidth)) }
-                        
-                        val rows = (placeables.size + columns - 1) / columns
-                        val height = if (placeables.isEmpty()) 0 else rows * placeables.first().height + (rows - 1) * gap
-                        
-                        layout(constraints.maxWidth, height) {
-                            placeables.forEachIndexed { index, placeable ->
-                                val x = (index % columns) * (itemWidth + gap)
-                                val y = (index / columns) * (placeable.height + gap)
-                                placeable.placeRelative(x, y)
-                            }
-                        }
-                    }
-
-                    OutlinedTextField(
-                        value = merchantPaymentNumber,
-                        onValueChange = { merchantPaymentNumber = it },
-                        label = { Text("Merchant Payment / Lipa Namba (Optional)") },
-                        modifier = Modifier.fillMaxWidth()
-                    )
-
-                    Text("Delivery Pricing Rule", fontSize = 14.sp, fontWeight = FontWeight.Bold)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                        listOf("Free Delivery", "Flat Fee (TZS)", "Calculated / Negotiated via WhatsApp").forEach { rule ->
-                            val isSelected = deliveryPricingRule == rule
-                            Button(
-                                onClick = { deliveryPricingRule = rule },
-                                colors = ButtonDefaults.buttonColors(containerColor = if (isSelected) PrimaryDeepBlue else SurfaceWhite, contentColor = if (isSelected) SurfaceWhite else TextPrimary),
-                                border = if (!isSelected) BorderStroke(1.dp, Color(0xFFCBD5E1)) else null,
-                                shape = RoundedCornerShape(8.dp),
-                                modifier = Modifier.weight(1f),
-                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp)
-                            ) { Text(rule, fontSize = 11.sp, textAlign = TextAlign.Center) }
-                        }
-                    }
-                    
-                    if (deliveryPricingRule == "Flat Fee (TZS)") {
-                        OutlinedTextField(
-                            value = deliveryFlatFee,
-                            onValueChange = { if (it.isEmpty() || it.all { char -> char.isDigit() }) deliveryFlatFee = it },
-                            label = { Text("Flat Fee (TZS)") },
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                    }
-                }
-            }
-
-            // Group 4: Store Availability, Language & Data
-            Card(
-                shape = RoundedCornerShape(12.dp),
-                colors = CardDefaults.cardColors(containerColor = SurfaceWhite),
-                border = BorderStroke(1.dp, Color(0xFFE5E7EB)),
-                elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
-                    Text("Store Availability, Language & Data", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = PrimaryDeepBlue)
-                    
-                    Row(modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text("Temporary Shop Pause (Vacation / Closed Mode)", fontWeight = FontWeight.Bold, fontSize = 14.sp)
-                            Text("Pause incoming orders while keeping the shop visible.", fontSize = 12.sp, color = TextSecondary)
-                        }
-                        Switch(checked = isPaused, onCheckedChange = { isPaused = it })
-                    }
-                    
-                    if (isPaused) {
-                        OutlinedTextField(
-                            value = pauseNote,
-                            onValueChange = { pauseNote = it },
-                            label = { Text("Status Note (Optional)") },
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                    }
-
-                    Text("Display Language", fontSize = 14.sp, fontWeight = FontWeight.Bold)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                        listOf("English", "Kiswahili").forEach { lang ->
-                            val isSelected = selectedLanguage == lang
-                            Button(
-                                onClick = { selectedLanguage = lang },
-                                colors = ButtonDefaults.buttonColors(containerColor = if (isSelected) PrimaryDeepBlue else SurfaceWhite, contentColor = if (isSelected) SurfaceWhite else TextPrimary),
-                                border = if (!isSelected) BorderStroke(1.dp, Color(0xFFCBD5E1)) else null,
-                                shape = RoundedCornerShape(8.dp),
-                                modifier = Modifier.weight(1f),
-                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp)
-                            ) { Text(lang, fontSize = 12.sp, textAlign = TextAlign.Center) }
-                        }
-                    }
-
-                    Row(modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text("Data-Saver Mode", fontWeight = FontWeight.Bold, fontSize = 14.sp)
-                            Text("Use lighter image loading on mobile connections.", fontSize = 12.sp, color = TextSecondary)
-                        }
-                        Switch(checked = dataSaverMode, onCheckedChange = { dataSaverMode = it })
-                    }
-                }
-            }
-        }
-        
-        // Sticky Bottom Save Bar
-        Surface(
-            color = Color.White.copy(alpha = 0.95f),
-            border = BorderStroke(1.dp, Color(0xFFE5E7EB)),
-            modifier = Modifier
-                .fillMaxWidth()
-                .align(Alignment.BottomCenter)
-                .zIndex(10f)
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                val currentSaveError = saveError
-                val statusText = when {
-                    isSavingSettings -> "Saving..."
-                    currentSaveError != null -> currentSaveError
-                    hasUnsavedChanges -> "Unsaved changes"
-                    else -> "All settings saved"
-                }
-                
-                Text(
-                    text = statusText,
-                    color = if (saveError != null) ErrorRed else if (hasUnsavedChanges) HighlightGold else TextSecondary,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 14.sp
-                )
-                
-                Button(
-                    onClick = {
-                        isSavingSettings = true
-                        saveError = null
-                        coroutineScope.launch {
-                            try {
-                                val methods = mutableListOf<String>()
-                                if (payOnDelivery) methods.add("Cash on Delivery / Store Pickup")
-                                if (mpesa) methods.add("M-Pesa")
-                                if (mixxByYas) methods.add("Mixx by Yas")
-                                if (airtelMoney) methods.add("Airtel Money")
-                                if (haloPesa) methods.add("HaloPesa")
-                                if (azamPesa) methods.add("AzamPesa")
-                                if (bankDirect) methods.add("Bank Transfer")
-                                
-                                val newSettings = BusinessSettingsDto(
-                                    businessId = businessId,
-                                    autoConfirmOrders = autoConfirm,
-                                    whatsappNotifications = whatsappNotifications,
-                                    defaultNegotiable = defaultNegotiable,
-                                    lowStockThreshold = lowStockThreshold.toIntOrNull() ?: 5,
-                                    autoOutOfStock = autoOutOfStock,
-                                    acceptedPaymentMethods = methods.joinToString(", "),
-                                    merchantPaymentNumber = merchantPaymentNumber.ifBlank { null },
-                                    deliveryPricingRule = deliveryPricingRule,
-                                    deliveryFlatFee = deliveryFlatFee.toDoubleOrNull(),
-                                    isPaused = isPaused,
-                                    pauseNote = pauseNote.ifBlank { null },
-                                    displayLanguage = selectedLanguage,
-                                    dataSaverMode = dataSaverMode
-                                )
-                                repository.updateBusinessSettings(businessId, newSettings)
-                                hasUnsavedChanges = false
-                                onMessageChanged("Merchant settings saved successfully! ✓")
-                            } catch (e: Exception) {
-                                saveError = "Failed to save settings."
-                            } finally {
-                                isSavingSettings = false
-                            }
-                        }
-                    },
-                    colors = ButtonDefaults.buttonColors(containerColor = PrimaryDeepBlue),
-                    enabled = !isSavingSettings && hasUnsavedChanges
-                ) {
-                    Text("Save Settings", fontWeight = FontWeight.Bold)
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun PaymentMethodTile(name: String, selected: Boolean, onClick: () -> Unit) {
-    Surface(
-        shape = RoundedCornerShape(8.dp),
-        color = if (selected) PrimaryDeepBlue.copy(alpha = 0.1f) else SurfaceWhite,
-        border = BorderStroke(1.dp, if (selected) PrimaryDeepBlue else Color(0xFFCBD5E1)),
-        modifier = Modifier.fillMaxWidth().clickable { onClick() }
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Checkbox(checked = selected, onCheckedChange = null)
-            Text(name, fontSize = 12.sp, fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal)
-        }
-    }
-}
-@Composable
-private fun OwnerMessagesContent(repository: MtanavRepository, targetConversationId: Long?) {
     var conversations by remember { mutableStateOf<List<ConversationDto>>(emptyList()) }
     var selectedConversation by remember { mutableStateOf<ConversationDto?>(null) }
     var messages by remember { mutableStateOf<List<MessageDto>>(emptyList()) }
+    var replyText by remember { mutableStateOf("") }
     val coroutineScope = rememberCoroutineScope()
 
     fun loadConversations() {
@@ -2393,7 +2827,7 @@ private fun OwnerMessagesContent(repository: MtanavRepository, targetConversatio
                 } else if (list.isNotEmpty() && selectedConversation == null) {
                     selectedConversation = list.first()
                 }
-            } catch (e: Exception) { /* ignored */ }
+            } catch (_: Exception) { /* ignored */ }
         }
     }
 
@@ -2403,26 +2837,157 @@ private fun OwnerMessagesContent(repository: MtanavRepository, targetConversatio
         selectedConversation?.let { conv ->
             try {
                 messages = repository.getMessages(conv.id)
-            } catch (e: Exception) { /* ignored */ }
+                repository.markConversationRead(conv.id)
+            } catch (_: Exception) { /* ignored */ }
         }
     }
 
-    Card(shape = RoundedCornerShape(14.dp), colors = CardDefaults.cardColors(containerColor = SurfaceWhite), modifier = Modifier.fillMaxWidth()) {
-        Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            Text("CUSTOMER MESSAGES & INQUIRIES (${conversations.size})", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = PrimaryDeepBlue)
+    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Card(
+            shape = RoundedCornerShape(14.dp),
+            colors = CardDefaults.cardColors(containerColor = SurfaceWhite),
+            border = BorderStroke(1.dp, Border),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(
+                    text = "${MtanavStrings.tabMessages(language)} (${conversations.size})",
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Black,
+                    color = AuthPrimaryGreen
+                )
 
-            if (conversations.isEmpty()) {
-                Text("No customer messages yet.", fontSize = 13.sp, color = TextSecondary)
-            } else {
-                conversations.forEach { conv ->
-                    Surface(
-                        shape = RoundedCornerShape(8.dp),
-                        color = if (selectedConversation?.id == conv.id) PrimaryDeepBlue.copy(alpha = 0.1f) else AppBackground,
-                        modifier = Modifier.fillMaxWidth().clickable { selectedConversation = conv }
+                if (conversations.isEmpty()) {
+                    Text(
+                        text = if (language == AppLanguage.SW) "Hakuna ujumbe wa wateja bado." else "No customer messages yet.",
+                        fontSize = 13.sp,
+                        color = TextSecondary
+                    )
+                } else {
+                    conversations.forEach { conv ->
+                        val isSelected = selectedConversation?.id == conv.id
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = if (isSelected) PrimaryLight else AppBackground,
+                            border = BorderStroke(1.dp, if (isSelected) AuthPrimaryGreen else Border),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(10.dp))
+                                .clickable { selectedConversation = conv }
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(12.dp).fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = conv.customerName ?: "Customer #${conv.customerId}",
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 13.5.sp,
+                                        color = TextPrimary
+                                    )
+                                    Text(
+                                        text = conv.lastMessageContent ?: "",
+                                        fontSize = 12.sp,
+                                        color = TextSecondary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                if (conv.unreadCount > 0) {
+                                    Surface(shape = CircleShape, color = AuthPrimaryGreen) {
+                                        Text(
+                                            text = "${conv.unreadCount}",
+                                            color = SurfaceWhite,
+                                            fontSize = 10.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        selectedConversation?.let { conv ->
+            Card(
+                shape = RoundedCornerShape(14.dp),
+                colors = CardDefaults.cardColors(containerColor = SurfaceWhite),
+                border = BorderStroke(1.dp, Border),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        text = conv.customerName ?: "Customer #${conv.customerId}",
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 14.sp,
+                        color = AuthPrimaryGreen
+                    )
+                    HorizontalDivider(color = Border)
+
+                    if (messages.isEmpty()) {
+                        Text(
+                            text = if (language == AppLanguage.SW) "Anza mazungumzo hapa chini." else "Start replying below.",
+                            fontSize = 12.5.sp,
+                            color = TextSecondary
+                        )
+                    } else {
+                        messages.forEach { msg ->
+                            val fromOwner = msg.senderRole.equals("SHOP_OWNER", ignoreCase = true)
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = if (fromOwner) Arrangement.End else Arrangement.Start
+                            ) {
+                                Surface(
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = if (fromOwner) AuthPrimaryGreen else AppBackground,
+                                    modifier = Modifier.widthIn(max = 280.dp)
+                                ) {
+                                    Text(
+                                        text = msg.content,
+                                        color = if (fromOwner) SurfaceWhite else TextPrimary,
+                                        fontSize = 13.sp,
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.fillMaxWidth()
                     ) {
-                        Column(modifier = Modifier.padding(12.dp)) {
-                            Text("Customer #${conv.customerId} • ${conv.businessName}", fontWeight = FontWeight.Bold, fontSize = 13.sp)
-                            Text(conv.lastMessageContent ?: "", fontSize = 12.sp, color = TextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        OutlinedTextField(
+                            value = replyText,
+                            onValueChange = { replyText = it },
+                            placeholder = { Text(MtanavStrings.typeMessagePlaceholder(language)) },
+                            singleLine = true,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Button(
+                            onClick = {
+                                val text = replyText.trim()
+                                if (text.isNotEmpty()) {
+                                    coroutineScope.launch {
+                                        try {
+                                            repository.sendMessage(conv.id, text)
+                                            replyText = ""
+                                            messages = repository.getMessages(conv.id)
+                                        } catch (_: Exception) { /* ignored */ }
+                                    }
+                                }
+                            },
+                            colors = ButtonDefaults.buttonColors(containerColor = AuthPrimaryGreen),
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier.height(52.dp)
+                        ) {
+                            Icon(MtanavIcons.Send, contentDescription = null, tint = HighlightGold, modifier = Modifier.size(18.dp))
                         }
                     }
                 }
@@ -2431,134 +2996,1407 @@ private fun OwnerMessagesContent(repository: MtanavRepository, targetConversatio
     }
 }
 
+// ==========================================
+// 5. GROW & JOBS (SUB-TABS: PROMOTIONS | LOCAL JOBS)
+// ==========================================
 
 @Composable
-private fun OwnerProfileContent(
+private fun OwnerGrowAndJobsContent(
+    activeSubTab: GrowSubTab,
+    onSubTabChange: (GrowSubTab) -> Unit,
+    business: BusinessDto?,
+    products: List<BusinessProductDto>,
+    services: List<BusinessServiceDto>,
+    promotions: List<PromotionDto>,
+    language: AppLanguage,
+    repository: MtanavRepository,
+    locationNavigator: LocationNavigator,
+    onRefreshData: () -> Unit,
+    onMessageChanged: (String?) -> Unit
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        OwnerSubTabBar(
+            tabs = listOf(
+                MtanavStrings.promotions(language),
+                MtanavStrings.localJobs(language)
+            ),
+            selectedIndex = activeSubTab.ordinal,
+            onSelect = { idx -> onSubTabChange(GrowSubTab.entries[idx]) }
+        )
+
+        when (activeSubTab) {
+            GrowSubTab.Promotions -> OwnerPromotionsSubContent(
+                business = business,
+                products = products,
+                services = services,
+                promotions = promotions,
+                language = language,
+                repository = repository,
+                onRefreshData = onRefreshData,
+                onMessageChanged = onMessageChanged
+            )
+
+            GrowSubTab.LocalJobs -> OwnerJobsSubContent(
+                business = business,
+                language = language,
+                repository = repository,
+                locationNavigator = locationNavigator,
+                onMessageChanged = onMessageChanged
+            )
+        }
+    }
+}
+
+@Composable
+@Suppress("UNUSED_PARAMETER")
+private fun OwnerPromotionsSubContent(
+    business: BusinessDto?,
+    products: List<BusinessProductDto>,
+    services: List<BusinessServiceDto>,
+    promotions: List<PromotionDto>,
+    language: AppLanguage,
+    repository: MtanavRepository,
+    onRefreshData: () -> Unit,
+    onMessageChanged: (String?) -> Unit
+) {
+    var showCreateModal by remember { mutableStateOf(false) }
+    var titleInput by remember { mutableStateOf("") }
+    var descInput by remember { mutableStateOf("") }
+    var categoryInput by remember { mutableStateOf("General") }
+    var originalPriceInput by remember { mutableStateOf("") }
+    var promoPriceInput by remember { mutableStateOf("") }
+    var termsInput by remember { mutableStateOf("") }
+    var bannerPhotoUrl by remember { mutableStateOf<String?>(null) }
+    var bannerSizeKb by remember { mutableStateOf<Int?>(null) }
+
+    val coroutineScope = rememberCoroutineScope()
+
+    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = if (language == AppLanguage.SW) "Ofa & Matangazo" else "Promotions",
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.Black,
+                    color = AuthPrimaryGreen
+                )
+                Text(
+                    text = if (language == AppLanguage.SW) "Ofa ${promotions.size} zinazoendelea" else "${promotions.size} active offers",
+                    fontSize = 12.sp,
+                    color = TextSecondary
+                )
+            }
+
+            Button(
+                onClick = { showCreateModal = true },
+                colors = ButtonDefaults.buttonColors(containerColor = AuthPrimaryGreen),
+                shape = RoundedCornerShape(10.dp),
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
+            ) {
+                Icon(MtanavIcons.Add, contentDescription = null, tint = HighlightGold, modifier = Modifier.size(16.dp))
+                Spacer(modifier = Modifier.width(5.dp))
+                Text(
+                    text = if (language == AppLanguage.SW) "Weka Ofa" else "Create Promotion",
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 12.sp
+                )
+            }
+        }
+
+        if (promotions.isEmpty()) {
+            Card(
+                shape = RoundedCornerShape(14.dp),
+                colors = CardDefaults.cardColors(containerColor = SurfaceWhite),
+                border = BorderStroke(1.dp, Border),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier.padding(28.dp).fillMaxWidth(),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Icon(MtanavIcons.LocalOffer, contentDescription = null, tint = AuthPrimaryGreen, modifier = Modifier.size(44.dp))
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Text(
+                        text = if (language == AppLanguage.SW) "Hakuna ofa zinazoendelea bado" else "No promotions running yet",
+                        fontSize = 15.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = TextPrimary
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(
+                        text = if (language == AppLanguage.SW) {
+                            "Tangaza punguzo la bei ili wateja wa karibu waone duka lako haraka."
+                        } else {
+                            "Post a discount or special offer to attract nearby buyers on the map."
+                        },
+                        fontSize = 12.5.sp,
+                        color = TextSecondary,
+                        textAlign = TextAlign.Center
+                    )
+                    Spacer(modifier = Modifier.height(14.dp))
+                    Button(
+                        onClick = { showCreateModal = true },
+                        colors = ButtonDefaults.buttonColors(containerColor = AuthPrimaryGreen),
+                        shape = RoundedCornerShape(10.dp)
+                    ) {
+                        Icon(MtanavIcons.Add, contentDescription = null, tint = HighlightGold, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(5.dp))
+                        Text(if (language == AppLanguage.SW) "Weka Ofa ya Kwanza" else "Create First Promotion", fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+        } else {
+            promotions.forEach { promo ->
+                Card(
+                    shape = RoundedCornerShape(12.dp),
+                    colors = CardDefaults.cardColors(containerColor = SurfaceWhite),
+                    border = BorderStroke(1.dp, Border),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.Top
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(promo.title, fontWeight = FontWeight.Bold, fontSize = 15.sp, color = TextPrimary)
+                                Text(promo.description, fontSize = 12.sp, color = TextSecondary)
+                            }
+                            OwnerStatusBadge(promo.status)
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "${if (language == AppLanguage.SW) "Bei ya Ofa" else "Offer Price"}: ${FormattingUtils.formatTsh(promo.promotionalPrice ?: 0.0)}",
+                                fontWeight = FontWeight.Black,
+                                color = ActionTeal,
+                                fontSize = 14.sp
+                            )
+                            Text(
+                                text = "${promo.impressionsCount} views • ${promo.clicksCount} clicks",
+                                fontSize = 11.sp,
+                                color = TextSecondary
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        if (showCreateModal) {
+            AlertDialog(
+                onDismissRequest = { showCreateModal = false },
+                title = {
+                    Text(
+                        text = if (language == AppLanguage.SW) "Weka Ofa Mpya" else "Create Promotion",
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.Black,
+                        color = AuthPrimaryGreen
+                    )
+                },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
+                        PhotoUploadField(
+                            photoUrl = bannerPhotoUrl,
+                            sizeKb = bannerSizeKb,
+                            label = if (language == AppLanguage.SW) "Picha ya Ofa" else "Offer Photo",
+                            language = language,
+                            onPhotoPicked = {
+                                bannerPhotoUrl = it.dataUrl
+                                bannerSizeKb = it.sizeKb
+                            },
+                            onRemovePhoto = {
+                                bannerPhotoUrl = null
+                                bannerSizeKb = null
+                            }
+                        )
+                        OutlinedTextField(value = titleInput, onValueChange = { titleInput = it }, label = { Text(if (language == AppLanguage.SW) "Kichwa cha Ofa" else "Offer Title") }, placeholder = { Text("e.g. Weekend 20% Off") }, modifier = Modifier.fillMaxWidth())
+                        OutlinedTextField(value = descInput, onValueChange = { descInput = it }, label = { Text(if (language == AppLanguage.SW) "Maelezo" else "Description") }, minLines = 2, modifier = Modifier.fillMaxWidth())
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                            OutlinedTextField(value = originalPriceInput, onValueChange = { originalPriceInput = it }, label = { Text(if (language == AppLanguage.SW) "Bei ya Awali (TSh)" else "Original (TSh)") }, modifier = Modifier.weight(1f))
+                            OutlinedTextField(value = promoPriceInput, onValueChange = { promoPriceInput = it }, label = { Text(if (language == AppLanguage.SW) "Bei ya Ofa (TSh)" else "Offer (TSh)") }, modifier = Modifier.weight(1f))
+                        }
+                        OutlinedTextField(value = termsInput, onValueChange = { termsInput = it }, label = { Text(if (language == AppLanguage.SW) "Masharti (Si Lazima)" else "Terms (Optional)") }, modifier = Modifier.fillMaxWidth())
+                    }
+                },
+                confirmButton = {
+                    Button(
+                        onClick = {
+                            coroutineScope.launch {
+                                business?.let { b ->
+                                    repository.createPromotion(
+                                        CreatePromotionRequest(
+                                            businessId = b.id,
+                                            title = titleInput.trim(),
+                                            description = descInput.trim(),
+                                            category = categoryInput,
+                                            originalPrice = originalPriceInput.replace(",", "").toDoubleOrNull(),
+                                            promotionalPrice = promoPriceInput.replace(",", "").toDoubleOrNull(),
+                                            termsAndConditions = termsInput.trim(),
+                                            imageUrl = bannerPhotoUrl
+                                        )
+                                    )
+                                    showCreateModal = false
+                                    onMessageChanged(if (language == AppLanguage.SW) "Ofa imechapishwa!" else "Promotion published!")
+                                    onRefreshData()
+                                }
+                            }
+                        },
+                        enabled = titleInput.isNotBlank(),
+                        colors = ButtonDefaults.buttonColors(containerColor = AuthPrimaryGreen)
+                    ) { Text(if (language == AppLanguage.SW) "Chapisha Ofa" else "Publish Offer", fontWeight = FontWeight.Bold) }
+                },
+                dismissButton = {
+                    TextButton(onClick = { showCreateModal = false }) { Text(MtanavStrings.cancelAction(language)) }
+                }
+            )
+        }
+    }
+}
+
+@Composable
+private fun OwnerJobsSubContent(
+    business: BusinessDto?,
+    language: AppLanguage,
+    repository: MtanavRepository,
+    locationNavigator: LocationNavigator,
+    onMessageChanged: (String?) -> Unit
+) {
+    var ownerJobs by remember { mutableStateOf<List<JobDto>>(emptyList()) }
+    var showCreateDialog by remember { mutableStateOf(false) }
+
+    var titleInput by remember { mutableStateOf("") }
+    var categoryInput by remember { mutableStateOf("Delivery & Shop Assistant") }
+    var descInput by remember { mutableStateOf("") }
+    var locationInput by remember { mutableStateOf(business?.address ?: "Dar es Salaam") }
+    var salaryInput by remember { mutableStateOf("350000") }
+    var qualificationsInput by remember { mutableStateOf("") }
+    var jobGeoStatus by remember { mutableStateOf<String?>(null) }
+    var isLocatingJob by remember { mutableStateOf(false) }
+
+    val coroutineScope = rememberCoroutineScope()
+
+    fun loadJobs() {
+        coroutineScope.launch {
+            try {
+                ownerJobs = repository.getOwnerJobs()
+            } catch (_: Exception) { /* ignored */ }
+        }
+    }
+
+    LaunchedEffect(Unit) { loadJobs() }
+
+    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "${MtanavStrings.localJobs(language)} (${ownerJobs.size})",
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.Black,
+                    color = AuthPrimaryGreen
+                )
+                Text(
+                    text = if (language == AppLanguage.SW) "Ajiri wafanyakazi na madereva wa karibu" else "Hire local staff and delivery riders",
+                    fontSize = 12.sp,
+                    color = TextSecondary
+                )
+            }
+
+            Button(
+                onClick = { showCreateDialog = true },
+                colors = ButtonDefaults.buttonColors(containerColor = AuthPrimaryGreen),
+                shape = RoundedCornerShape(10.dp),
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
+            ) {
+                Icon(MtanavIcons.Add, contentDescription = null, tint = HighlightGold, modifier = Modifier.size(16.dp))
+                Spacer(modifier = Modifier.width(5.dp))
+                Text(if (language == AppLanguage.SW) "Tangaza Kazi" else "Post Job", fontWeight = FontWeight.Bold, fontSize = 12.sp)
+            }
+        }
+
+        if (ownerJobs.isEmpty()) {
+            Card(
+                shape = RoundedCornerShape(14.dp),
+                colors = CardDefaults.cardColors(containerColor = SurfaceWhite),
+                border = BorderStroke(1.dp, Border),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier.padding(28.dp).fillMaxWidth(),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Icon(MtanavIcons.Work, contentDescription = null, tint = AuthPrimaryGreen, modifier = Modifier.size(44.dp))
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text(
+                        text = if (language == AppLanguage.SW) "Bado hujatangaza kazi yoyote" else "No jobs posted yet",
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = TextPrimary
+                    )
+                    Text(
+                        text = if (language == AppLanguage.SW) "Bofya 'Tangaza Kazi' kupata wasaidizi wa duka au bodaboda." else "Tap 'Post Job' to find shop assistants or local riders.",
+                        fontSize = 12.5.sp,
+                        color = TextSecondary,
+                        textAlign = TextAlign.Center
+                    )
+                }
+            }
+        } else {
+            ownerJobs.forEach { job ->
+                Card(
+                    shape = RoundedCornerShape(12.dp),
+                    colors = CardDefaults.cardColors(containerColor = SurfaceWhite),
+                    border = BorderStroke(1.dp, Border),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text(job.title, fontWeight = FontWeight.Bold, fontSize = 15.sp, color = TextPrimary, modifier = Modifier.weight(1f))
+                            Text(FormattingUtils.formatTsh(job.budgetAmount), fontWeight = FontWeight.Black, color = ActionTeal, fontSize = 14.sp)
+                        }
+                        Text("${if (language == AppLanguage.SW) "Eneo" else "Location"}: ${job.location}", fontSize = 12.sp, color = TextSecondary)
+                    }
+                }
+            }
+        }
+
+        if (showCreateDialog) {
+            AlertDialog(
+                onDismissRequest = { showCreateDialog = false },
+                title = { Text(if (language == AppLanguage.SW) "Tangaza Kazi Mpya" else "Post Local Job", fontSize = 16.sp, fontWeight = FontWeight.Black, color = AuthPrimaryGreen) },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
+                        OutlinedTextField(value = titleInput, onValueChange = { titleInput = it }, label = { Text(if (language == AppLanguage.SW) "Jina la Kazi" else "Job Title") }, modifier = Modifier.fillMaxWidth())
+                        OutlinedTextField(value = categoryInput, onValueChange = { categoryInput = it }, label = { Text(if (language == AppLanguage.SW) "Kundi" else "Category") }, modifier = Modifier.fillMaxWidth())
+                        OutlinedTextField(value = descInput, onValueChange = { descInput = it }, label = { Text(if (language == AppLanguage.SW) "Maelezo ya Kazi" else "Description") }, minLines = 2, modifier = Modifier.fillMaxWidth())
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            OutlinedTextField(value = locationInput, onValueChange = { locationInput = it }, label = { Text(if (language == AppLanguage.SW) "Eneo" else "Location") }, modifier = Modifier.weight(1f))
+                            OutlinedButton(
+                                onClick = {
+                                    isLocatingJob = true
+                                    locationNavigator.getCurrentLocation(
+                                        onSuccess = { lat, lng ->
+                                            isLocatingJob = false
+                                            jobGeoStatus = "GPS: $lat, $lng"
+                                        },
+                                        onError = { err ->
+                                            isLocatingJob = false
+                                            jobGeoStatus = err
+                                        }
+                                    )
+                                },
+                                shape = RoundedCornerShape(8.dp)
+                            ) { Text(if (isLocatingJob) "..." else "GPS", fontSize = 11.sp, fontWeight = FontWeight.Bold) }
+                        }
+                        jobGeoStatus?.let { Text(it, fontSize = 11.sp, color = SuccessGreen, fontWeight = FontWeight.Bold) }
+                        OutlinedTextField(value = salaryInput, onValueChange = { salaryInput = it }, label = { Text(if (language == AppLanguage.SW) "Mshahara / Malipo (TSh)" else "Salary / Pay (TSh)") }, modifier = Modifier.fillMaxWidth())
+                        OutlinedTextField(value = qualificationsInput, onValueChange = { qualificationsInput = it }, label = { Text(if (language == AppLanguage.SW) "Sifa (Si Lazima)" else "Requirements (Optional)") }, modifier = Modifier.fillMaxWidth())
+                    }
+                },
+                confirmButton = {
+                    Button(
+                        onClick = {
+                            coroutineScope.launch {
+                                repository.createJob(
+                                    CreateJobRequest(
+                                        title = titleInput.trim(),
+                                        category = categoryInput.trim(),
+                                        description = descInput.trim(),
+                                        location = locationInput.trim(),
+                                        budgetAmount = salaryInput.replace(",", "").toDoubleOrNull() ?: 350000.0,
+                                        businessId = business?.id,
+                                        qualifications = qualificationsInput.trim()
+                                    )
+                                )
+                                onMessageChanged(if (language == AppLanguage.SW) "Kazi imechapishwa!" else "Job posted successfully!")
+                                showCreateDialog = false
+                                loadJobs()
+                            }
+                        },
+                        enabled = titleInput.isNotBlank(),
+                        colors = ButtonDefaults.buttonColors(containerColor = AuthPrimaryGreen)
+                    ) { Text(if (language == AppLanguage.SW) "Chapisha Kazi" else "Publish Job", fontWeight = FontWeight.Bold) }
+                },
+                dismissButton = {
+                    TextButton(onClick = { showCreateDialog = false }) { Text(MtanavStrings.cancelAction(language)) }
+                }
+            )
+        }
+    }
+}
+
+// ==========================================
+// 6. SHOP PROFILE & SETTINGS (PROFILE + VERIFICATION | PAYMENTS | SETTINGS)
+// ==========================================
+
+@Composable
+private fun OwnerShopProfileAndSettingsContent(
+    activeSubTab: ShopProfileSubTab,
+    onSubTabChange: (ShopProfileSubTab) -> Unit,
+    business: BusinessDto?,
+    photoUsage: PhotoUsageDto?,
+    orders: List<OrderDto>,
+    bookings: List<BookingDto>,
+    language: AppLanguage,
+    locationNavigator: LocationNavigator,
+    repository: MtanavRepository,
+    onRefreshData: () -> Unit,
     onMessageChanged: (String?) -> Unit,
     onLogoutClicked: () -> Unit
 ) {
-    var fullName by remember { mutableStateOf("Admin Owner") }
-    var email by remember { mutableStateOf("owner@mtanav.tz") }
-    var phone by remember { mutableStateOf("+255700000000") }
-    var role by remember { mutableStateOf("Owner") }
-    
-    var currentPassword by remember { mutableStateOf("") }
-    var newPassword by remember { mutableStateOf("") }
-    var confirmPassword by remember { mutableStateOf("") }
-    
-    var emailAlerts by remember { mutableStateOf(true) }
-    var smsAlerts by remember { mutableStateOf(true) }
-    
-    var avatarUrl by remember { mutableStateOf("") }
-    
-    Column(
-        modifier = Modifier.fillMaxWidth().widthIn(max = 896.dp).padding(bottom = 96.dp),
-        verticalArrangement = Arrangement.spacedBy(24.dp)
-    ) {
-        Card(
-            shape = RoundedCornerShape(12.dp),
-            colors = CardDefaults.cardColors(containerColor = SurfaceWhite),
-            border = BorderStroke(1.dp, Color(0xFFE5E7EB)),
-            elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
-                Text("Personal Identity", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = PrimaryDeepBlue)
-                
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                    Box(modifier = Modifier.size(60.dp).clip(RoundedCornerShape(30.dp)).background(Color.LightGray), contentAlignment = Alignment.Center) {
-                        if (avatarUrl.isNotBlank()) {
-                            tz.mtanav.ui.components.AppImage(imageUrl = avatarUrl, fallbackIcon = "👤", categoryType = "PRODUCT", modifier = Modifier.fillMaxSize())
-                        } else {
-                            Icon(MtanavIcons.Person, contentDescription = null, tint = Color.Gray, modifier = Modifier.size(40.dp))
-                        }
-                    }
-                    OutlinedButton(onClick = { /* Implement Upload Avatar */ }) {
-                        Text("Change Avatar", fontSize = 12.sp)
-                    }
-                }
-                
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
-                    OutlinedTextField(value = fullName, onValueChange = { fullName = it }, label = { Text("Full Name") }, modifier = Modifier.weight(1f))
-                    OutlinedTextField(value = role, onValueChange = { role = it }, label = { Text("Role / Title") }, modifier = Modifier.weight(1f))
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
-                    OutlinedTextField(value = email, onValueChange = { email = it }, label = { Text("Email Address") }, modifier = Modifier.weight(1f))
-                    OutlinedTextField(value = phone, onValueChange = { phone = it }, label = { Text("Primary Phone Number") }, modifier = Modifier.weight(1f))
+    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        OwnerSubTabBar(
+            tabs = listOf(
+                if (language == AppLanguage.SW) "Wasifu" else "Shop Profile",
+                if (language == AppLanguage.SW) "Malipo" else "Payments",
+                if (language == AppLanguage.SW) "Mipangilio" else "Settings"
+            ),
+            selectedIndex = activeSubTab.ordinal,
+            onSelect = { idx -> onSubTabChange(ShopProfileSubTab.entries[idx]) }
+        )
+
+        when (activeSubTab) {
+            ShopProfileSubTab.Profile -> OwnerShopProfileSubContent(
+                business = business,
+                photoUsage = photoUsage,
+                language = language,
+                locationNavigator = locationNavigator,
+                repository = repository,
+                onRefreshData = onRefreshData,
+                onMessageChanged = onMessageChanged
+            )
+
+            ShopProfileSubTab.Payments -> OwnerSalesAndPaymentsSubContent(
+                orders = orders,
+                bookings = bookings,
+                language = language
+            )
+
+            ShopProfileSubTab.Settings -> OwnerSettingsSubContent(
+                business = business,
+                language = language,
+                repository = repository,
+                onMessageChanged = onMessageChanged,
+                onLogoutClicked = onLogoutClicked
+            )
+        }
+    }
+}
+
+@Composable
+@Suppress("UNUSED_PARAMETER")
+private fun OwnerShopProfileSubContent(
+    business: BusinessDto?,
+    photoUsage: PhotoUsageDto?,
+    language: AppLanguage,
+    locationNavigator: LocationNavigator,
+    repository: MtanavRepository,
+    onRefreshData: () -> Unit,
+    onMessageChanged: (String?) -> Unit
+) {
+    val clipboard = LocalClipboardManager.current
+    val coroutineScope = rememberCoroutineScope()
+
+    var shopName by remember(business) { mutableStateOf(business?.name ?: "") }
+    var shopTagline by remember(business) { mutableStateOf(business?.description ?: "") }
+    var shopAddress by remember(business) { mutableStateOf(business?.address ?: "") }
+    var districtInput by remember(business) { mutableStateOf(business?.city ?: "Dar es Salaam") }
+    var shopPhone by remember(business) { mutableStateOf(business?.phone ?: "") }
+    var shopWhatsapp by remember(business) { mutableStateOf(business?.phone ?: "") }
+    var shopPhotoUrl by remember(business) { mutableStateOf(business?.logoUrl ?: business?.imageUrls?.firstOrNull() ?: "") }
+    var shopPhotoSizeKb by remember { mutableStateOf<Int?>(null) }
+    var shopWebsiteUrl by remember(business) { mutableStateOf(business?.websiteUrl ?: "") }
+    var operatingHours by remember { mutableStateOf("Mon-Sat: 08:00 AM - 08:00 PM") }
+    var supportsDelivery by remember(business) { mutableStateOf(business?.supportsDelivery ?: true) }
+    var supportsPickup by remember(business) { mutableStateOf(business?.supportsPickup ?: true) }
+
+    var lat by remember(business) { mutableStateOf(business?.latitude ?: -6.8182) }
+    var lng by remember(business) { mutableStateOf(business?.longitude ?: 39.2778) }
+    var gpsStatus by remember { mutableStateOf<String?>(null) }
+    var isLocating by remember { mutableStateOf(false) }
+
+    var isUploadingGallery by remember { mutableStateOf(false) }
+    var isSaving by remember { mutableStateOf(false) }
+    var saveError by remember { mutableStateOf<String?>(null) }
+
+    val pickGalleryPhoto = rememberPhotoPicker(
+        onPhotoPicked = { picked ->
+            val biz = business ?: return@rememberPhotoPicker
+            isUploadingGallery = true
+            coroutineScope.launch {
+                try {
+                    repository.addBusinessPhoto(biz.id, picked.dataUrl)
+                    onMessageChanged(
+                        if (language == AppLanguage.SW) "Picha ya duka imepakiwa (${picked.sizeKb} KB)!" else "Shop photo uploaded (${picked.sizeKb} KB)!"
+                    )
+                    onRefreshData()
+                } catch (_: Exception) {
+                    saveError = if (language == AppLanguage.SW) "Imeshindwa kupakia picha." else "Failed to upload photo."
+                } finally {
+                    isUploadingGallery = false
                 }
             }
         }
-        
+    )
+
+    val verificationStatus = (business?.verificationStatus ?: "PENDING").uppercase()
+    val isVerified = verificationStatus == "VERIFIED"
+
+    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        // Integrated Verification Status Card inside Shop Profile
         Card(
-            shape = RoundedCornerShape(12.dp),
+            shape = RoundedCornerShape(14.dp),
             colors = CardDefaults.cardColors(containerColor = SurfaceWhite),
-            border = BorderStroke(1.dp, Color(0xFFE5E7EB)),
-            elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+            border = BorderStroke(1.dp, if (isVerified) SuccessGreen.copy(alpha = 0.45f) else HighlightGold),
             modifier = Modifier.fillMaxWidth()
         ) {
-            Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
-                Text("Account Preferences", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = PrimaryDeepBlue)
-                Row(modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text("Email Alerts", fontWeight = FontWeight.Bold, fontSize = 14.sp)
-                        Text("Receive important updates via email.", fontSize = 12.sp, color = TextSecondary)
+            Row(
+                modifier = Modifier.padding(16.dp).fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                    Surface(
+                        shape = CircleShape,
+                        color = if (isVerified) SuccessGreen.copy(alpha = 0.14f) else HighlightGold.copy(alpha = 0.22f),
+                        modifier = Modifier.size(40.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = MtanavIcons.Verified,
+                                contentDescription = null,
+                                tint = if (isVerified) SuccessGreen else Warning,
+                                modifier = Modifier.size(22.dp)
+                            )
+                        }
                     }
-                    Switch(checked = emailAlerts, onCheckedChange = { emailAlerts = it })
+                    Spacer(modifier = Modifier.width(12.dp))
+                    Column {
+                        Text(
+                            text = if (language == AppLanguage.SW) "Uthibitisho wa Duka" else "Shop Verification",
+                            fontSize = 13.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = TextPrimary
+                        )
+                        Text(
+                            text = if (isVerified) {
+                                if (language == AppLanguage.SW) "Duka lako limethibitishwa na linaaminika na wateja." else "Your shop is verified and trusted by nearby buyers."
+                            } else {
+                                if (language == AppLanguage.SW) "Inasubiri uthibitisho — weka picha na taarifa kamili." else "Verification pending — add your shop photo & details."
+                            },
+                            fontSize = 11.5.sp,
+                            color = TextSecondary
+                        )
+                    }
                 }
-                Row(modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text("SMS Alerts", fontWeight = FontWeight.Bold, fontSize = 14.sp)
-                        Text("Receive important updates via SMS.", fontSize = 12.sp, color = TextSecondary)
+                Spacer(modifier = Modifier.width(8.dp))
+                OwnerStatusBadge(verificationStatus)
+            }
+        }
+
+        // Editable Shop Profile Form (Direct Phone Photo Upload, NO Image URL field)
+        Card(
+            shape = RoundedCornerShape(14.dp),
+            colors = CardDefaults.cardColors(containerColor = SurfaceWhite),
+            border = BorderStroke(1.dp, Border),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                Text(
+                    text = if (language == AppLanguage.SW) "Taarifa za Duka & Picha" else "Shop Photo & Details",
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Black,
+                    color = AuthPrimaryGreen
+                )
+
+                // Direct Phone Photo Upload replacing "Logo / Banner Image URL"
+                PhotoUploadField(
+                    photoUrl = shopPhotoUrl.ifBlank { null },
+                    sizeKb = shopPhotoSizeKb,
+                    label = if (language == AppLanguage.SW) "Picha Kuu ya Duka / Nembo" else "Shop Photo / Cover",
+                    language = language,
+                    onPhotoPicked = { picked ->
+                        shopPhotoUrl = picked.dataUrl
+                        shopPhotoSizeKb = picked.sizeKb
+                    },
+                    onRemovePhoto = {
+                        shopPhotoUrl = ""
+                        shopPhotoSizeKb = null
                     }
-                    Switch(checked = smsAlerts, onCheckedChange = { smsAlerts = it })
+                )
+
+                // Additional Shop Gallery Photos (Direct upload, no URL field)
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = if (language == AppLanguage.SW) "Picha Zaidi za Duka (${business?.imageUrls?.size ?: 0})" else "Shop Gallery (${business?.imageUrls?.size ?: 0})",
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = TextPrimary
+                        )
+                        OutlinedButton(
+                            onClick = { pickGalleryPhoto() },
+                            enabled = !isUploadingGallery,
+                            border = BorderStroke(1.dp, AuthPrimaryGreen),
+                            shape = RoundedCornerShape(8.dp),
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                            modifier = Modifier.height(34.dp)
+                        ) {
+                            Icon(MtanavIcons.PhotoCamera, contentDescription = null, tint = AuthPrimaryGreen, modifier = Modifier.size(14.dp))
+                            Spacer(modifier = Modifier.width(5.dp))
+                            Text(
+                                text = if (isUploadingGallery) "..." else MtanavStrings.uploadPhotoTakePicture(language),
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = AuthPrimaryGreen
+                            )
+                        }
+                    }
+
+                    if (business?.imageUrls?.isNotEmpty() == true) {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
+                        ) {
+                            business.imageUrls.forEach { url ->
+                                Box(modifier = Modifier.size(68.dp).clip(RoundedCornerShape(10.dp))) {
+                                    AppImage(imageUrl = url, fallbackIcon = "🏪", categoryType = "BUSINESS", modifier = Modifier.fillMaxSize())
+                                    IconButton(
+                                        onClick = {
+                                            coroutineScope.launch {
+                                                try {
+                                                    repository.deleteBusinessPhotoUrl(business.id, url)
+                                                    onRefreshData()
+                                                } catch (_: Exception) { /* ignored */ }
+                                            }
+                                        },
+                                        modifier = Modifier.align(Alignment.TopEnd).size(22.dp)
+                                    ) {
+                                        Surface(shape = CircleShape, color = ErrorRed) {
+                                            Text("×", color = SurfaceWhite, fontSize = 12.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxSize())
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                HorizontalDivider(color = Border)
+
+                OutlinedTextField(
+                    value = shopName,
+                    onValueChange = { shopName = it },
+                    label = { Text(MtanavStrings.shopBusinessName(language)) },
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = shopTagline,
+                    onValueChange = { shopTagline = it },
+                    label = { Text(if (language == AppLanguage.SW) "Maelezo Mafupi ya Biashara" else "What Do You Sell / Offer?") },
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                    OutlinedTextField(
+                        value = shopAddress,
+                        onValueChange = { shopAddress = it },
+                        label = { Text(MtanavStrings.areaStreet(language)) },
+                        modifier = Modifier.weight(1f)
+                    )
+                    OutlinedTextField(
+                        value = districtInput,
+                        onValueChange = { districtInput = it },
+                        label = { Text(if (language == AppLanguage.SW) "Wilaya / Mji" else "District / City") },
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+
+                // GPS Capture Row
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = if (language == AppLanguage.SW) "Mahali Kwenye Ramani (GPS)" else "Map Pin (GPS)",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = AuthPrimaryGreen
+                        )
+                        Text(
+                            text = gpsStatus ?: "Lat ${lat.toString().take(8)}, Lng ${lng.toString().take(8)}",
+                            fontSize = 11.5.sp,
+                            color = TextSecondary
+                        )
+                    }
+                    OutlinedButton(
+                        onClick = {
+                            isLocating = true
+                            locationNavigator.getCurrentLocation(
+                                onSuccess = { latitude, longitude ->
+                                    lat = latitude
+                                    lng = longitude
+                                    isLocating = false
+                                    gpsStatus = if (language == AppLanguage.SW) "GPS imepatikana!" else "GPS location updated!"
+                                },
+                                onError = { err ->
+                                    isLocating = false
+                                    gpsStatus = err
+                                }
+                            )
+                        },
+                        border = BorderStroke(1.dp, AuthPrimaryGreen),
+                        shape = RoundedCornerShape(8.dp)
+                    ) {
+                        Icon(MtanavIcons.LocationOn, contentDescription = null, tint = AuthPrimaryGreen, modifier = Modifier.size(15.dp))
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(
+                            text = if (isLocating) "..." else if (language == AppLanguage.SW) "Tumia GPS Yangu" else "Use My Location",
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = AuthPrimaryGreen
+                        )
+                    }
+                }
+
+                OutlinedTextField(
+                    value = shopPhone,
+                    onValueChange = { shopPhone = it },
+                    label = { Text(MtanavStrings.phoneNumber(language)) },
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                // WhatsApp Number + Copy Shop WhatsApp Link right beside it
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    OutlinedTextField(
+                        value = shopWhatsapp,
+                        onValueChange = { shopWhatsapp = it },
+                        label = { Text("WhatsApp") },
+                        singleLine = true,
+                        modifier = Modifier.weight(1f)
+                    )
+                    OutlinedButton(
+                        onClick = {
+                            val waLink = buildWhatsAppDirectLink(shopWhatsapp.ifBlank { shopPhone })
+                            clipboard.setText(AnnotatedString(waLink))
+                            onMessageChanged(
+                                if (language == AppLanguage.SW) "Kiungo cha WhatsApp kimenakiliwa: $waLink" else "Shop WhatsApp link copied: $waLink"
+                            )
+                        },
+                        border = BorderStroke(1.dp, OwnerWhatsAppGreen),
+                        shape = RoundedCornerShape(10.dp),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
+                        modifier = Modifier.height(54.dp)
+                    ) {
+                        Icon(MtanavIcons.ContentCopy, contentDescription = null, tint = OwnerWhatsAppGreen, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(
+                            text = if (language == AppLanguage.SW) "Nakili Link" else "Copy Link",
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = OwnerWhatsAppGreen
+                        )
+                    }
+                }
+
+                OutlinedTextField(
+                    value = operatingHours,
+                    onValueChange = { operatingHours = it },
+                    label = { Text(if (language == AppLanguage.SW) "Saa za Kazi" else "Opening Hours") },
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                OutlinedTextField(
+                    value = shopWebsiteUrl,
+                    onValueChange = { shopWebsiteUrl = it },
+                    label = { Text(if (language == AppLanguage.SW) "Tovuti / Instagram (Si Lazima)" else "Website / Instagram (Optional)") },
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(checked = supportsDelivery, onCheckedChange = { supportsDelivery = it })
+                        Text(if (language == AppLanguage.SW) "Usafirishaji" else "Delivery", fontSize = 13.sp)
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(checked = supportsPickup, onCheckedChange = { supportsPickup = it })
+                        Text(if (language == AppLanguage.SW) "Kuchukua Dukani" else "Pickup", fontSize = 13.sp)
+                    }
+                }
+
+                saveError?.let { err ->
+                    Text(err, color = ErrorRed, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                }
+
+                Button(
+                    onClick = {
+                        isSaving = true
+                        saveError = null
+                        coroutineScope.launch {
+                            try {
+                                business?.let { b ->
+                                    repository.updateBusinessProfile(
+                                        businessId = b.id,
+                                        name = shopName.trim(),
+                                        description = shopTagline.trim(),
+                                        address = shopAddress.trim(),
+                                        phone = shopPhone.ifBlank { shopWhatsapp }.trim(),
+                                        logoUrl = shopPhotoUrl.ifBlank { null },
+                                        websiteUrl = shopWebsiteUrl.ifBlank { null },
+                                        city = districtInput.trim(),
+                                        supportsDelivery = supportsDelivery,
+                                        supportsPickup = supportsPickup,
+                                        latitude = lat,
+                                        longitude = lng
+                                    )
+                                    onMessageChanged(
+                                        if (language == AppLanguage.SW) "Taarifa za duka zimehifadhiwa!" else "Shop profile saved!"
+                                    )
+                                    onRefreshData()
+                                }
+                            } catch (_: Exception) {
+                                saveError = if (language == AppLanguage.SW) "Imeshindwa kuhifadhi taarifa." else "Failed to save profile."
+                            } finally {
+                                isSaving = false
+                            }
+                        }
+                    },
+                    enabled = !isSaving,
+                    colors = ButtonDefaults.buttonColors(containerColor = AuthPrimaryGreen),
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.fillMaxWidth().height(46.dp)
+                ) {
+                    Text(
+                        text = if (isSaving) "..." else if (language == AppLanguage.SW) "Hifadhi Taarifa za Duka" else "Save Shop Profile",
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun OwnerSalesAndPaymentsSubContent(
+    orders: List<OrderDto>,
+    bookings: List<BookingDto>,
+    language: AppLanguage
+) {
+    val activeOrders = orders.filter { it.orderStatus != "CANCELLED" }
+    val activeBookings = bookings.filter { it.bookingStatus != "CANCELLED" }
+    val totalSales = activeOrders.sumOf { it.totalAmount } + activeBookings.sumOf { it.price }
+    val completedSales = activeOrders.filter { it.orderStatus == "COMPLETED" || it.orderStatus == "DELIVERED" }.sumOf { it.totalAmount } +
+            activeBookings.filter { it.bookingStatus == "COMPLETED" }.sumOf { it.price }
+
+    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Card(
+            shape = RoundedCornerShape(14.dp),
+            colors = CardDefaults.cardColors(containerColor = SurfaceWhite),
+            border = BorderStroke(1.dp, Border),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    text = MtanavStrings.mySalesAndPayments(language),
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.Black,
+                    color = AuthPrimaryGreen
+                )
+                Text(
+                    text = FormattingUtils.formatTsh(totalSales),
+                    fontSize = 24.sp,
+                    fontWeight = FontWeight.Black,
+                    color = ActionTeal
+                )
+                Text(
+                    text = if (language == AppLanguage.SW) {
+                        "Zilizokamilika: ${FormattingUtils.formatTsh(completedSales)} • Oda ${activeOrders.size} • Miadi ${activeBookings.size}"
+                    } else {
+                        "Completed: ${FormattingUtils.formatTsh(completedSales)} • ${activeOrders.size} Orders • ${activeBookings.size} Bookings"
+                    },
+                    fontSize = 12.5.sp,
+                    color = TextSecondary
+                )
+            }
+        }
+
+        if (activeOrders.isNotEmpty() || activeBookings.isNotEmpty()) {
+            Card(
+                shape = RoundedCornerShape(14.dp),
+                colors = CardDefaults.cardColors(containerColor = SurfaceWhite),
+                border = BorderStroke(1.dp, Border),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        text = MtanavStrings.transactionHistory(language),
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = AuthPrimaryGreen
+                    )
+                    activeOrders.forEach { ord ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("${if (language == AppLanguage.SW) "Oda" else "Order"} #${ord.id} • ${ord.customerName}", fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                                Text("${ord.paymentMethod} • ${ord.orderStatus}", fontSize = 11.5.sp, color = TextSecondary)
+                            }
+                            Text(FormattingUtils.formatTsh(ord.totalAmount), fontWeight = FontWeight.Bold, color = ActionTeal, fontSize = 13.5.sp)
+                        }
+                        HorizontalDivider(color = Border)
+                    }
+                    activeBookings.forEach { b ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("${b.serviceName} • ${b.customerName}", fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                                Text("${b.paymentMethod} • ${b.bookingStatus}", fontSize = 11.5.sp, color = TextSecondary)
+                            }
+                            Text(FormattingUtils.formatTsh(b.price), fontWeight = FontWeight.Bold, color = ActionTeal, fontSize = 13.5.sp)
+                        }
+                        HorizontalDivider(color = Border)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun OwnerSettingsSubContent(
+    business: BusinessDto?,
+    language: AppLanguage,
+    repository: MtanavRepository,
+    onMessageChanged: (String?) -> Unit,
+    onLogoutClicked: () -> Unit
+) {
+    val businessId = business?.id
+    if (businessId == null) {
+        Text(if (language == AppLanguage.SW) "Tafadhali chagua duka kwanza." else "Please select a shop first.")
+        return
+    }
+
+    val clipboard = LocalClipboardManager.current
+    val coroutineScope = rememberCoroutineScope()
+
+    var autoConfirm by remember { mutableStateOf(true) }
+    var whatsappNotifications by remember { mutableStateOf(true) }
+    var defaultNegotiable by remember { mutableStateOf(true) }
+    var whatsappNumberInput by remember(business) { mutableStateOf(business.phone ?: "") }
+
+    var lowStockThreshold by remember { mutableStateOf("5") }
+    var autoOutOfStock by remember { mutableStateOf(true) }
+
+    var payOnDelivery by remember { mutableStateOf(true) }
+    var mpesa by remember { mutableStateOf(true) }
+    var mixxByYas by remember { mutableStateOf(false) }
+    var airtelMoney by remember { mutableStateOf(false) }
+    var haloPesa by remember { mutableStateOf(false) }
+    var azamPesa by remember { mutableStateOf(false) }
+    var bankDirect by remember { mutableStateOf(false) }
+    var merchantPaymentNumber by remember { mutableStateOf("") }
+
+    var deliveryPricingRule by remember { mutableStateOf("Calculated / Negotiated via WhatsApp") }
+    var deliveryFlatFee by remember { mutableStateOf("") }
+
+    var isPaused by remember { mutableStateOf(false) }
+    var pauseNote by remember { mutableStateOf("") }
+
+    var selectedLanguage by remember { mutableStateOf(if (language == AppLanguage.SW) "Kiswahili" else "English") }
+    var dataSaverMode by remember { mutableStateOf(false) }
+
+    var isSavingSettings by remember { mutableStateOf(false) }
+    var saveError by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(businessId) {
+        try {
+            val settings = repository.getBusinessSettings(businessId)
+            autoConfirm = settings.autoConfirmOrders
+            whatsappNotifications = settings.whatsappNotifications
+            defaultNegotiable = settings.defaultNegotiable
+            lowStockThreshold = settings.lowStockThreshold.toString()
+            autoOutOfStock = settings.autoOutOfStock
+
+            val methods = settings.acceptedPaymentMethods.split(",").map { it.trim() }
+            payOnDelivery = methods.any { it.contains("Cash", ignoreCase = true) || it.contains("Pay on Delivery", ignoreCase = true) }
+            mpesa = methods.contains("M-Pesa")
+            mixxByYas = methods.contains("Mixx by Yas")
+            airtelMoney = methods.contains("Airtel Money")
+            haloPesa = methods.contains("HaloPesa")
+            azamPesa = methods.contains("AzamPesa")
+            bankDirect = methods.contains("Bank Transfer")
+
+            merchantPaymentNumber = settings.merchantPaymentNumber ?: ""
+            deliveryPricingRule = settings.deliveryPricingRule.ifBlank { "Calculated / Negotiated via WhatsApp" }
+            deliveryFlatFee = settings.deliveryFlatFee?.toLong()?.toString() ?: ""
+            isPaused = settings.isPaused
+            pauseNote = settings.pauseNote ?: ""
+            selectedLanguage = settings.displayLanguage.ifBlank { if (language == AppLanguage.SW) "Kiswahili" else "English" }
+            dataSaverMode = settings.dataSaverMode
+        } catch (_: Exception) { /* keep defaults */ }
+    }
+
+    Column(verticalArrangement = Arrangement.spacedBy(16.dp), modifier = Modifier.fillMaxWidth()) {
+        Text(
+            text = MtanavStrings.shopSettingsTitle(language),
+            fontSize = 16.sp,
+            fontWeight = FontWeight.Black,
+            color = AuthPrimaryGreen
+        )
+
+        // Group 1: WhatsApp & Order Alerts + Copy Shop WhatsApp Link
+        Card(
+            shape = RoundedCornerShape(14.dp),
+            colors = CardDefaults.cardColors(containerColor = SurfaceWhite),
+            border = BorderStroke(1.dp, Border),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                Text(
+                    text = if (language == AppLanguage.SW) "Oda & WhatsApp" else "Orders & WhatsApp",
+                    fontSize = 14.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = AuthPrimaryGreen
+                )
+
+                // WhatsApp Number + Copy Shop WhatsApp Link Button right next to it
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = whatsappNumberInput,
+                        onValueChange = { whatsappNumberInput = it },
+                        label = { Text(if (language == AppLanguage.SW) "Namba ya WhatsApp ya Duka" else "Shop WhatsApp Number") },
+                        placeholder = { Text("+255 712 345 678") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedButton(
+                        onClick = {
+                            val waLink = buildWhatsAppDirectLink(whatsappNumberInput)
+                            clipboard.setText(AnnotatedString(waLink))
+                            onMessageChanged(
+                                if (language == AppLanguage.SW) "Kiungo cha WhatsApp kimenakiliwa: $waLink" else "Shop WhatsApp link copied: $waLink"
+                            )
+                        },
+                        border = BorderStroke(1.dp, OwnerWhatsAppGreen),
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.fillMaxWidth().height(42.dp)
+                    ) {
+                        Icon(MtanavIcons.ContentCopy, contentDescription = null, tint = OwnerWhatsAppGreen, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = MtanavStrings.copyShopWhatsAppLink(language),
+                            fontSize = 12.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = OwnerWhatsAppGreen
+                        )
+                    }
+                }
+
+                SettingsToggleRow(
+                    title = if (language == AppLanguage.SW) "Taarifa za Oda Kwenye WhatsApp" else "WhatsApp Order Alerts",
+                    subtitle = if (language == AppLanguage.SW) "Pokea ujumbe wa oda mpya kupitia WhatsApp." else "Receive incoming order and buyer alerts on WhatsApp.",
+                    checked = whatsappNotifications,
+                    onCheckedChange = { whatsappNotifications = it }
+                )
+
+                SettingsToggleRow(
+                    title = if (language == AppLanguage.SW) "Bei ya Maelewano (Negotiable) kwa Bidhaa Mpya" else "Default \"Bei ya Maelewano\" (Negotiable Price)",
+                    subtitle = if (language == AppLanguage.SW) "Weka bei ya maelewano moja kwa moja unapoongeza bidhaa." else "Mark new listings as negotiable by default.",
+                    checked = defaultNegotiable,
+                    onCheckedChange = { defaultNegotiable = it }
+                )
+
+                SettingsToggleRow(
+                    title = if (language == AppLanguage.SW) "Thibitisha Oda Moja kwa Moja" else "Auto-Confirm Incoming Orders",
+                    subtitle = if (language == AppLanguage.SW) "Kubali oda zinazoingia bila kuchelewa." else "Automatically confirm eligible orders.",
+                    checked = autoConfirm,
+                    onCheckedChange = { autoConfirm = it }
+                )
+            }
+        }
+
+        // Group 2: Local Payment Methods & Delivery
+        Card(
+            shape = RoundedCornerShape(14.dp),
+            colors = CardDefaults.cardColors(containerColor = SurfaceWhite),
+            border = BorderStroke(1.dp, Border),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                Text(
+                    text = if (language == AppLanguage.SW) "Njia za Malipo & Usafirishaji" else "Payment Methods & Delivery",
+                    fontSize = 14.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = AuthPrimaryGreen
+                )
+
+                Layout(
+                    content = {
+                        PaymentMethodTile("M-Pesa", mpesa) { mpesa = !mpesa }
+                        PaymentMethodTile("Mixx by Yas", mixxByYas) { mixxByYas = !mixxByYas }
+                        PaymentMethodTile("Airtel Money", airtelMoney) { airtelMoney = !airtelMoney }
+                        PaymentMethodTile("HaloPesa", haloPesa) { haloPesa = !haloPesa }
+                        PaymentMethodTile("Pay on Delivery", payOnDelivery) { payOnDelivery = !payOnDelivery }
+                        PaymentMethodTile("AzamPesa", azamPesa) { azamPesa = !azamPesa }
+                        PaymentMethodTile("Bank Transfer", bankDirect) { bankDirect = !bankDirect }
+                    }
+                ) { measurables, constraints ->
+                    val columns = if (constraints.maxWidth < 560) 2 else 3
+                    val gap = 8.dp.roundToPx()
+                    val itemWidth = (constraints.maxWidth - (columns - 1) * gap) / columns
+                    val placeables = measurables.map { it.measure(constraints.copy(minWidth = itemWidth, maxWidth = itemWidth)) }
+                    val rows = (placeables.size + columns - 1) / columns
+                    val rowHeight = placeables.maxOfOrNull { it.height } ?: 0
+                    val height = if (placeables.isEmpty()) 0 else rows * rowHeight + (rows - 1) * gap
+
+                    layout(constraints.maxWidth, height) {
+                        placeables.forEachIndexed { index, placeable ->
+                            val x = (index % columns) * (itemWidth + gap)
+                            val y = (index / columns) * (rowHeight + gap)
+                            placeable.placeRelative(x, y)
+                        }
+                    }
+                }
+
+                OutlinedTextField(
+                    value = merchantPaymentNumber,
+                    onValueChange = { merchantPaymentNumber = it },
+                    label = { Text(if (language == AppLanguage.SW) "Lipa Namba / Namba ya Malipo (Si Lazima)" else "Lipa Namba / Merchant Number (Optional)") },
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    OutlinedTextField(
+                        value = lowStockThreshold,
+                        onValueChange = { if (it.isEmpty() || it.all { c -> c.isDigit() }) lowStockThreshold = it },
+                        label = { Text(if (language == AppLanguage.SW) "Tahadhari ya Stoo" else "Low-Stock Alert") },
+                        singleLine = true,
+                        modifier = Modifier.weight(1f)
+                    )
+                    OutlinedTextField(
+                        value = deliveryFlatFee,
+                        onValueChange = { if (it.isEmpty() || it.all { c -> c.isDigit() }) deliveryFlatFee = it },
+                        label = { Text(if (language == AppLanguage.SW) "Usafiri (TSh)" else "Delivery Fee (TSh)") },
+                        singleLine = true,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+
+                SettingsToggleRow(
+                    title = if (language == AppLanguage.SW) "Weka 'Imeisha' Stoo Ikiwa 0" else "Auto-Mark Zero Stock as Out of Stock",
+                    subtitle = if (language == AppLanguage.SW) "Zuia oda za bidhaa zilizokwisha stooni." else "Hide out-of-stock products from new orders.",
+                    checked = autoOutOfStock,
+                    onCheckedChange = { autoOutOfStock = it }
+                )
+            }
+        }
+
+        // Group 3: Shop Availability, Language & Data Saver
+        Card(
+            shape = RoundedCornerShape(14.dp),
+            colors = CardDefaults.cardColors(containerColor = SurfaceWhite),
+            border = BorderStroke(1.dp, Border),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                Text(
+                    text = if (language == AppLanguage.SW) "Hali ya Duka & Lugha" else "Shop Status, Language & Data",
+                    fontSize = 14.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = AuthPrimaryGreen
+                )
+
+                SettingsToggleRow(
+                    title = if (language == AppLanguage.SW) "Funga Duka Kwa Muda" else "Temporarily Close Shop",
+                    subtitle = if (language == AppLanguage.SW) "Sitisha oda mpya ukiwa mapumzikoni." else "Pause new orders while keeping your shop visible.",
+                    checked = isPaused,
+                    onCheckedChange = { isPaused = it }
+                )
+
+                if (isPaused) {
+                    OutlinedTextField(
+                        value = pauseNote,
+                        onValueChange = { pauseNote = it },
+                        label = { Text(if (language == AppLanguage.SW) "Ujumbe kwa Wateja" else "Closed Notice") },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+
+                SettingsToggleRow(
+                    title = if (language == AppLanguage.SW) "Okoa MB (Data-Saver)" else "Data-Saver Mode",
+                    subtitle = if (language == AppLanguage.SW) "Tumia picha nyepesi kwenye mtandao wa simu." else "Lighter images for slow mobile connections.",
+                    checked = dataSaverMode,
+                    onCheckedChange = { dataSaverMode = it }
+                )
+
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    listOf("English" to AppLanguage.EN, "Kiswahili" to AppLanguage.SW).forEach { (label, langEnum) ->
+                        val isSelected = selectedLanguage == label
+                        Button(
+                            onClick = {
+                                selectedLanguage = label
+                                MtanavLocale.current = langEnum
+                            },
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = if (isSelected) AuthPrimaryGreen else SurfaceWhite,
+                                contentColor = if (isSelected) SurfaceWhite else TextPrimary
+                            ),
+                            border = if (!isSelected) BorderStroke(1.dp, Border) else null,
+                            shape = RoundedCornerShape(8.dp),
+                            modifier = Modifier.weight(1f)
+                        ) { Text(label, fontSize = 12.5.sp, fontWeight = FontWeight.Bold) }
+                    }
                 }
             }
         }
 
-        Card(
-            shape = RoundedCornerShape(12.dp),
-            colors = CardDefaults.cardColors(containerColor = SurfaceWhite),
-            border = BorderStroke(1.dp, Color(0xFFE5E7EB)),
-            elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
-                Text("Account Security", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = PrimaryDeepBlue)
-                
-                Text("Change Password", fontSize = 14.sp, fontWeight = FontWeight.Bold)
-                OutlinedTextField(value = currentPassword, onValueChange = { currentPassword = it }, label = { Text("Current Password") }, modifier = Modifier.fillMaxWidth())
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
-                    OutlinedTextField(value = newPassword, onValueChange = { newPassword = it }, label = { Text("New Password") }, modifier = Modifier.weight(1f))
-                    OutlinedTextField(value = confirmPassword, onValueChange = { confirmPassword = it }, label = { Text("Confirm Password") }, modifier = Modifier.weight(1f))
-                }
-                Button(
-                    onClick = { onMessageChanged("Password updated successfully!") },
-                    colors = ButtonDefaults.buttonColors(containerColor = PrimaryDeepBlue)
-                ) {
-                    Text("Update Password", fontWeight = FontWeight.Bold)
-                }
-                
-                HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
-                
-                Text("Active Sessions", fontSize = 14.sp, fontWeight = FontWeight.Bold)
-                Text("Current device: Linux Desktop (Chrome)", fontSize = 12.sp, color = TextSecondary)
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    OutlinedButton(onClick = { onLogoutClicked() }, colors = ButtonDefaults.outlinedButtonColors(contentColor = ErrorRed)) {
-                        Text("Sign Out", fontWeight = FontWeight.Bold)
-                    }
-                    Button(onClick = { onLogoutClicked() }, colors = ButtonDefaults.buttonColors(containerColor = ErrorRed)) {
-                        Text("Sign Out All Devices", fontWeight = FontWeight.Bold)
-                    }
-                }
-            }
+        saveError?.let { err ->
+            Text(err, color = ErrorRed, fontSize = 12.sp, fontWeight = FontWeight.Bold)
         }
-        
+
         Button(
-            onClick = { onMessageChanged("Profile updated successfully!") },
-            colors = ButtonDefaults.buttonColors(containerColor = PrimaryDeepBlue),
-            modifier = Modifier.align(Alignment.End)
+            onClick = {
+                isSavingSettings = true
+                saveError = null
+                coroutineScope.launch {
+                    try {
+                        val accepted = mutableListOf<String>()
+                        if (payOnDelivery) accepted.add("Pay on Delivery")
+                        if (mpesa) accepted.add("M-Pesa")
+                        if (mixxByYas) accepted.add("Mixx by Yas")
+                        if (airtelMoney) accepted.add("Airtel Money")
+                        if (haloPesa) accepted.add("HaloPesa")
+                        if (azamPesa) accepted.add("AzamPesa")
+                        if (bankDirect) accepted.add("Bank Transfer")
+
+                        val newSettings = BusinessSettingsDto(
+                            businessId = businessId,
+                            autoConfirmOrders = autoConfirm,
+                            whatsappNotifications = whatsappNotifications,
+                            defaultNegotiable = defaultNegotiable,
+                            lowStockThreshold = lowStockThreshold.toIntOrNull() ?: 5,
+                            autoOutOfStock = autoOutOfStock,
+                            acceptedPaymentMethods = accepted.joinToString(", ").ifBlank { "Pay on Delivery" },
+                            merchantPaymentNumber = merchantPaymentNumber.ifBlank { null },
+                            deliveryPricingRule = deliveryPricingRule,
+                            deliveryFlatFee = deliveryFlatFee.toDoubleOrNull(),
+                            isPaused = isPaused,
+                            pauseNote = pauseNote.ifBlank { null },
+                            displayLanguage = selectedLanguage,
+                            dataSaverMode = dataSaverMode
+                        )
+                        repository.updateBusinessSettings(businessId, newSettings)
+                        onMessageChanged(if (language == AppLanguage.SW) "Mipangilio ya duka imehifadhiwa!" else "Shop settings saved!")
+                    } catch (_: Exception) {
+                        saveError = if (language == AppLanguage.SW) "Imeshindwa kuhifadhi mipangilio." else "Failed to save settings."
+                    } finally {
+                        isSavingSettings = false
+                    }
+                }
+            },
+            enabled = !isSavingSettings,
+            colors = ButtonDefaults.buttonColors(containerColor = AuthPrimaryGreen),
+            shape = RoundedCornerShape(10.dp),
+            modifier = Modifier.fillMaxWidth().height(46.dp)
         ) {
-            Text("Save Profile", fontWeight = FontWeight.Bold)
+            Text(
+                text = if (isSavingSettings) "..." else if (language == AppLanguage.SW) "Hifadhi Mipangilio" else "Save Shop Settings",
+                fontWeight = FontWeight.Bold
+            )
+        }
+
+        // Compact Account Sign-out Card
+        OutlinedButton(
+            onClick = onLogoutClicked,
+            border = BorderStroke(1.dp, ErrorRed),
+            shape = RoundedCornerShape(10.dp),
+            modifier = Modifier.fillMaxWidth().height(42.dp)
+        ) {
+            Icon(MtanavIcons.ExitToApp, contentDescription = null, tint = ErrorRed, modifier = Modifier.size(16.dp))
+            Spacer(modifier = Modifier.width(6.dp))
+            Text(
+                text = if (language == AppLanguage.SW) "Ondoka Kwenye Akaunti" else "Sign Out",
+                color = ErrorRed,
+                fontWeight = FontWeight.Bold,
+                fontSize = 13.sp
+            )
+        }
+    }
+}
+
+@Composable
+private fun SettingsToggleRow(
+    title: String,
+    subtitle: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+            Text(title, fontWeight = FontWeight.Bold, fontSize = 13.5.sp, color = TextPrimary)
+            Text(subtitle, fontSize = 11.5.sp, color = TextSecondary)
+        }
+        Switch(checked = checked, onCheckedChange = onCheckedChange)
+    }
+}
+
+@Composable
+private fun PaymentMethodTile(name: String, selected: Boolean, onClick: () -> Unit) {
+    Surface(
+        shape = RoundedCornerShape(8.dp),
+        color = if (selected) AuthPrimaryGreen.copy(alpha = 0.10f) else SurfaceWhite,
+        border = BorderStroke(1.dp, if (selected) AuthPrimaryGreen else Border),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(8.dp))
+            .clickable { onClick() }
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 9.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Checkbox(checked = selected, onCheckedChange = null, modifier = Modifier.size(18.dp))
+            Text(
+                text = name,
+                fontSize = 12.sp,
+                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                color = if (selected) AuthPrimaryGreen else TextPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
         }
     }
 }

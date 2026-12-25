@@ -91,7 +91,10 @@ data class BusinessDto(
     val rating: Double = 0.0,
     val reviewCount: Int = 0,
     val paidPhotoAllowance: Int = 0,
-    val imageUrls: List<String> = emptyList()
+    val imageUrls: List<String> = emptyList(),
+    val shopViews: Int = 0,
+    val mapClicks: Int = 0,
+    val whatsappLeads: Int = 0
 )
 
 @Serializable
@@ -120,6 +123,8 @@ data class BusinessProductDto(
     val unit: String = "pcs",
     val availabilityStatus: String = "IN_STOCK",
     val isNegotiable: Boolean = false,
+    val category: String? = null,
+    val deliveryFee: Double? = null,
     val imageUrl: String? = null,
     val imageUrls: List<String> = emptyList(),
     val variants: List<ProductVariantDto> = emptyList()
@@ -185,6 +190,7 @@ data class OrderDto(
     val itemCount: Int = 1,
     val itemsSummary: String? = null,
     val paymentMethod: String = "M-Pesa",
+    val customerPhone: String? = null,
     val businessPhone: String? = null,
     val businessLatitude: Double? = null,
     val businessLongitude: Double? = null
@@ -206,6 +212,7 @@ data class BookingDto(
     val notes: String? = null,
     val createdAt: String,
     val paymentMethod: String = "Mixx by Yas",
+    val customerPhone: String? = null,
     val businessPhone: String? = null,
     val businessLatitude: Double? = null,
     val businessLongitude: Double? = null

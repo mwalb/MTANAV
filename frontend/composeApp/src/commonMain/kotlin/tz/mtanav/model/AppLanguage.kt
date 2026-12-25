@@ -565,4 +565,136 @@ object MtanavStrings {
             }
         }
     }
+
+    // =========================================
+    // My Shop (Business Owner Portal) Strings
+    // =========================================
+    fun myShopHeader(lang: AppLanguage = MtanavLocale.current) =
+        if (lang == AppLanguage.SW) "DUKA LANGU" else "MY SHOP"
+
+    fun ownerTabHome(lang: AppLanguage = MtanavLocale.current) =
+        if (lang == AppLanguage.SW) "Nyumbani" else "Home"
+
+    fun ownerTabProducts(lang: AppLanguage = MtanavLocale.current) =
+        if (lang == AppLanguage.SW) "Bidhaa & Huduma" else "Products & Services"
+
+    fun ownerTabProductsShort(lang: AppLanguage = MtanavLocale.current) =
+        if (lang == AppLanguage.SW) "Bidhaa" else "Products"
+
+    fun ownerTabOrdersShort(lang: AppLanguage = MtanavLocale.current) =
+        if (lang == AppLanguage.SW) "Oda" else "Orders"
+
+    fun ownerTabGrowAndJobs(lang: AppLanguage = MtanavLocale.current) =
+        if (lang == AppLanguage.SW) "Tangaza & Kazi" else "Grow & Jobs"
+
+    fun ownerTabShopProfile(lang: AppLanguage = MtanavLocale.current) =
+        if (lang == AppLanguage.SW) "Wasifu & Mipangilio" else "Shop Profile & Settings"
+
+    fun ownerTabShopShort(lang: AppLanguage = MtanavLocale.current) =
+        if (lang == AppLanguage.SW) "Duka" else "Shop"
+
+    fun quickActions(lang: AppLanguage = MtanavLocale.current) =
+        if (lang == AppLanguage.SW) "Vitendo vya Haraka" else "Quick Actions"
+
+    fun addProductOrService(lang: AppLanguage = MtanavLocale.current) =
+        if (lang == AppLanguage.SW) "Ongeza Bidhaa / Huduma" else "Add Product / Service"
+
+    fun shareShopOnWhatsApp(lang: AppLanguage = MtanavLocale.current) =
+        if (lang == AppLanguage.SW) "Shiriki Duka WhatsApp" else "Share Shop on WhatsApp"
+
+    fun previewShop(lang: AppLanguage = MtanavLocale.current) =
+        if (lang == AppLanguage.SW) "Angalia Duka" else "Preview Shop"
+
+    fun shopSetupChecklist(lang: AppLanguage = MtanavLocale.current) =
+        if (lang == AppLanguage.SW) "Hatua za Kuanza Duka" else "Shop Setup Checklist"
+
+    fun checklistStepPhoto(lang: AppLanguage = MtanavLocale.current) =
+        if (lang == AppLanguage.SW) "1. Weka Picha ya Duka" else "1. Add Shop Photo"
+
+    fun checklistStepFirstProduct(lang: AppLanguage = MtanavLocale.current) =
+        if (lang == AppLanguage.SW) "2. Ongeza Bidhaa ya Kwanza" else "2. Add Your First Product"
+
+    fun checklistStepShareWhatsApp(lang: AppLanguage = MtanavLocale.current) =
+        if (lang == AppLanguage.SW) "3. Shiriki Kwenye WhatsApp" else "3. Share on WhatsApp"
+
+    fun statPendingOrders(lang: AppLanguage = MtanavLocale.current) =
+        if (lang == AppLanguage.SW) "Oda Zinazosubiri" else "Pending Orders"
+
+    fun statUnreadMessages(lang: AppLanguage = MtanavLocale.current) =
+        if (lang == AppLanguage.SW) "Ujumbe Mpya" else "Unread Messages"
+
+    fun statTotalSales(lang: AppLanguage = MtanavLocale.current) =
+        if (lang == AppLanguage.SW) "Jumla ya Mauzo (TSh)" else "Total Sales (TSh)"
+
+    fun statShopViews(lang: AppLanguage = MtanavLocale.current) =
+        if (lang == AppLanguage.SW) "Waliotembelea Duka" else "Shop Views"
+
+    fun myProductsAndServices(lang: AppLanguage = MtanavLocale.current) =
+        if (lang == AppLanguage.SW) "Bidhaa & Huduma" else "My Products & Services"
+
+    fun mySalesAndPayments(lang: AppLanguage = MtanavLocale.current) =
+        if (lang == AppLanguage.SW) "Mauzo & Malipo" else "My Sales & Payments"
+
+    fun shopSettingsTitle(lang: AppLanguage = MtanavLocale.current) =
+        if (lang == AppLanguage.SW) "Mipangilio ya Duka" else "Shop Settings"
+
+    fun backToMapWithArrow(lang: AppLanguage = MtanavLocale.current) =
+        if (lang == AppLanguage.SW) "← Rudi Kwenye Ramani" else "← Back to Map"
+
+    fun uploadPhotoTakePicture(lang: AppLanguage = MtanavLocale.current) =
+        if (lang == AppLanguage.SW) "Pakia Picha / Piga Picha" else "Upload Photo / Take Picture"
+
+    fun changePhoto(lang: AppLanguage = MtanavLocale.current) =
+        if (lang == AppLanguage.SW) "Badilisha Picha" else "Change Photo"
+
+    fun removePhoto(lang: AppLanguage = MtanavLocale.current) =
+        if (lang == AppLanguage.SW) "Ondoa" else "Remove"
+
+    fun moreDetailsOptional(lang: AppLanguage = MtanavLocale.current) =
+        if (lang == AppLanguage.SW) "Maelezo Zaidi (Si Lazima)" else "More Details (Optional)"
+
+    fun negotiablePriceLabel(lang: AppLanguage = MtanavLocale.current) =
+        if (lang == AppLanguage.SW) "Bei ya Maelewano (Negotiable)" else "Negotiable (Bei ya Maelewano)"
+
+    fun whatsappCustomer(lang: AppLanguage = MtanavLocale.current) =
+        if (lang == AppLanguage.SW) "WhatsApp Mteja" else "WhatsApp Customer"
+
+    fun callCustomer(lang: AppLanguage = MtanavLocale.current) =
+        if (lang == AppLanguage.SW) "Piga Simu Mteja" else "Call Customer"
+
+    fun acceptAction(lang: AppLanguage = MtanavLocale.current) =
+        if (lang == AppLanguage.SW) "Kubali" else "Accept"
+
+    fun readyCompletedAction(lang: AppLanguage = MtanavLocale.current) =
+        if (lang == AppLanguage.SW) "Tayari" else "Ready / Completed"
+
+    fun copyShopWhatsAppLink(lang: AppLanguage = MtanavLocale.current) =
+        if (lang == AppLanguage.SW) "Nakili Kiungo cha WhatsApp" else "Copy Shop WhatsApp Link"
+
+    fun shopWhatsAppShareMessage(shopLink: String): String =
+        "Karibu dukani kwangu kwenye MTANAV! Angalia bidhaa na bei zetu hapa: $shopLink"
+
+    fun ownerOrderWhatsAppMessage(
+        customerName: String,
+        orderId: Long,
+        shopName: String,
+        lang: AppLanguage = MtanavLocale.current
+    ): String = if (lang == AppLanguage.SW) {
+        "Habari $customerName, asante kwa oda #$orderId kwenye $shopName (MTANAV). Tunathibitisha upatikanaji na uwasilishaji."
+    } else {
+        "Hello $customerName, thank you for Order #$orderId at $shopName on MTANAV. Confirming availability and delivery."
+    }
+
+    fun ownerBookingWhatsAppMessage(
+        customerName: String,
+        serviceName: String,
+        date: String,
+        time: String,
+        shopName: String,
+        lang: AppLanguage = MtanavLocale.current
+    ): String = if (lang == AppLanguage.SW) {
+        "Habari $customerName, tunathibitisha miadi yako ya \"$serviceName\" tarehe $date saa $time kwenye $shopName (MTANAV)."
+    } else {
+        "Hello $customerName, confirming your booking for \"$serviceName\" on $date at $time at $shopName (MTANAV)."
+    }
 }

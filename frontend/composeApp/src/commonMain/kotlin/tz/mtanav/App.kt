@@ -26,7 +26,7 @@ sealed class Screen {
     data class ProductDetails(val product: BusinessProductDto) : Screen()
     data class CartCheckout(val items: List<CartItem>) : Screen()
     data class OwnerPortal(
-        val initialSection: OwnerSection = OwnerSection.Dashboard,
+        val initialSection: OwnerSection = OwnerSection.Home,
         val targetConversationId: Long? = null
     ) : Screen()
     data class CustomerPortal(
@@ -74,14 +74,14 @@ fun App(locationNavigator: LocationNavigator) {
                 }
                 is Screen.RegisterProduct -> {
                     if (isOwner || isAdmin) {
-                        currentScreen = Screen.OwnerPortal(initialSection = OwnerSection.MyCatalog)
+                        currentScreen = Screen.OwnerPortal(initialSection = OwnerSection.ProductsAndServices)
                     } else {
                         currentScreen = Screen.BusinessRegistration(initialBusinessType = "Shop / Products")
                     }
                 }
                 is Screen.RegisterService -> {
                     if (isOwner || isAdmin) {
-                        currentScreen = Screen.OwnerPortal(initialSection = OwnerSection.MyCatalog)
+                        currentScreen = Screen.OwnerPortal(initialSection = OwnerSection.ProductsAndServices)
                     } else {
                         currentScreen = Screen.BusinessRegistration(initialBusinessType = "Service Provider")
                     }
@@ -178,7 +178,7 @@ fun App(locationNavigator: LocationNavigator) {
                             } else {
                                 val roles = repository.currentUser?.roles ?: emptyList()
                                 if (roles.contains("ROLE_BUSINESS_OWNER") || roles.contains("ROLE_OWNER")) {
-                                    currentScreen = Screen.OwnerPortal(initialSection = OwnerSection.MyCatalog)
+                                    currentScreen = Screen.OwnerPortal(initialSection = OwnerSection.ProductsAndServices)
                                 } else {
                                     currentScreen = Screen.BusinessRegistration()
                                 }
@@ -209,7 +209,7 @@ fun App(locationNavigator: LocationNavigator) {
                         val roles = user.roles
                         val isOwner = roles.contains("ROLE_BUSINESS_OWNER") || roles.contains("ROLE_OWNER") || roles.contains("ROLE_SUPER_ADMIN") || roles.contains("ROLE_ADMIN")
                         if (isOwner) {
-                            currentScreen = Screen.OwnerPortal(initialSection = OwnerSection.MyCatalog)
+                            currentScreen = Screen.OwnerPortal(initialSection = OwnerSection.ProductsAndServices)
                         } else {
                             currentScreen = Screen.BusinessRegistration(initialBusinessType = "Shop / Products")
                         }
@@ -224,7 +224,7 @@ fun App(locationNavigator: LocationNavigator) {
                         val roles = user.roles
                         val isOwner = roles.contains("ROLE_BUSINESS_OWNER") || roles.contains("ROLE_OWNER") || roles.contains("ROLE_SUPER_ADMIN") || roles.contains("ROLE_ADMIN")
                         if (isOwner) {
-                            currentScreen = Screen.OwnerPortal(initialSection = OwnerSection.MyCatalog)
+                            currentScreen = Screen.OwnerPortal(initialSection = OwnerSection.ProductsAndServices)
                         } else {
                             currentScreen = Screen.BusinessRegistration(initialBusinessType = "Service Provider")
                         }

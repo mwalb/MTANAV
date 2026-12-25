@@ -1,5 +1,6 @@
 package tz.mtanav.ui.components
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -7,17 +8,18 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
 import tz.mtanav.theme.PrimaryLight
 import tz.mtanav.theme.TextPrimary
 
 @Composable
-@Suppress("UNUSED_PARAMETER")
 fun AppThumbnail(
     imageUrl: String?,
     fallbackIcon: String = "📦",
@@ -32,21 +34,38 @@ fun AppThumbnail(
         else -> Pair(PrimaryLight, TextPrimary)
     }
 
+    val decodedBitmap = remember(imageUrl) {
+        if (!imageUrl.isNullOrBlank() && imageUrl.startsWith("data:image")) {
+            decodeDataUrlToImageBitmap(imageUrl)
+        } else {
+            null
+        }
+    }
+
     Box(
         modifier = modifier
             .clip(shape)
             .background(bgColor),
         contentAlignment = Alignment.Center
     ) {
-        val vectorIcon = MtanavIcons.getVectorForCategoryOrEmoji(fallbackIcon, categoryType)
-        Icon(
-            imageVector = vectorIcon,
-            contentDescription = null,
-            tint = textColor,
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(6.dp)
-        )
+        if (decodedBitmap != null) {
+            Image(
+                bitmap = decodedBitmap,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize()
+            )
+        } else {
+            val vectorIcon = MtanavIcons.getVectorForCategoryOrEmoji(fallbackIcon, categoryType)
+            Icon(
+                imageVector = vectorIcon,
+                contentDescription = null,
+                tint = textColor,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(6.dp)
+            )
+        }
     }
 }
 

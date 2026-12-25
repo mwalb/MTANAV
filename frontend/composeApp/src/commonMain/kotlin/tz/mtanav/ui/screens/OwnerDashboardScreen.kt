@@ -16,7 +16,7 @@ fun OwnerDashboardScreen(
     OwnerPortalScreen(
         repository = repository,
         locationNavigator = locationNavigator,
-        initialSection = OwnerSection.Dashboard,
+        initialSection = OwnerSection.Home,
         onNavigateToPublicMap = onBackClicked,
         onOpenPublicShop = onOpenPublicShop,
         onLogoutClicked = onBackClicked,

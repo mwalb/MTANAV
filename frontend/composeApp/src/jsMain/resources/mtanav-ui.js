@@ -1,63 +1,60 @@
 /*
  * MTANAV map-screen UI (web).
- *
- * Responsibilities
- *  - Desktop: grouped sidebar (Find & Buy / Opportunities), Earn Money card above Sign in.
- *  - Mobile : floating search + Filter + SW|EN, full-screen map, swipe-up bottom sheet, 4-tab bottom nav.
- *  - Tapping a category (or Products / Services) immediately lists nearby shops and puts them on the map.
- *  - All advanced filters live in a modal opened by the Filter icon button.
- *  - Swahili / English toggle (persisted in localStorage).
- *  - WhatsApp / Call buttons for map popups and result cards.
- *
- * The Kotlin side (WebNativeMapController) calls MtanavUI.init(...) once the Google map exists and uses
- * MtanavUI.buildInfoHtml / wirePopup to render marker popups.
+ * Unified #0F4C3A / #D4AF37 / #F59E0B brand theme, 10x10 2-level categories with outline SVG icons,
+ * street-level zoom (15) with 1km -> 3km -> 5km -> Show All expansion, grouped EN/SW search,
+ * verified ranking boost, WhatsApp + Call + Navigate on popups and NEARBY cards.
  */
 (function () {
     'use strict';
 
-    // ------------------------------------------------------------------
-    // Translations
-    // ------------------------------------------------------------------
     var I18N = {
         en: {
-            products: 'Products', services: 'Services', promotions: 'Promotions', jobs: 'Local Jobs', earn: 'Earn Money',
-            search: 'Search products & services...',
+            products: 'Products', services: 'Services', promotions: 'Deals & Offers', jobs: 'Local Jobs', earn: 'Earn Money',
+            search: 'Search products, services, shops...',
             findBuy: 'FIND & BUY', opportunities: 'OPPORTUNITIES (FURSA)',
-            filter: 'Filter', signIn: 'Sign in / Register', myAccount: 'My Account', ownerDashboard: 'Owner Dashboard', adminPanel: 'Admin Panel', back: 'Back',
+            filter: 'Filter', signIn: 'Sign in / Register', myAccount: 'My Account', ownerDashboard: 'My Shop', adminPanel: 'Admin Panel', back: 'Back',
             tabExplore: 'Explore', tabDeals: 'Deals', tabJobs: 'Jobs', tabEarn: 'Earn',
-            nearby: 'Nearby', showAll: 'Show all', loading: 'Finding shops near you...', failed: 'Could not load shops.',
-            retry: 'Retry', noResults: 'No shops found here yet.', noResultsHint: 'Try another category or clear the filters.',
-            whatsapp: 'WhatsApp', call: 'Call', viewShop: 'VIEW SHOP', navigate: 'NAVIGATE',
+            nearby: 'Nearby', showAll: 'Show All', loading: 'Finding shops near you...', failed: 'Could not load shops.',
+            retry: 'Retry', noResults: 'No shops found here yet.', noResultsHint: 'Try another category or expand the distance.',
+            noShopsWithin: 'No shops found within {km} km', noServicesWithin: 'No services found within {km} km',
+            expandTo: 'Expand to {km} km', allLabel: 'All',
+            groupProducts: 'Products', groupServices: 'Services', groupShops: 'Shops', groupCategories: 'Categories',
+            verified: 'Verified businesses only', verifiedBadge: 'Verified',
+            whatsapp: 'WhatsApp', call: 'Call', viewShop: 'VIEW SHOP', navigate: 'Navigate',
             fLocation: 'Location & Distance', useMyLocation: 'Use My Current Location', locating: 'Locating...',
-            locAcquired: '✓ Location found', locDenied: 'Location permission denied. Choose an area instead.', locUnsupported: 'Location is not supported by this browser.',
+            locAcquired: 'Location found', locDenied: 'Location permission denied. Showing area names only.', locUnsupported: 'Location is not supported by this browser.',
             region: 'Region', allRegions: 'All Regions', district: 'District', allDistricts: 'All Districts',
             area: 'Neighbourhood / Area', distance: 'Distance', anyDistance: 'Any distance',
             fPrice: 'Price (TZS) & Sort', minPrice: 'Min', maxPrice: 'Max', sort: 'Sort', sortDefault: 'Default',
             sortNearest: 'Nearest first', sortLow: 'Lowest price first', sortHigh: 'Highest price first', sortRated: 'Highest rated first',
             fMore: 'More options', inStock: 'Available in stock only', freeOnly: 'Free services only',
-            verified: 'Verified businesses only', withPromos: 'With promotions', minRating: 'Minimum rating', anyRating: 'Any rating',
+            withPromos: 'With promotions', minRating: 'Minimum rating', anyRating: 'Any rating',
             apply: 'Apply', clear: 'Clear',
             legendProducts: 'Product Shops', legendServices: 'Service Providers', legendYou: 'You', youAreHere: 'You are here',
             msgWithItem: 'Hello, I found {shop} on MTANAV. Is "{item}" available? What is the price?',
             msgNoItem: 'Hello, I found {shop} on MTANAV. Is your item/service available? What is the price?'
         },
         sw: {
-            products: 'Bidhaa', services: 'Huduma', promotions: 'Ofa', jobs: 'Kazi', earn: 'Pata Kipato',
-            search: 'Tafuta bidhaa au huduma...',
+            products: 'Bidhaa', services: 'Huduma', promotions: 'Ofa & Punguzo', jobs: 'Kazi', earn: 'Pata Kipato',
+            search: 'Tafuta bidhaa, huduma, maduka...',
             findBuy: 'TAFUTA & NUNUA', opportunities: 'FURSA',
-            filter: 'Chuja', signIn: 'Ingia / Jisajili', myAccount: 'Akaunti Yangu', ownerDashboard: 'Dashibodi ya Mmiliki', adminPanel: 'Paneli ya Admin', back: 'Rudi',
+            filter: 'Chuja', signIn: 'Ingia / Jisajili', myAccount: 'Akaunti Yangu', ownerDashboard: 'Duka Langu', adminPanel: 'Paneli ya Admin', back: 'Rudi',
             tabExplore: 'Gundua', tabDeals: 'Ofa', tabJobs: 'Kazi', tabEarn: 'Kipato',
-            nearby: 'Karibu nawe', showAll: 'Onyesha zote', loading: 'Tunatafuta maduka karibu nawe...', failed: 'Imeshindwa kupakia maduka.',
-            retry: 'Jaribu tena', noResults: 'Hakuna duka lililopatikana bado.', noResultsHint: 'Jaribu kundi lingine au futa vichujio.',
-            whatsapp: 'WhatsApp', call: 'Piga simu', viewShop: 'ANGALIA DUKA', navigate: 'NENDA',
+            nearby: 'Karibu nawe', showAll: 'Onyesha Zote', loading: 'Tunatafuta maduka karibu nawe...', failed: 'Imeshindwa kupakia maduka.',
+            retry: 'Jaribu tena', noResults: 'Hakuna duka lililopatikana bado.', noResultsHint: 'Jaribu kundi lingine au panua umbali.',
+            noShopsWithin: 'Hakuna maduka ndani ya km {km}', noServicesWithin: 'Hakuna huduma ndani ya km {km}',
+            expandTo: 'Panua hadi km {km}', allLabel: 'Zote',
+            groupProducts: 'Bidhaa', groupServices: 'Huduma', groupShops: 'Maduka', groupCategories: 'Makundi',
+            verified: 'Biashara zilizothibitishwa pekee', verifiedBadge: 'Imethibitishwa',
+            whatsapp: 'WhatsApp', call: 'Piga simu', viewShop: 'ANGALIA DUKA', navigate: 'Nenda',
             fLocation: 'Eneo & Umbali', useMyLocation: 'Tumia Eneo Nilipo', locating: 'Inatafuta eneo...',
-            locAcquired: '✓ Eneo limepatikana', locDenied: 'Ruhusa ya eneo imekataliwa. Chagua eneo mwenyewe.', locUnsupported: 'Kivinjari hiki hakisaidii eneo.',
+            locAcquired: 'Eneo limepatikana', locDenied: 'Ruhusa ya eneo imekataliwa. Tunaonyesha mtaa pekee.', locUnsupported: 'Kivinjari hiki hakisaidii eneo.',
             region: 'Mkoa', allRegions: 'Mikoa yote', district: 'Wilaya', allDistricts: 'Wilaya zote',
             area: 'Mtaa / Eneo', distance: 'Umbali', anyDistance: 'Umbali wowote',
             fPrice: 'Bei (TZS) & Mpangilio', minPrice: 'Chini', maxPrice: 'Juu', sort: 'Panga', sortDefault: 'Kawaida',
             sortNearest: 'Karibu kwanza', sortLow: 'Bei ya chini kwanza', sortHigh: 'Bei ya juu kwanza', sortRated: 'Zenye nyota nyingi kwanza',
             fMore: 'Zaidi', inStock: 'Zilizopo dukani pekee', freeOnly: 'Huduma za bure pekee',
-            verified: 'Biashara zilizothibitishwa pekee', withPromos: 'Zenye ofa', minRating: 'Nyota za chini', anyRating: 'Yoyote',
+            withPromos: 'Zenye ofa', minRating: 'Nyota za chini', anyRating: 'Yoyote',
             apply: 'Tumia', clear: 'Futa',
             legendProducts: 'Maduka ya Bidhaa', legendServices: 'Watoa Huduma', legendYou: 'Upo hapa', youAreHere: 'Upo hapa',
             msgWithItem: 'Habari, nimeona {shop} kwenye MTANAV. Je, "{item}" inapatikana? Bei ni ngapi?',
@@ -65,119 +62,138 @@
         }
     };
 
-    // ------------------------------------------------------------------
-    // Clean minimalist outline SVG icons (Lucide style, stroke-width 1.75)
-    // ------------------------------------------------------------------
     function catSvg(inner) {
         return '<svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + inner + '</svg>';
     }
 
     var CAT_ICONS = {
-        // Products
-        electronics: catSvg('<path d="M20 16V7a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v9"></path><path d="M2 16h20v1a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2z"></path>'),
         phones: catSvg('<rect x="5" y="2" width="14" height="20" rx="2" ry="2"></rect><line x1="12" y1="18" x2="12.01" y2="18"></line>'),
+        electronics: catSvg('<path d="M20 16V7a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v9"></path><path d="M2 16h20v1a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2z"></path>'),
         fashion: catSvg('<path d="M20.38 3.46 16 2a4 4 0 0 1-8 0L3.62 3.46a2 2 0 0 0-1.34 2.23l.58 3.47a1 1 0 0 0 .99.84H6v10c0 1.1.9 2 2 2h8a2 2 0 0 0 2-2V10h2.15a1 1 0 0 0 .99-.84l.58-3.47a2 2 0 0 0-1.34-2.23z"></path>'),
         home: catSvg('<path d="M3 10.5 12 3l9 7.5"></path><path d="M5 9.5V20a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9.5"></path><path d="M9 21v-6a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v6"></path>'),
+        furniture: catSvg('<path d="M4 11V7a3 3 0 0 1 3-3h10a3 3 0 0 1 3 3v4"></path><path d="M2 13a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v4H2z"></path><path d="M4 17v3"></path><path d="M20 17v3"></path>'),
         food: catSvg('<path d="M5 11l4-7"></path><path d="M19 11l-4-7"></path><path d="M2 11h20"></path><path d="M3.5 11l1.6 7.4A2 2 0 0 0 7 20h10a2 2 0 0 0 2-1.6l1.5-7.4"></path><path d="M9 11v5"></path><path d="M12 11v5"></path><path d="M15 11v5"></path>'),
         beauty: catSvg('<path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3z"></path><path d="M19 15l.7 1.8L21.5 17.5l-1.8.7L19 20l-.7-1.8-1.8-.7 1.8-.7L19 15z"></path><path d="M5 4l.5 1.3L6.8 5.8 5.5 6.3 5 7.6 4.5 6.3 3.2 5.8l1.3-.5L5 4z"></path>'),
-        hardware: catSvg('<path d="M15 12l-8.5 8.5c-.83.83-2.17.83-3 0 0 0 0 0 0 0a2.12 2.12 0 0 1 0-3L12 9"></path><path d="M17.64 15L22 10.64"></path><path d="M20.91 11.7l-1.25-1.25c-.6-.6-.93-1.4-.93-2.25v-.86L16.01 4.6a5.56 5.56 0 0 0-3.94-1.64H9l.92.82A6.18 6.18 0 0 1 12 8.4v1.56l2 2h2.47l2.26 1.91"></path>'),
+        hardware: catSvg('<path d="M15 12l-8.5 8.5c-.83.83-2.17.83-3 0a2.12 2.12 0 0 1 0-3L12 9"></path><path d="M17.64 15L22 10.64"></path><path d="M20.91 11.7l-1.25-1.25c-.6-.6-.93-1.4-.93-2.25v-.86L16.01 4.6a5.56 5.56 0 0 0-3.94-1.64H9l.92.82A6.18 6.18 0 0 1 12 8.4v1.56l2 2h2.47l2.26 1.91"></path>'),
         auto: catSvg('<path d="M19 17h2c.6 0 1-.4 1-1v-3c0-.9-.7-1.7-1.5-1.9L18 10l-2.3-4.6A2 2 0 0 0 13.9 4H10.1a2 2 0 0 0-1.8 1.4L6 10l-2.5 1.1C2.7 11.3 2 12.1 2 13v3c0 .6.4 1 1 1h2"></path><circle cx="7" cy="17" r="2"></circle><path d="M9 17h6"></path><circle cx="17" cy="17" r="2"></circle>'),
-        // Services
-        financial: catSvg('<line x1="3" y1="22" x2="21" y2="22"></line><line x1="6" y1="18" x2="6" y2="11"></line><line x1="10" y1="18" x2="10" y2="11"></line><line x1="14" y1="18" x2="14" y2="11"></line><line x1="18" y1="18" x2="18" y2="11"></line><polygon points="12 2 20 7 4 7 12 2"></polygon>'),
+        stationery: catSvg('<path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"></path><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"></path><line x1="8" y1="7" x2="16" y2="7"></line><line x1="8" y1="11" x2="14" y2="11"></line>'),
+        health: catSvg('<path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"></path><path d="M3.22 12H9.5l.5-1 2 4.5 2-7 1.5 3.5h5.27"></path>'),
         garage: catSvg('<path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"></path>'),
         salon: catSvg('<circle cx="6" cy="6" r="3"></circle><circle cx="6" cy="18" r="3"></circle><line x1="20" y1="4" x2="8.12" y2="15.88"></line><line x1="14.47" y1="14.48" x2="20" y2="20"></line><line x1="8.12" y1="8.12" x2="12" y2="12"></line>'),
         repair: catSvg('<rect x="4" y="4" width="16" height="16" rx="2"></rect><rect x="9" y="9" width="6" height="6"></rect><path d="M9 1v3"></path><path d="M15 1v3"></path><path d="M9 20v3"></path><path d="M15 20v3"></path><path d="M20 9h3"></path><path d="M20 14h3"></path><path d="M1 9h3"></path><path d="M1 14h3"></path>'),
+        financial: catSvg('<line x1="3" y1="22" x2="21" y2="22"></line><line x1="6" y1="18" x2="6" y2="11"></line><line x1="10" y1="18" x2="10" y2="11"></line><line x1="14" y1="18" x2="14" y2="11"></line><line x1="18" y1="18" x2="18" y2="11"></line><polygon points="12 2 20 7 4 7 12 2"></polygon>'),
         delivery: catSvg('<rect x="1" y="3" width="15" height="13"></rect><polygon points="16 8 20 8 23 11 23 16 16 16 16 8"></polygon><circle cx="5.5" cy="18.5" r="2.5"></circle><circle cx="18.5" cy="18.5" r="2.5"></circle>'),
         homelaundry: catSvg('<path d="M7 16.3c2.2 0 4-1.83 4-4.05 0-1.16-.57-2.26-1.71-3.19S7.29 6.75 7 5.3c-.29 1.45-1.14 2.84-2.29 3.76S3 11.1 3 12.25c0 2.22 1.8 4.05 4 4.05z"></path><path d="M12.56 6.6A10.97 10.97 0 0 0 14 3.02c.5 2.5 2 4.9 4 6.5s3 3.5 3 5.5a6.98 6.98 0 0 1-11.91 4.97"></path>'),
         printing: catSvg('<polyline points="6 9 6 2 18 2 18 9"></polyline><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"></path><rect x="6" y="14" width="12" height="8"></rect>'),
-        health: catSvg('<path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"></path><path d="M3.22 12H9.5l.5-1 2 4.5 2-7 1.5 3.5h5.27"></path>')
+        fundi: catSvg('<path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"></path><line x1="3" y1="3" x2="8" y2="8"></line>'),
+        education: catSvg('<path d="M22 10l-10-5L2 10l10 5 10-5z"></path><path d="M6 12v5c3 3 9 3 12 0v-5"></path><line x1="22" y1="10" x2="22" y2="16"></line>')
     };
 
-    // ------------------------------------------------------------------
-    // Broad categories (8 per kind). `kw` = search keywords sent to the backend.
-    // ------------------------------------------------------------------
+    // 10 Product categories + 10 Service categories, each with Level-2 subcategories
     var CATS = {
         products: [
+            { id: 'phones', icon: CAT_ICONS.phones, en: 'Phones & Accessories', sw: 'Simu & Vifaa',
+              kw: ['phone', 'simu', 'smartphone', 'charger', 'chaja', 'earphone', 'iphone', 'samsung', 'tecno', 'infinix', 'powerbank'],
+              subs: [['smartphones', 'Smartphones', 'Simu Janja'], ['chargers', 'Chargers', 'Chaja'], ['earphones', 'Earphones', 'Hedifoni'], ['cases', 'Cases & Glass', 'Kava & Kioo'], ['powerbanks', 'Power Banks', 'Power Bank']] },
             { id: 'electronics', icon: CAT_ICONS.electronics, en: 'Electronics', sw: 'Elektroniki',
-              kw: ['laptop', 'computer', 'tv', 'television', 'speaker', 'radio', 'tablet', 'headphone', 'camera', 'cable', 'electronic', 'charger'] },
-            { id: 'phones', icon: CAT_ICONS.phones, en: 'Phones', sw: 'Simu',
-              kw: ['phone', 'simu', 'smartphone', 'charger', 'earphone', 'iphone', 'samsung', 'tecno', 'infinix'] },
-            { id: 'fashion', icon: CAT_ICONS.fashion, en: 'Fashion', sw: 'Mavazi',
-              kw: ['shoe', 'viatu', 'cloth', 'nguo', 'shirt', 'dress', 'trouser', 'jeans', 'bag', 'watch', 'jewelry', 'fashion'] },
-            { id: 'home', icon: CAT_ICONS.home, en: 'Home & Kitchen', sw: 'Nyumbani',
-              kw: ['spoon', 'kijiko', 'pan', 'pot', 'sufuria', 'cookware', 'furniture', 'bed', 'sofa', 'utensil', 'plate', 'kitchen', 'bedding', 'household'] },
-            { id: 'food', icon: CAT_ICONS.food, en: 'Food & Groceries', sw: 'Chakula',
-              kw: ['rice', 'mchele', 'maize', 'unga', 'flour', 'bean', 'maharage', 'sugar', 'sukari', 'oil', 'spice', 'grocery', 'groceries', 'tea', 'food'] },
-            { id: 'beauty', icon: CAT_ICONS.beauty, en: 'Beauty', sw: 'Urembo',
-              kw: ['cosmetic', 'makeup', 'lotion', 'perfume', 'wig', 'soap', 'skincare', 'beauty'] },
-            { id: 'hardware', icon: CAT_ICONS.hardware, en: 'Hardware', sw: 'Ujenzi',
-              kw: ['cement', 'paint', 'nail', 'tool', 'pipe', 'plumbing', 'electrical', 'wire', 'hammer', 'hardware', 'bati'] },
-            { id: 'auto', icon: CAT_ICONS.auto, en: 'Auto Parts', sw: 'Magari',
-              kw: ['spare', 'tyre', 'tire', 'engine', 'battery', 'motor', 'bodaboda', 'brake', 'filter'] }
+              kw: ['laptop', 'computer', 'kompyuta', 'tv', 'television', 'speaker', 'radio', 'tablet', 'camera', 'electronic'],
+              subs: [['laptops', 'Laptops', 'Laptop'], ['tv', 'TV & Audio', 'TV & Spika'], ['appliances', 'Appliances', 'Vifaa vya Umeme'], ['tablets', 'Tablets', 'Tableti'], ['cameras', 'Cameras', 'Kamera']] },
+            { id: 'fashion', icon: CAT_ICONS.fashion, en: 'Fashion & Shoes', sw: 'Mavazi & Viatu',
+              kw: ['shoe', 'viatu', 'cloth', 'nguo', 'shirt', 'dress', 'trouser', 'jeans', 'bag', 'watch', 'fashion'],
+              subs: [['shoes', 'Shoes', 'Viatu'], ['men', "Men's", 'Za Kiume'], ['women', "Women's", 'Za Kike'], ['kids', 'Kids', 'Za Watoto'], ['bags', 'Bags & Watches', 'Mikoba & Saa']] },
+            { id: 'home', icon: CAT_ICONS.home, en: 'Home & Kitchen', sw: 'Nyumbani & Jikoni',
+              kw: ['spoon', 'kijiko', 'pan', 'pot', 'sufuria', 'cookware', 'utensil', 'plate', 'sahani', 'kitchen', 'bedding', 'shuka'],
+              subs: [['cookware', 'Cookware', 'Sufuria'], ['utensils', 'Plates & Spoons', 'Sahani & Vijiko'], ['bedding', 'Bedding', 'Mashuka'], ['storage', 'Storage', 'Ndoo & Vyombo'], ['cleaning', 'Cleaning', 'Usafi']] },
+            { id: 'furniture', icon: CAT_ICONS.furniture, en: 'Furniture', sw: 'Samani',
+              kw: ['furniture', 'samani', 'bed', 'kitanda', 'sofa', 'chair', 'kiti', 'table', 'meza', 'wardrobe', 'godoro', 'mattress'],
+              subs: [['sofas', 'Sofas', 'Makochi'], ['beds', 'Beds', 'Vitanda'], ['mattresses', 'Mattresses', 'Magodoro'], ['chairs', 'Chairs & Desks', 'Viti & Meza'], ['wardrobes', 'Wardrobes', 'Makabati']] },
+            { id: 'food', icon: CAT_ICONS.food, en: 'Food & Groceries', sw: 'Chakula & Vyakula',
+              kw: ['rice', 'mchele', 'maize', 'unga', 'flour', 'bean', 'maharage', 'sugar', 'sukari', 'oil', 'mafuta', 'spice', 'grocery', 'food'],
+              subs: [['rice', 'Rice & Grains', 'Mchele & Nafaka'], ['flour', 'Flour & Sugar', 'Unga & Sukari'], ['oils', 'Cooking Oil', 'Mafuta'], ['spices', 'Spices & Tea', 'Viungo & Chai'], ['snacks', 'Drinks & Snacks', 'Vinywaji']] },
+            { id: 'beauty', icon: CAT_ICONS.beauty, en: 'Beauty & Cosmetics', sw: 'Urembo & Vipodozi',
+              kw: ['cosmetic', 'vipodozi', 'makeup', 'lotion', 'perfume', 'manukato', 'hair', 'wig', 'soap', 'beauty'],
+              subs: [['skincare', 'Skincare', 'Losheni'], ['perfume', 'Perfumes', 'Manukato'], ['hair', 'Hair & Wigs', 'Nywele & Wigi'], ['makeup', 'Makeup', 'Vipodozi'], ['mens', 'Grooming', 'Za Kiume']] },
+            { id: 'hardware', icon: CAT_ICONS.hardware, en: 'Hardware & Building', sw: 'Ujenzi & Vifaa',
+              kw: ['cement', 'saruji', 'paint', 'rangi', 'nail', 'tool', 'pipe', 'bomba', 'electrical', 'wire', 'hammer', 'hardware', 'bati'],
+              subs: [['cement', 'Cement', 'Saruji'], ['paint', 'Paint', 'Rangi'], ['electrical', 'Electrical', 'Umeme'], ['plumbing', 'Plumbing', 'Bomba'], ['tools', 'Tools', 'Zana']] },
+            { id: 'auto', icon: CAT_ICONS.auto, en: 'Auto Parts', sw: 'Spea za Magari',
+              kw: ['spare', 'spea', 'tyre', 'tire', 'tairi', 'engine', 'battery', 'betri', 'bodaboda', 'brake', 'filter'],
+              subs: [['tyres', 'Tyres', 'Matairi'], ['batteries', 'Batteries', 'Betri'], ['oils', 'Oils & Filters', 'Oili'], ['brakes', 'Brakes & Engine', 'Breki & Injini'], ['boda', 'Bodaboda', 'Bodaboda']] },
+            { id: 'stationery', icon: CAT_ICONS.stationery, en: 'Stationery & Books', sw: 'Vitabu & Shule',
+              kw: ['stationery', 'book', 'vitabu', 'pen', 'kalamu', 'notebook', 'daftari', 'paper', 'uniform', 'ink'],
+              subs: [['books', 'Books', 'Vitabu'], ['school', 'Notebooks', 'Madaftari'], ['office', 'Office', 'Ofisi'], ['uniforms', 'Uniforms', 'Sare'], ['ink', 'Ink & Toner', 'Wino']] }
         ],
         services: [
-            { id: 'financial', icon: CAT_ICONS.financial, en: 'Financial', sw: 'Fedha & Wakala',
-              kw: ['financial', 'banking', 'bank', 'wakala', 'mpesa', 'm-pesa', 'tigopesa', 'airtel', 'money', 'microfinance', 'insurance', 'accounting'] },
-            { id: 'garage', icon: CAT_ICONS.garage, en: 'Garage', sw: 'Gereji',
-              kw: ['mechanic', 'garage', 'car wash', 'tire', 'vulcanizing', 'oil change', 'auto'] },
-            { id: 'salon', icon: CAT_ICONS.salon, en: 'Salon & Barber', sw: 'Saluni',
-              kw: ['salon', 'barber', 'hair', 'spa', 'massage', 'nail'] },
-            { id: 'repair', icon: CAT_ICONS.repair, en: 'Phone & PC Repair', sw: 'Fundi Simu',
-              kw: ['phone repair', 'computer repair', 'laptop repair', 'it support', 'repair'] },
-            { id: 'delivery', icon: CAT_ICONS.delivery, en: 'Delivery', sw: 'Usafirishaji',
-              kw: ['delivery', 'bodaboda', 'bajaji', 'cargo', 'moving', 'truck'] },
-            { id: 'homelaundry', icon: CAT_ICONS.homelaundry, en: 'Home & Laundry', sw: 'Mafundi',
-              kw: ['washing', 'laundry', 'tailoring', 'plumbing', 'plumber', 'electrician', 'cleaning', 'painting', 'carpenter', 'carpentry'] },
-            { id: 'printing', icon: CAT_ICONS.printing, en: 'Printing', sw: 'Uchapishaji',
-              kw: ['printing', 'graphic', 'design', 'copy', 'photocopy', 'scanning'] },
-            { id: 'health', icon: CAT_ICONS.health, en: 'Health', sw: 'Afya',
-              kw: ['medical', 'health', 'clinic', 'pharmacy', 'hospital'] }
+            { id: 'health', icon: CAT_ICONS.health, en: 'Health & Pharmacy', sw: 'Afya & Dawa',
+              kw: ['medical', 'health', 'afya', 'clinic', 'kliniki', 'pharmacy', 'dawa', 'hospital', 'hospitali', 'lab', 'dental', 'meno'],
+              subs: [['pharmacy', 'Pharmacy', 'Duka la Dawa'], ['clinic', 'Clinic', 'Kliniki'], ['hospital', 'Hospital', 'Hospitali'], ['lab', 'Lab', 'Maabara'], ['dental', 'Dental', 'Meno']] },
+            { id: 'garage', icon: CAT_ICONS.garage, en: 'Garage & Car Wash', sw: 'Gereji & Car Wash',
+              kw: ['mechanic', 'garage', 'gereji', 'car wash', 'tire', 'tairi', 'vulcanizing', 'oil change', 'auto'],
+              subs: [['mechanic', 'Mechanic', 'Fundi Gari'], ['carwash', 'Car Wash', 'Kuosha Gari'], ['tyres', 'Tyre Repair', 'Panja'], ['oil', 'Oil Service', 'Oili'], ['ac', 'Auto AC', 'Umeme Gari']] },
+            { id: 'salon', icon: CAT_ICONS.salon, en: 'Salon & Barber', sw: 'Saluni & Kinyozi',
+              kw: ['salon', 'saluni', 'barber', 'kinyozi', 'hair', 'nywele', 'spa', 'massage', 'nail', 'kucha'],
+              subs: [['salon', 'Salon', 'Saluni'], ['barber', 'Barber', 'Kinyozi'], ['nails', 'Nails', 'Kucha'], ['spa', 'Spa', 'Spa'], ['bridal', 'Bridal', 'Harusi']] },
+            { id: 'repair', icon: CAT_ICONS.repair, en: 'Phone & PC Repair', sw: 'Fundi Simu & PC',
+              kw: ['phone repair', 'fundi simu', 'computer repair', 'laptop repair', 'it support', 'screen', 'repair'],
+              subs: [['phones', 'Phone Repair', 'Fundi Simu'], ['laptops', 'PC & Laptop', 'Kompyuta'], ['software', 'Software', 'Programu'], ['tv', 'TV Repair', 'TV'], ['network', 'CCTV & Wi-Fi', 'CCTV']] },
+            { id: 'financial', icon: CAT_ICONS.financial, en: 'Financial & Wakala', sw: 'Fedha & Wakala',
+              kw: ['financial', 'banking', 'bank', 'benki', 'wakala', 'mpesa', 'm-pesa', 'mixx', 'airtel', 'halopesa', 'insurance', 'bima'],
+              subs: [['wakala', 'Wakala', 'Wakala'], ['bank', 'Bank Agent', 'Benki'], ['forex', 'Forex', 'Fedha'], ['insurance', 'Insurance', 'Bima'], ['accounting', 'Tax & TRA', 'Uhasibu']] },
+            { id: 'delivery', icon: CAT_ICONS.delivery, en: 'Delivery & Bodaboda', sw: 'Usafiri & Bodaboda',
+              kw: ['delivery', 'usafirishaji', 'bodaboda', 'bajaji', 'cargo', 'mizigo', 'moving', 'truck', 'courier'],
+              subs: [['bodaboda', 'Bodaboda', 'Bodaboda'], ['bajaji', 'Bajaji', 'Bajaji'], ['cargo', 'Cargo', 'Mizigo'], ['moving', 'Moving', 'Kuhama'], ['courier', 'Courier', 'Mjumbe']] },
+            { id: 'homelaundry', icon: CAT_ICONS.homelaundry, en: 'Home & Laundry', sw: 'Dobi & Usafi',
+              kw: ['washing', 'laundry', 'dobi', 'dry clean', 'tailoring', 'cherehani', 'cleaning', 'usafi'],
+              subs: [['laundry', 'Dobi', 'Dobi'], ['dryclean', 'Dry Clean', 'Dry Clean'], ['tailoring', 'Tailor', 'Fundi Nguo'], ['cleaning', 'Cleaning', 'Usafi'], ['carpet', 'Carpet', 'Zulia']] },
+            { id: 'printing', icon: CAT_ICONS.printing, en: 'Printing & Tech', sw: 'Uchapishaji & Tech',
+              kw: ['printing', 'uchapishaji', 'graphic', 'design', 'copy', 'photocopy', 'scanning', 'binding', 'branding'],
+              subs: [['printing', 'Print & Copy', 'Print'], ['design', 'Design', 'Ubunifu'], ['branding', 'Banners', 'Mabango'], ['binding', 'Binding', 'Scan & Bind'], ['cyber', 'Internet Cafe', 'Mtandao']] },
+            { id: 'fundi', icon: CAT_ICONS.fundi, en: 'Fundi & Repairs', sw: 'Fundi & Matengenezo',
+              kw: ['fundi', 'plumber', 'bomba', 'electrician', 'umeme', 'carpenter', 'seremala', 'painter', 'welder', 'ac repair'],
+              subs: [['plumber', 'Plumber', 'Fundi Bomba'], ['electrician', 'Electrician', 'Fundi Umeme'], ['carpenter', 'Carpenter', 'Seremala'], ['ac', 'AC & Fridge', 'AC / Friji'], ['painter', 'Painter', 'Rangi']] },
+            { id: 'education', icon: CAT_ICONS.education, en: 'Education & Training', sw: 'Elimu & Mafunzo',
+              kw: ['education', 'elimu', 'training', 'mafunzo', 'tuition', 'tutor', 'driving', 'udreva', 'course'],
+              subs: [['driving', 'Driving', 'Udreva'], ['computer', 'Computer', 'Kompyuta'], ['tuition', 'Tuition', 'Masomo'], ['languages', 'Languages', 'Lugha'], ['vocational', 'Skills', 'Ufundi']] }
         ]
     };
 
-    var SERVICE_CAT_IDS = { financial: true, garage: true, salon: true, repair: true, delivery: true, homelaundry: true, printing: true, health: true };
+    var SERVICE_CAT_IDS = {
+        health: true, garage: true, salon: true, repair: true, financial: true,
+        delivery: true, homelaundry: true, printing: true, fundi: true, education: true
+    };
 
     var FALLBACK_BUSINESSES = [
-        { id: 1, type: 'product', category: 'home', categories: ['home', 'food'], name: 'Vunjabei Household Shop (Kariakoo)', latitude: -6.8182, longitude: 39.2778, address: 'Swahili Street / Aggrey, Kariakoo', city: 'Dar es Salaam', rating: 4.8, reviewCount: 42, matchingItemName: 'Spoon & Rice', startingPrice: 2800, phone: '+255711000001', tags: ['household', 'kitchen', 'spoon', 'pan', 'pot', 'cookware', 'rice', 'food', 'grocery', 'groceries', 'mchele', 'kijiko', 'utensil'] },
-        { id: 2, type: 'product', category: 'electronics', categories: ['electronics', 'phones'], name: 'Vunjabei Electronics Store (Mlimani)', latitude: -6.7725, longitude: 39.2215, address: 'Mlimani City Mall, Sinza', city: 'Dar es Salaam', rating: 4.6, reviewCount: 28, matchingItemName: 'Phones & Chargers', startingPrice: 25000, phone: '+255711000002', tags: ['electronic', 'electronics', 'phone', 'phones', 'smartphone', 'charger', 'laptop', 'computer', 'tv', 'speaker', 'tablet', 'cable', 'simu'] },
-        { id: 3, type: 'product', category: 'hardware', categories: ['hardware', 'home', 'fashion'], name: 'Vunjabei Kitchen & Hardware (Sinza)', latitude: -6.7845, longitude: 39.2280, address: 'Sinza Mori', city: 'Dar es Salaam', rating: 4.5, reviewCount: 19, matchingItemName: 'Hardware & Furniture', startingPrice: 18000, phone: '+255711000003', tags: ['hardware', 'kitchen', 'spoon', 'pan', 'furniture', 'tool', 'paint', 'cement', 'plumbing', 'electrical', 'hammer', 'shoe', 'shoes'] },
-        { id: 4, type: 'service', category: 'garage', categories: ['garage'], name: 'Vunjabei Auto Garage & Car Wash (Mikocheni)', latitude: -6.7580, longitude: 39.2450, address: 'Mikocheni B', city: 'Dar es Salaam', rating: 4.7, reviewCount: 35, matchingItemName: 'Garage & Car Wash', startingPrice: 15000, phone: '+255711000004', tags: ['garage', 'mechanic', 'car wash', 'auto', 'tire', 'tyre', 'engine', 'battery', 'spare', 'car', 'oil change'] },
-        { id: 5, type: 'both', category: 'printing', categories: ['printing', 'repair', 'electronics', 'phones'], name: 'Vunjabei Printing & Tech Hub (Posta)', latitude: -6.8150, longitude: 39.2880, address: 'Posta Mpya, Samora Avenue', city: 'Dar es Salaam', rating: 4.4, reviewCount: 15, matchingItemName: 'Printing & Phone Repair', startingPrice: 35000, phone: '+255711000005', tags: ['printing', 'copy', 'photocopy', 'scanning', 'design', 'phone repair', 'computer repair', 'laptop repair', 'repair', 'charger', 'delivery', 'bodaboda'] },
-        { id: 6, type: 'product', category: 'fashion', categories: ['fashion'], name: 'Vunjabei Footwear & Fashion (Kariakoo)', latitude: -6.8190, longitude: 39.2760, address: 'Msimbazi Street, Kariakoo', city: 'Dar es Salaam', rating: 4.8, reviewCount: 56, matchingItemName: 'Shoes & Fashion', startingPrice: 45000, phone: '+255711000006', tags: ['fashion', 'shoe', 'shoes', 'viatu', 'cloth', 'clothes', 'nguo', 'shirt', 'dress', 'trouser', 'bag', 'watch', 'beauty'] },
-        { id: 7, type: 'service', category: 'salon', categories: ['salon'], name: 'Vunjabei Beauty Salon & Spa (Kinondoni)', latitude: -6.7910, longitude: 39.2620, address: 'Kinondoni Studio', city: 'Dar es Salaam', rating: 4.9, reviewCount: 64, matchingItemName: 'Salon & Spa', startingPrice: 25000, phone: '+255711000007', tags: ['salon', 'barber', 'hair', 'spa', 'massage', 'nail', 'beauty', 'cosmetic', 'lotion', 'perfume', 'health', 'clinic', 'pharmacy'] },
-        { id: 8, type: 'service', category: 'financial', categories: ['financial'], name: 'Vunjabei Wakala & Financial Hub (Posta)', latitude: -6.8132, longitude: 39.2865, address: 'Azikiwe Street, Posta', city: 'Dar es Salaam', rating: 4.6, reviewCount: 31, matchingItemName: 'Banking & Wakala', startingPrice: 0, phone: '+255711000008', tags: ['financial', 'banking', 'bank', 'wakala', 'mpesa', 'm-pesa', 'tigopesa', 'airtel', 'money', 'microfinance', 'insurance', 'accounting'] }
+        { id: 1, type: 'product', category: 'home', categories: ['home', 'food'], verified: true, verificationStatus: 'VERIFIED', name: 'Vunjabei Household Shop (Kariakoo)', latitude: -6.8182, longitude: 39.2778, address: 'Swahili Street / Aggrey, Kariakoo', city: 'Dar es Salaam', rating: 4.8, reviewCount: 42, matchingItemName: 'Spoon & Rice', startingPrice: 2800, phone: '+255711000001', tags: ['household', 'kitchen', 'spoon', 'pan', 'pot', 'rice', 'food', 'mchele', 'kijiko'] },
+        { id: 2, type: 'product', category: 'electronics', categories: ['electronics', 'phones'], verified: true, verificationStatus: 'VERIFIED', name: 'Vunjabei Electronics Store (Mlimani)', latitude: -6.7725, longitude: 39.2215, address: 'Mlimani City Mall, Sinza', city: 'Dar es Salaam', rating: 4.6, reviewCount: 28, matchingItemName: 'Phones & Chargers', startingPrice: 25000, phone: '+255711000002', tags: ['electronics', 'phone', 'charger', 'laptop', 'simu', 'chaja'] },
+        { id: 3, type: 'product', category: 'hardware', categories: ['hardware', 'home', 'furniture'], verified: true, verificationStatus: 'VERIFIED', name: 'Vunjabei Kitchen & Hardware (Sinza)', latitude: -6.7845, longitude: 39.2280, address: 'Sinza Mori', city: 'Dar es Salaam', rating: 4.5, reviewCount: 19, matchingItemName: 'Hardware & Furniture', startingPrice: 18000, phone: '+255711000003', tags: ['hardware', 'kitchen', 'spoon', 'furniture', 'samani', 'cement'] },
+        { id: 4, type: 'service', category: 'garage', categories: ['garage'], verified: true, verificationStatus: 'VERIFIED', name: 'Vunjabei Auto Garage & Car Wash (Mikocheni)', latitude: -6.7580, longitude: 39.2450, address: 'Mikocheni B', city: 'Dar es Salaam', rating: 4.7, reviewCount: 35, matchingItemName: 'Garage & Car Wash', startingPrice: 15000, phone: '+255711000004', tags: ['garage', 'gereji', 'mechanic', 'car wash', 'tairi'] },
+        { id: 5, type: 'both', category: 'printing', categories: ['printing', 'repair', 'electronics', 'phones'], verified: true, verificationStatus: 'VERIFIED', name: 'Vunjabei Printing & Tech Hub (Posta)', latitude: -6.8150, longitude: 39.2880, address: 'Posta Mpya, Samora Avenue', city: 'Dar es Salaam', rating: 4.4, reviewCount: 15, matchingItemName: 'Printing & Phone Repair', startingPrice: 35000, phone: '+255711000005', tags: ['printing', 'phone repair', 'fundi simu', 'charger', 'design'] },
+        { id: 6, type: 'product', category: 'fashion', categories: ['fashion'], verified: false, verificationStatus: 'UNVERIFIED', name: 'Msimbazi Footwear & Fashion', latitude: -6.8190, longitude: 39.2760, address: 'Msimbazi Street, Kariakoo', city: 'Dar es Salaam', rating: 4.8, reviewCount: 56, matchingItemName: 'Shoes & Fashion', startingPrice: 45000, phone: '+255711000006', tags: ['fashion', 'shoes', 'viatu', 'nguo'] },
+        { id: 7, type: 'service', category: 'salon', categories: ['salon'], verified: false, verificationStatus: 'UNVERIFIED', name: 'Kinondoni Beauty Salon & Spa', latitude: -6.7910, longitude: 39.2620, address: 'Kinondoni Studio', city: 'Dar es Salaam', rating: 4.9, reviewCount: 64, matchingItemName: 'Salon & Spa', startingPrice: 25000, phone: '+255711000007', tags: ['salon', 'saluni', 'barber', 'kinyozi', 'hair'] },
+        { id: 8, type: 'service', category: 'financial', categories: ['financial'], verified: true, verificationStatus: 'VERIFIED', name: 'Posta Wakala & Financial Hub', latitude: -6.8132, longitude: 39.2865, address: 'Azikiwe Street, Posta', city: 'Dar es Salaam', rating: 4.6, reviewCount: 31, matchingItemName: 'Banking & Wakala', startingPrice: 0, phone: '+255711000008', tags: ['financial', 'bank', 'wakala', 'mpesa', 'mixx', 'airtel'] }
     ];
-
-    var KNOWN_META_BY_ID = {
-        1: { type: 'product', category: 'home', categories: ['home', 'food'] },
-        2: { type: 'product', category: 'electronics', categories: ['electronics', 'phones'] },
-        3: { type: 'product', category: 'hardware', categories: ['hardware', 'home', 'fashion'] },
-        4: { type: 'service', category: 'garage', categories: ['garage'] },
-        5: { type: 'both', category: 'printing', categories: ['printing', 'repair', 'salon', 'electronics', 'phones'] },
-        6: { type: 'product', category: 'fashion', categories: ['fashion'] },
-        7: { type: 'service', category: 'salon', categories: ['salon'] },
-        8: { type: 'service', category: 'financial', categories: ['financial'] }
-    };
 
     var DEFAULT_FILTERS = {
         region: '', district: '', area: '', distance: '', minPrice: '', maxPrice: '', sort: '',
         minRating: '', verifiedOnly: false, inStock: false, hasPromotions: false, freeOnly: false
     };
 
-    // ------------------------------------------------------------------
-    // State
-    // ------------------------------------------------------------------
     var cfg = { apiBase: 'https://mtanav-3.fly.dev/api', onAuth: noop, onPromotions: noop, onJobs: noop, onEarn: noop, onLangChange: noop };
     var state = {
         lang: 'en',
         authState: 'guest',
-        view: 'home',            // 'home' (desktop only) | 'results'
-        kind: 'products',        // 'products' | 'services'
-        context: { type: 'all' },// all | category | search
+        view: 'home',
+        kind: 'products',
+        context: { type: 'all' },   // all | category | search
+        selectedSubcat: 'all',
+        radiusKm: null,             // active street-level radius (1, 3, 5, or null for Show All)
+        userExplicitDistance: false,
+        pendingFocusId: null,       // focus nearest pin after search suggestion tap
         filters: clone(DEFAULT_FILTERS),
         userLat: null, userLng: null,
         rawListings: [],
         filteredListings: [],
+        usingFallback: false,
         selectedBusinessId: null,
         loading: false, error: false
     };
@@ -208,10 +224,15 @@
         return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
     }
     function catName(c) { return state.lang === 'sw' ? c.sw : c.en; }
+    function subName(s) { return state.lang === 'sw' ? s[2] : s[1]; }
 
-    // ------------------------------------------------------------------
-    // Contact helpers (WhatsApp / Call)
-    // ------------------------------------------------------------------
+    function zoomForRadius(km) {
+        if (km === 1) return 15;
+        if (km === 3) return 13;
+        if (km === 5) return 12;
+        return 12;
+    }
+
     function normalizePhone(raw) {
         var digits = String(raw || '').replace(/[^\d]/g, '');
         if (!digits) return '';
@@ -224,15 +245,20 @@
         var tpl = item ? t('msgWithItem') : t('msgNoItem');
         return tpl.replace('{shop}', shop).replace('{item}', item || '');
     }
-    function openWhatsApp(phone, shop, item) {
+    function openWhatsApp(phone, shop, item, bizId) {
         var num = normalizePhone(phone);
         if (!num) return;
+        if (bizId) fetch(cfg.apiBase + '/businesses/' + bizId + '/track?event=WHATSAPP_LEAD', { method: 'POST' }).catch(noop);
         window.open('https://wa.me/' + num + '?text=' + encodeURIComponent(waMessage(shop, item)), '_blank');
     }
     function openCall(phone) {
         var num = normalizePhone(phone);
         if (!num) return;
         window.location.href = 'tel:+' + num;
+    }
+    function openNav(lat, lng, name) {
+        if (lat == null || lng == null) return;
+        window.open('https://www.google.com/maps/dir/?api=1&destination=' + encodeURIComponent(lat + ',' + lng), '_blank');
     }
     function fetchPhone(id) {
         if (Object.prototype.hasOwnProperty.call(phoneCache, id)) return Promise.resolve(phoneCache[id]);
@@ -241,7 +267,7 @@
             .then(function (r) { return r.json(); })
             .then(function (j) {
                 var p = j && j.data && j.data.phone ? String(j.data.phone) : '';
-                phoneCache[id] = p;             // '' is cached too, so shops without a number are not re-fetched
+                phoneCache[id] = p;
                 return p;
             })
             .catch(function () { return ''; })
@@ -249,39 +275,39 @@
         return hydrating[id];
     }
 
-    var WA_SVG = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#073B1C" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"></path></svg>';
+    var WA_SVG = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#073B1C" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"></path></svg>';
+    var NAV_SVG = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><polygon points="3 11 22 2 13 21 11 13 3 11"></polygon></svg>';
+    var STAR_SVG = '<svg width="12" height="12" viewBox="0 0 24 24" fill="#F59E0B" stroke="#F59E0B" stroke-width="1.5" style="vertical-align:-1px;margin-right:2px;"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon></svg>';
     function callSvg(color) {
-        return '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="' + color + '" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"></path></svg>';
+        return '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="' + color + '" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"></path></svg>';
     }
 
-    // ------------------------------------------------------------------
-    // Marker popup (used by Kotlin: WebNativeMapController)
-    // ------------------------------------------------------------------
     function buildInfoHtml(b) {
         var id = esc(b.id);
-        var phone = b.phone || phoneCache[b.id] || '';
+        var verBadge = b.verified
+            ? '<span style="display:inline-block;margin-left:6px;padding:1px 6px;border-radius:999px;background:#FEF3C7;color:#92400E;font-size:10px;font-weight:800;">' + esc(t('verifiedBadge')) + '</span>' : '';
         var match = '';
         if (b.matchingProduct) {
-            match = '<div style="background:#E4F3F0;color:#176B65;font-weight:700;font-size:12px;padding:4px 8px;border-radius:6px;margin-top:6px;">' +
+            match = '<div style="background:#E4F3EE;color:#0F4C3A;font-weight:700;font-size:12px;padding:4px 8px;border-radius:6px;margin-top:6px;">' +
                 esc(b.matchingProduct) + (b.price ? ' • TSh ' + fmtMoney(b.price) : '') + '</div>';
         } else if (b.matchingService) {
-            match = '<div style="background:#E4F3F0;color:#176B65;font-weight:700;font-size:12px;padding:4px 8px;border-radius:6px;margin-top:6px;">' +
+            match = '<div style="background:#FEF3C7;color:#92400E;font-weight:700;font-size:12px;padding:4px 8px;border-radius:6px;margin-top:6px;">' +
                 esc(b.matchingService) + '</div>';
         }
         var contact =
             '<div id="mtanav-contact-' + id + '" style="display:flex;gap:8px;margin-top:10px;">' +
-                '<button id="mtanav-btn-wa-' + id + '" style="flex:1;min-height:42px;background:#25D366;color:#073B1C;border:none;border-radius:8px;font-size:13.5px;font-weight:900;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:6px;">' +
+                '<button id="mtanav-btn-wa-' + id + '" style="flex:1;min-height:40px;background:#25D366;color:#073B1C;border:none;border-radius:8px;font-size:13px;font-weight:900;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:6px;">' +
                     WA_SVG + '<span>' + esc(t('whatsapp')) + '</span></button>' +
-                '<button id="mtanav-btn-call-' + id + '" aria-label="' + esc(t('call')) + '" title="' + esc(t('call')) + '" style="width:46px;min-height:42px;background:#E4F3F0;border:1px solid #176B65;border-radius:8px;cursor:pointer;display:flex;align-items:center;justify-content:center;">' +
-                    callSvg('#124E4A') + '</button>' +
+                '<button id="mtanav-btn-call-' + id + '" aria-label="' + esc(t('call')) + '" title="' + esc(t('call')) + '" style="width:44px;min-height:40px;background:#E4F3EE;border:1px solid #0F4C3A;border-radius:8px;cursor:pointer;display:flex;align-items:center;justify-content:center;">' +
+                    callSvg('#0F4C3A') + '</button>' +
             '</div>';
-        return '<div style="padding:8px 6px 4px;font-family:-apple-system,BlinkMacSystemFont,sans-serif;color:#0F172A;width:min(280px,72vw);">' +
-            '<div style="font-weight:800;font-size:15px;margin-bottom:3px;color:#124E4A;padding-right:18px;">' + esc(b.name) + '</div>' +
-            '<div style="color:#64748B;font-size:12px;">⭐ ' + esc(Number(b.rating || 0).toFixed(1)) + ' (' + esc(b.reviewCount || 0) + ') • ' + esc(b.address) + '</div>' +
+        return '<div style="padding:8px 6px 4px;font-family:-apple-system,BlinkMacSystemFont,sans-serif;color:#1E2D28;width:min(285px,74vw);">' +
+            '<div style="font-weight:800;font-size:15px;margin-bottom:3px;color:#0F4C3A;padding-right:18px;">' + esc(b.name) + verBadge + '</div>' +
+            '<div style="color:#61726C;font-size:12px;">' + STAR_SVG + esc(Number(b.rating || 0).toFixed(1)) + ' (' + esc(b.reviewCount || 0) + ') • ' + esc(b.address || '') + '</div>' +
             match + contact +
             '<div style="display:flex;gap:8px;margin-top:8px;">' +
-                '<button id="mtanav-btn-view-' + id + '" style="flex:1;min-height:38px;background:#124E4A;color:#fff;border:none;border-radius:8px;font-size:12px;font-weight:800;cursor:pointer;">' + esc(t('viewShop')) + '</button>' +
-                '<button id="mtanav-btn-nav-' + id + '" style="flex:1;min-height:38px;background:#E8AD4A;color:#124E4A;border:none;border-radius:8px;font-size:12px;font-weight:800;cursor:pointer;">' + esc(t('navigate')) + '</button>' +
+                '<button id="mtanav-btn-view-' + id + '" style="flex:1;min-height:38px;background:#0F4C3A;color:#fff;border:none;border-radius:8px;font-size:12px;font-weight:800;cursor:pointer;">' + esc(t('viewShop')) + '</button>' +
+                '<button id="mtanav-btn-nav-' + id + '" style="flex:1;min-height:38px;background:#F59E0B;color:#0F4C3A;border:none;border-radius:8px;font-size:12px;font-weight:900;cursor:pointer;">' + esc(t('navigate').toUpperCase()) + '</button>' +
             '</div></div>';
     }
 
@@ -294,71 +320,47 @@
             viewBtn.onclick = function () { onView(); };
             var navBtn = $('mtanav-btn-nav-' + b.id);
             if (navBtn) navBtn.onclick = function () { onNav(); };
-
             var wa = $('mtanav-btn-wa-' + b.id);
             var call = $('mtanav-btn-call-' + b.id);
             var item = b.matchingProduct || b.matchingService || '';
             if (wa) {
                 wa.onclick = function () {
-                    var phone = b.phone || phoneCache[b.id] || '+255711000001';
-                    openWhatsApp(phone, b.name, item);
+                    var phone = b.phone || phoneCache[b.id] || '';
+                    if (phone) openWhatsApp(phone, b.name, item, b.id);
+                    else fetchPhone(b.id).then(function (p) { if (p) openWhatsApp(p, b.name, item, b.id); });
                 };
             }
             if (call) {
                 call.onclick = function () {
-                    var phone = b.phone || phoneCache[b.id] || '+255711000001';
-                    openCall(phone);
+                    var phone = b.phone || phoneCache[b.id] || '';
+                    if (phone) openCall(phone);
+                    else fetchPhone(b.id).then(function (p) { if (p) openCall(p); });
                 };
             }
         })();
     }
 
-    // ------------------------------------------------------------------
-    // Listing normalization, pin SVG builders & single shared filter state
-    // ------------------------------------------------------------------
     function normalizeListing(raw) {
-        var b = clone(raw || {});
-        var known = KNOWN_META_BY_ID[b.id] || null;
-        var hay = [b.name || '', b.matchingItemName || '', b.matchingProduct || '', b.matchingService || '', (b.tags || []).join(' ')].join(' ').toLowerCase();
-
-        var type = b.type ? String(b.type).toLowerCase() : '';
+        var b = Object.assign({}, raw);
+        var type = b.type ? String(b.type).toLowerCase() : 'product';
         if (type === 'products') type = 'product';
         if (type === 'services') type = 'service';
-        if (type !== 'product' && type !== 'service' && type !== 'both') {
-            if (known) {
-                type = known.type;
-            } else {
-                var srvTerms = ['garage', 'car wash', 'salon', 'barber', 'wakala', 'bank', 'financial', 'clinic', 'hospital', 'pharmacy', 'laundry', 'printing', 'repair', 'delivery', 'plumber'];
-                var prodTerms = ['shop', 'store', 'electronics', 'household', 'kitchen', 'hardware', 'fashion', 'shoes', 'grocery', 'groceries', 'supermarket', 'boutique', 'phones', 'charger', 'rice', 'spoon'];
-                var hasSrv = srvTerms.some(function (w) { return hay.indexOf(w) !== -1; });
-                var hasProd = prodTerms.some(function (w) { return hay.indexOf(w) !== -1; });
-                type = (hasSrv && hasProd) ? 'both' : (hasSrv ? 'service' : 'product');
-            }
-        }
         b.type = type;
-
+        b.verified = b.verified === true || String(b.verificationStatus || '').toUpperCase() === 'VERIFIED';
+        var hay = [b.name, b.address, b.matchingItemName, b.category].join(' ').toLowerCase();
         var cats = Array.isArray(b.categories) ? b.categories.map(function (c) { return String(c).toLowerCase(); }) : [];
-        if (b.category && cats.indexOf(String(b.category).toLowerCase()) === -1) {
-            cats.unshift(String(b.category).toLowerCase());
-        }
-        if (!cats.length && known && known.categories) {
-            cats = known.categories.slice();
-        }
+        if (b.category && cats.indexOf(String(b.category).toLowerCase()) === -1) cats.unshift(String(b.category).toLowerCase());
         if (!cats.length) {
-            var groups = [];
-            if (type === 'service' || type === 'both') groups = groups.concat(CATS.services);
-            if (type === 'product' || type === 'both') groups = groups.concat(CATS.products);
+            var groups = (type === 'both') ? CATS.products.concat(CATS.services) : (type === 'service' ? CATS.services : CATS.products);
             groups.forEach(function (cat) {
                 if (cat.kw.some(function (k) { return hay.indexOf(k.toLowerCase()) !== -1; })) {
                     if (cats.indexOf(cat.id) === -1) cats.push(cat.id);
                 }
             });
         }
-        if (!cats.length) {
-            cats.push(type === 'service' ? 'garage' : 'home');
-        }
+        if (!cats.length) cats.push(type === 'service' ? 'garage' : 'home');
         b.categories = cats;
-        b.category = b.category ? String(b.category).toLowerCase() : (known ? known.category : cats[0]);
+        b.category = b.category ? String(b.category).toLowerCase() : cats[0];
         return b;
     }
 
@@ -369,35 +371,25 @@
             '<path d="M20 2.5C11.4 2.5 4.5 9.4 4.5 18c0 11.4 15.5 27.5 15.5 27.5S35.5 29.4 35.5 18C35.5 9.4 28.6 2.5 20 2.5z" fill="#0F4C3A" stroke="#FFFFFF" stroke-width="2.5" stroke-linejoin="round"/>' +
             '<g transform="translate(11 9)" fill="none" stroke="#FFFFFF" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">' +
             '<path d="M3 5l-1.5 2v9a1.5 1.5 0 0 0 1.5 1.5h12a1.5 1.5 0 0 0 1.5-1.5V7L15 5z"/>' +
-            '<line x1="1.5" y1="7" x2="16.5" y2="7"/>' +
-            '<path d="M12.5 9.5a3.5 3.5 0 0 1-7 0"/>' +
-            '</g></svg>'
+            '<line x1="1.5" y1="7" x2="16.5" y2="7"/><path d="M12.5 9.5a3.5 3.5 0 0 1-7 0"/></g></svg>'
         ),
         service: 'data:image/svg+xml;charset=UTF-8,' + encodeURIComponent(
             '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="50" viewBox="0 0 40 50">' +
             '<ellipse cx="20" cy="46.5" rx="7" ry="2.6" fill="rgba(0,0,0,0.28)"/>' +
             '<path d="M20 2.5C11.4 2.5 4.5 9.4 4.5 18c0 11.4 15.5 27.5 15.5 27.5S35.5 29.4 35.5 18C35.5 9.4 28.6 2.5 20 2.5z" fill="#D97706" stroke="#FFFFFF" stroke-width="2.5" stroke-linejoin="round"/>' +
             '<g transform="translate(11 9) scale(0.76)" fill="none" stroke="#FFFFFF" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">' +
-            '<path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/>' +
-            '</g></svg>'
+            '<path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></g></svg>'
         )
     };
 
     var USER_LOC_URL = 'data:image/svg+xml;charset=UTF-8,' + encodeURIComponent(
         '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40" viewBox="0 0 40 40">' +
         '<circle cx="20" cy="20" r="16" fill="#3B82F6" fill-opacity="0.22"/>' +
-        '<circle cx="20" cy="20" r="7.5" fill="#2563EB" stroke="#FFFFFF" stroke-width="3"/>' +
-        '</svg>'
+        '<circle cx="20" cy="20" r="7.5" fill="#2563EB" stroke="#FFFFFF" stroke-width="3"/></svg>'
     );
 
-    function buildPinUrl(pinKind) {
-        return pinKind === 'service' ? PIN_URL_CACHE.service : PIN_URL_CACHE.product;
-    }
-
-    function buildUserLocationUrl() {
-        return USER_LOC_URL;
-    }
-
+    function buildPinUrl(pinKind) { return pinKind === 'service' ? PIN_URL_CACHE.service : PIN_URL_CACHE.product; }
+    function buildUserLocationUrl() { return USER_LOC_URL; }
     function resolvePinKind(b) {
         var bType = b && b.type ? String(b.type).toLowerCase() : 'product';
         if (bType === 'service') return 'service';
@@ -410,19 +402,13 @@
 
     function setSelectedBusiness(id) {
         state.selectedBusinessId = id == null ? null : String(id);
-        var cards = document.querySelectorAll('#results-list .biz-card');
-        Array.prototype.forEach.call(cards, function (el) {
+        Array.prototype.forEach.call(document.querySelectorAll('#results-list .biz-card'), function (el) {
             var isSel = state.selectedBusinessId != null && el.getAttribute('data-id') === state.selectedBusinessId;
             el.classList.toggle('selected', isSel);
-            if (isSel && typeof el.scrollIntoView === 'function') {
-                el.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
-            }
+            if (isSel && typeof el.scrollIntoView === 'function') el.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
         });
     }
 
-    // ------------------------------------------------------------------
-    // Data loading
-    // ------------------------------------------------------------------
     function buildParams() {
         var c = state.context, f = state.filters, p = [];
         if (state.view === 'results' && c.type !== 'search') {
@@ -430,7 +416,10 @@
         }
         if (c.type === 'category') {
             p.push('category=' + encodeURIComponent(c.id));
-            p.push('keywords=' + encodeURIComponent(c.keywords.join(',')));
+            if (state.selectedSubcat && state.selectedSubcat !== 'all') {
+                p.push('subcategory=' + encodeURIComponent(state.selectedSubcat));
+            }
+            if (c.keywords && c.keywords.length) p.push('keywords=' + encodeURIComponent(c.keywords.join(',')));
         } else if (c.type === 'search' && c.query) {
             p.push('query=' + encodeURIComponent(c.query));
         }
@@ -440,7 +429,8 @@
         if (state.userLat != null && state.userLng != null) {
             p.push('userLat=' + state.userLat);
             p.push('userLng=' + state.userLng);
-            if (f.distance) p.push('maxDistanceKm=' + f.distance);
+            var effKm = state.userExplicitDistance ? (f.distance || '') : (state.radiusKm != null ? String(state.radiusKm) : '');
+            if (effKm) p.push('maxDistanceKm=' + effKm);
         }
         if (f.minPrice) p.push('minPrice=' + f.minPrice);
         if (f.maxPrice) p.push('maxPrice=' + f.maxPrice);
@@ -458,31 +448,45 @@
         var hasLoc = state.userLat != null && state.userLng != null;
         var list = state.rawListings.map(normalizeListing);
 
-        // Enforce strict Product vs Service separation when a mode is active
         if (state.view === 'results' && c.type !== 'search') {
-            if (state.kind === 'products') {
-                list = list.filter(function (b) { return b.type === 'product' || b.type === 'both'; });
-            } else if (state.kind === 'services') {
-                list = list.filter(function (b) { return b.type === 'service' || b.type === 'both'; });
-            }
+            if (state.kind === 'products') list = list.filter(function (b) { return b.type === 'product' || b.type === 'both'; });
+            else if (state.kind === 'services') list = list.filter(function (b) { return b.type === 'service' || b.type === 'both'; });
         }
 
-        // Exact sub-category filter
         if (c.type === 'category' && c.id) {
             var catId = String(c.id).toLowerCase();
             list = list.filter(function (b) {
-                if (b.category === catId) return true;
-                if (Array.isArray(b.categories) && b.categories.indexOf(catId) !== -1) return true;
-                return false;
+                return b.category === catId || (Array.isArray(b.categories) && b.categories.indexOf(catId) !== -1);
             });
+            if (state.selectedSubcat && state.selectedSubcat !== 'all' && state.usingFallback) {
+                var subTerm = state.selectedSubcat.toLowerCase();
+                var subLabel = '';
+                var catObj = CATS[state.kind] && CATS[state.kind].filter(function (x) { return x.id === catId; })[0];
+                if (catObj && Array.isArray(catObj.subs)) {
+                    var subObj = catObj.subs.filter(function (s) { return s[0] === state.selectedSubcat; })[0];
+                    if (subObj) subLabel = (subObj[1] + ' ' + subObj[2]).toLowerCase();
+                }
+                list = list.filter(function (b) {
+                    var hay = [b.name, b.matchingItemName, b.address, b.category, (b.categories || []).join(' '), (b.tags || []).join(' ')].join(' ').toLowerCase();
+                    if (hay.indexOf(subTerm) !== -1) return true;
+                    if (subLabel) {
+                        var tokens = subLabel.split(/[\s\/&,]+/).filter(function (tok) { return tok.length > 2; });
+                        return tokens.some(function (tok) { return hay.indexOf(tok) !== -1; });
+                    }
+                    return false;
+                });
+            }
         } else if (c.type === 'search' && c.query) {
             var q = c.query.toLowerCase();
-            list = list.filter(function (b) {
+            // Keep backend-matched Swahili synonym results intact when rawListings came from API
+            var localMatched = list.filter(function (b) {
                 var hay = [b.name, b.address, b.matchingItemName, b.category, (b.categories || []).join(' '), (b.tags || []).join(' ')].join(' ').toLowerCase();
                 return hay.indexOf(q) !== -1;
             });
+            if (localMatched.length > 0) list = localMatched;
         }
 
+        if (f.verifiedOnly) list = list.filter(function (b) { return b.verified; });
         if (f.region) {
             var reg = f.region.toLowerCase();
             list = list.filter(function (b) { return (b.city || '').toLowerCase().indexOf(reg) !== -1 || (b.address || '').toLowerCase().indexOf(reg) !== -1; });
@@ -507,30 +511,62 @@
             if (!b.phone && phoneCache[b.id]) b.phone = phoneCache[b.id];
         });
 
-        if (hasLoc && f.distance) {
-            var maxKm = Number(f.distance);
-            list = list.filter(function (b) { return b._dist != null && b._dist <= maxKm; });
+        var effectiveKm = hasLoc
+            ? (state.userExplicitDistance ? (f.distance ? Number(f.distance) : null) : state.radiusKm)
+            : null;
+        if (effectiveKm != null) {
+            list = list.filter(function (b) { return b._dist != null && b._dist <= effectiveKm; });
         }
 
         if (f.sort === 'LOWEST_PRICE') {
-            list.sort(function (a, b) { return (a.startingPrice == null ? 1e12 : a.startingPrice) - (b.startingPrice == null ? 1e12 : b.startingPrice); });
+            list.sort(function (a, b) {
+                var d = (a.startingPrice == null ? 1e12 : a.startingPrice) - (b.startingPrice == null ? 1e12 : b.startingPrice);
+                return d !== 0 ? d : (b.verified ? 1 : 0) - (a.verified ? 1 : 0);
+            });
         } else if (f.sort === 'HIGHEST_PRICE') {
-            list.sort(function (a, b) { return (b.startingPrice == null ? -1 : b.startingPrice) - (a.startingPrice == null ? -1 : a.startingPrice); });
+            list.sort(function (a, b) {
+                var d = (b.startingPrice == null ? -1 : b.startingPrice) - (a.startingPrice == null ? -1 : a.startingPrice);
+                return d !== 0 ? d : (b.verified ? 1 : 0) - (a.verified ? 1 : 0);
+            });
         } else if (f.sort === 'HIGHEST_RATED' || f.sort === 'HIGHEST_RATING') {
-            list.sort(function (a, b) { return (b.rating || 0) - (a.rating || 0); });
+            list.sort(function (a, b) {
+                var d = (b.rating || 0) - (a.rating || 0);
+                return d !== 0 ? d : (b.verified ? 1 : 0) - (a.verified ? 1 : 0);
+            });
         } else if (hasLoc) {
-            list.sort(function (a, b) { return (a._dist == null ? 1e9 : a._dist) - (b._dist == null ? 1e9 : b._dist); });
+            // Distance sort with subtle Verified boost (-0.25 km tie-breaker)
+            list.sort(function (a, b) {
+                var sa = (a._dist == null ? 1e9 : a._dist) - (a.verified ? 0.25 : 0);
+                var sb = (b._dist == null ? 1e9 : b._dist) - (b.verified ? 0.25 : 0);
+                return sa - sb;
+            });
+        } else {
+            // Default boost: Verified shops first, then rating desc
+            list.sort(function (a, b) {
+                var v = (b.verified ? 1 : 0) - (a.verified ? 1 : 0);
+                return v !== 0 ? v : (b.rating || 0) - (a.rating || 0);
+            });
         }
         return list;
     }
 
-    function syncListingsAndMap() {
+    function syncListingsAndMap(autoFitOverride) {
         state.filteredListings = computeFilteredListings();
-        pushMarkers();
+        var hasStreetZoom = state.userLat != null && state.radiusKm != null && !state.userExplicitDistance;
+        var shouldFit = autoFitOverride !== undefined ? autoFitOverride : !hasStreetZoom;
+        pushMarkers(shouldFit);
         renderList();
+
+        if (state.pendingFocusId != null) {
+            var targetId = state.pendingFocusId;
+            state.pendingFocusId = null;
+            var match = state.filteredListings.filter(function (x) { return String(x.id) === String(targetId); })[0]
+                || state.filteredListings[0];
+            if (match) focusBusiness(match.id);
+        }
     }
 
-    function load() {
+    function load(autoFitOverride) {
         var seq = ++reqSeq;
         state.loading = true;
         state.error = false;
@@ -541,23 +577,25 @@
             .then(function (r) { return r.json(); })
             .then(function (json) {
                 if (seq !== reqSeq) return;
+                state.usingFallback = false;
                 state.rawListings = (json && Array.isArray(json.data)) ? json.data : [];
                 state.loading = false;
-                syncListingsAndMap();
+                syncListingsAndMap(autoFitOverride);
             })
             .catch(function () {
                 if (seq !== reqSeq) return;
+                state.usingFallback = true;
                 state.rawListings = FALLBACK_BUSINESSES.slice();
                 state.loading = false;
                 state.error = false;
-                syncListingsAndMap();
+                syncListingsAndMap(autoFitOverride);
             });
     }
 
-    function pushMarkers() {
+    function pushMarkers(autoFit) {
         if (window.mtanavUpdateMapMarkers) {
             var activeMode = state.view === 'results' ? state.kind : 'home';
-            window.mtanavUpdateMapMarkers(state.filteredListings, activeMode);
+            window.mtanavUpdateMapMarkers(state.filteredListings, activeMode, autoFit !== false);
         }
     }
 
@@ -568,8 +606,7 @@
 
     function requestLocation(statusCb) {
         if (!navigator.geolocation) {
-            state.userLat = null;
-            state.userLng = null;
+            state.userLat = null; state.userLng = null;
             updateLegendUserDot();
             if (window.mtanavClearUserLocation) window.mtanavClearUserLocation();
             if (state.rawListings.length) syncListingsAndMap();
@@ -580,14 +617,15 @@
             state.userLat = pos.coords.latitude;
             state.userLng = pos.coords.longitude;
             updateLegendUserDot();
-            if (window.mtanavSetUserLocation) {
-                window.mtanavSetUserLocation(state.userLat, state.userLng, t('youAreHere'));
+            if (window.mtanavSetUserLocation) window.mtanavSetUserLocation(state.userLat, state.userLng, t('youAreHere'));
+            if (state.view === 'results' && !state.userExplicitDistance && state.radiusKm == null) {
+                state.radiusKm = 1;
+                if (window.mtanavMoveCamera) window.mtanavMoveCamera(state.userLat, state.userLng, 15);
             }
             if (state.rawListings.length) syncListingsAndMap();
             if (statusCb) statusCb('ok');
         }, function () {
-            state.userLat = null;
-            state.userLng = null;
+            state.userLat = null; state.userLng = null;
             updateLegendUserDot();
             if (window.mtanavClearUserLocation) window.mtanavClearUserLocation();
             if (state.rawListings.length) syncListingsAndMap();
@@ -595,25 +633,23 @@
         }, { timeout: 10000, enableHighAccuracy: true, maximumAge: 300000 });
     }
 
-    // ------------------------------------------------------------------
-    // Rendering
-    // ------------------------------------------------------------------
     function actionsHtml(b) {
-        if (!b.phone) return '';
         return '<div class="biz-actions">' +
             '<button type="button" class="btn-wa" data-act="wa" data-id="' + esc(b.id) + '">' + WA_SVG + '<span>' + esc(t('whatsapp')) + '</span></button>' +
-            '<button type="button" class="btn-call" data-act="call" data-id="' + esc(b.id) + '" aria-label="' + esc(t('call')) + '">' + callSvg('#FFFFFF') + '</button>' +
+            '<button type="button" class="btn-call" data-act="call" data-id="' + esc(b.id) + '" aria-label="' + esc(t('call')) + '" title="' + esc(t('call')) + '">' + callSvg('#FFFFFF') + '</button>' +
+            '<button type="button" class="btn-nav" data-act="nav" data-id="' + esc(b.id) + '">' + NAV_SVG + '<span>' + esc(t('navigate')) + '</span></button>' +
             '</div>';
     }
 
     function cardHtml(b) {
         var dist = b._dist != null ? '<span class="biz-dist">' + fmtKm(b._dist) + '</span>' : '';
+        var ver = b.verified ? '<span class="biz-verified">' + esc(t('verifiedBadge')) + '</span>' : '';
         var item = b.matchingItemName
             ? '<div class="biz-item">' + esc(b.matchingItemName) + (b.startingPrice ? ' • TSh ' + fmtMoney(b.startingPrice) : '') + '</div>' : '';
         var selClass = state.selectedBusinessId != null && String(b.id) === state.selectedBusinessId ? ' selected' : '';
         return '<div class="biz-card' + selClass + '" data-id="' + esc(b.id) + '">' +
-            '<div><div class="biz-top"><div class="biz-name">' + esc(b.name) + '</div>' + dist + '</div>' +
-            '<div class="biz-meta">⭐ ' + esc(Number(b.rating || 0).toFixed(1)) + ' (' + esc(b.reviewCount || 0) + ') • ' + esc(b.address || '') + '</div>' +
+            '<div><div class="biz-top"><div class="biz-name">' + esc(b.name) + ver + '</div>' + dist + '</div>' +
+            '<div class="biz-meta">' + STAR_SVG + esc(Number(b.rating || 0).toFixed(1)) + ' (' + esc(b.reviewCount || 0) + ') • ' + esc(b.address || '') + '</div>' +
             item + '</div>' + actionsHtml(b) + '</div>';
     }
 
@@ -623,7 +659,7 @@
         var reset = $('reset-chip');
         if (!box) return;
 
-        var filtered = state.context.type !== 'all' || activeFilterCount() > 0;
+        var filtered = state.context.type !== 'all' || activeFilterCount() > 0 || state.radiusKm != null;
         reset.style.display = filtered ? '' : 'none';
         chip.textContent = state.loading ? '…' : String(state.filteredListings.length);
 
@@ -636,24 +672,30 @@
             return;
         }
         if (!state.filteredListings.length) {
-            box.innerHTML = '<div class="state-box"><strong>' + esc(t('noResults')) + '</strong><br><small>' + esc(t('noResultsHint')) + '</small>' +
-                (filtered ? '<br><button type="button" class="btn-gold" data-act="reset">' + esc(t('showAll')) + '</button>' : '') + '</div>';
+            var activeKm = (state.userLat != null && !state.userExplicitDistance) ? state.radiusKm : null;
+            if (activeKm != null) {
+                var emptyTpl = state.kind === 'services' ? t('noServicesWithin') : t('noShopsWithin');
+                var emptyTitle = emptyTpl.replace('{km}', activeKm);
+                var buttons = '';
+                if (activeKm < 3) buttons += '<button type="button" class="btn-expand" data-expand="3">' + esc(t('expandTo').replace('{km}', 3)) + '</button>';
+                if (activeKm < 5) buttons += '<button type="button" class="btn-expand" data-expand="5">' + esc(t('expandTo').replace('{km}', 5)) + '</button>';
+                buttons += '<button type="button" class="btn-expand" data-expand="all">' + esc(t('showAll')) + '</button>';
+                box.innerHTML = '<div class="state-box"><strong>' + esc(emptyTitle) + '</strong><br><small>' + esc(t('noResultsHint')) + '</small>' +
+                    '<div class="expand-row">' + buttons + '</div></div>';
+            } else {
+                box.innerHTML = '<div class="state-box"><strong>' + esc(t('noResults')) + '</strong><br><small>' + esc(t('noResultsHint')) + '</small>' +
+                    (filtered ? '<br><button type="button" class="btn-gold" data-act="reset">' + esc(t('showAll')) + '</button>' : '') + '</div>';
+            }
             return;
         }
         box.innerHTML = state.filteredListings.map(cardHtml).join('');
         hydratePhones();
     }
 
-    // Older backends do not return `phone` on the map endpoint: fetch it lazily so WhatsApp / Call still work.
     function hydratePhones() {
         var pending = state.filteredListings.filter(function (b) { return !b.phone; }).slice(0, 15);
         pending.forEach(function (b) {
-            fetchPhone(b.id).then(function (p) {
-                if (!p || b.phone) return;
-                b.phone = p;
-                var card = document.querySelector('.biz-card[data-id="' + b.id + '"]');
-                if (card && !card.querySelector('.biz-actions')) card.insertAdjacentHTML('beforeend', actionsHtml(b));
-            });
+            fetchPhone(b.id).then(function (p) { if (p && !b.phone) b.phone = p; });
         });
     }
 
@@ -665,14 +707,37 @@
             return '<button type="button" class="cat-tile' + (c.id === activeId ? ' active' : '') + '" data-cat="' + c.id + '">' +
                 '<span class="cat-ico">' + c.icon + '</span><span class="cat-name">' + esc(catName(c)) + '</span></button>';
         }).join('');
+        renderSubcategories();
+    }
+
+    function renderSubcategories() {
+        var strip = $('subcat-pills');
+        if (!strip) return;
+        if (state.context.type !== 'category' || !state.context.id) {
+            strip.classList.remove('show');
+            strip.innerHTML = '';
+            return;
+        }
+        var cat = CATS[state.kind].filter(function (c) { return c.id === state.context.id; })[0];
+        if (!cat || !cat.subs || !cat.subs.length) {
+            strip.classList.remove('show');
+            strip.innerHTML = '';
+            return;
+        }
+        var html = '<button type="button" class="subcat-pill' + (state.selectedSubcat === 'all' ? ' active' : '') + '" data-sub="all">' + esc(t('allLabel')) + '</button>';
+        cat.subs.forEach(function (s) {
+            html += '<button type="button" class="subcat-pill' + (state.selectedSubcat === s[0] ? ' active' : '') + '" data-sub="' + esc(s[0]) + '">' + esc(subName(s)) + '</button>';
+        });
+        strip.innerHTML = html;
+        strip.classList.add('show');
     }
 
     function renderChrome() {
-        // titles / segmented control / filter badge / language buttons
         var title = $('results-title');
         if (title) title.textContent = state.kind === 'services' ? t('services') : t('products');
-        var segs = document.querySelectorAll('#kind-seg button');
-        Array.prototype.forEach.call(segs, function (b) { b.classList.toggle('active', b.getAttribute('data-kind') === state.kind); });
+        Array.prototype.forEach.call(document.querySelectorAll('#kind-seg button'), function (b) {
+            b.classList.toggle('active', b.getAttribute('data-kind') === state.kind);
+        });
         Array.prototype.forEach.call(document.querySelectorAll('.lang-toggle button'), function (b) {
             b.classList.toggle('active', b.getAttribute('data-lang') === state.lang);
         });
@@ -694,14 +759,25 @@
         var sidebarAuthSpan = document.querySelector('#sidebar-auth-btn span');
         if (sidebarAuthSpan) sidebarAuthSpan.textContent = t(authKey);
         var accountBtn = $('account-btn');
+        var accountLabel = $('account-btn-label');
         if (accountBtn) {
             var authTitle = t(authKey);
             accountBtn.setAttribute('title', authTitle);
             accountBtn.setAttribute('aria-label', authTitle);
+            if (accountLabel) {
+                if (state.authState !== 'guest') {
+                    accountLabel.textContent = authTitle;
+                    accountLabel.style.display = 'inline';
+                    accountBtn.classList.add('has-label');
+                } else {
+                    accountLabel.style.display = 'none';
+                    accountBtn.classList.remove('has-label');
+                }
+            }
         }
     }
 
-    function applyLang() {
+    function applyLang(silent) {
         document.documentElement.lang = state.lang;
         Array.prototype.forEach.call(document.querySelectorAll('[data-i18n]'), function (el) { el.textContent = t(el.getAttribute('data-i18n')); });
         Array.prototype.forEach.call(document.querySelectorAll('[data-i18n-ph]'), function (el) { el.setAttribute('placeholder', t(el.getAttribute('data-i18n-ph'))); });
@@ -709,8 +785,8 @@
             var v = t(el.getAttribute('data-i18n-title'));
             el.setAttribute('title', v); el.setAttribute('aria-label', v);
         });
-        try { localStorage.setItem('mtanav_lang', state.lang); } catch (e) { /* ignore */ }
-        cfg.onLangChange(state.lang);
+        try { localStorage.setItem('mtanav_lang', state.lang); } catch (e) {}
+        if (!silent) cfg.onLangChange(state.lang);
         renderChrome();
         renderCategories();
         renderList();
@@ -726,19 +802,45 @@
         return n;
     }
 
-    // ------------------------------------------------------------------
-    // Navigation / flows
-    // ------------------------------------------------------------------
+    function activateStreetRadius() {
+        if (state.userLat != null && !state.userExplicitDistance) {
+            state.radiusKm = 1;
+            if (window.mtanavMoveCamera) window.mtanavMoveCamera(state.userLat, state.userLng, 15);
+            return false; // do not autoFit
+        }
+        return true;
+    }
+
+    function expandRadius(val) {
+        if (val === 'all') {
+            state.radiusKm = null;
+            state.userExplicitDistance = false;
+            state.filters.distance = '';
+            load(true);
+            setTimeout(function () { if (window.mtanavFitBounds) window.mtanavFitBounds(); }, 150);
+            return;
+        }
+        var km = Number(val);
+        state.radiusKm = km;
+        state.userExplicitDistance = false;
+        if (state.userLat != null && window.mtanavMoveCamera) {
+            window.mtanavMoveCamera(state.userLat, state.userLng, zoomForRadius(km));
+        }
+        load(false);
+    }
+
     function openKind(kind, expandSheet) {
         state.kind = kind;
         state.view = 'results';
         state.context = { type: 'all' };
+        state.selectedSubcat = 'all';
         state.selectedBusinessId = null;
         if (kind === 'services') state.filters.inStock = false;
         else state.filters.freeOnly = false;
         $('search-input').value = '';
+        var autoFit = activateStreetRadius();
         renderChrome(); renderCategories();
-        load();
+        load(autoFit);
         if (expandSheet && isMobile()) setSheet('half');
     }
 
@@ -746,47 +848,66 @@
         var cat = CATS[state.kind].filter(function (c) { return c.id === id; })[0];
         if (!cat) return;
         state.selectedBusinessId = null;
+        state.selectedSubcat = 'all';
         if (state.context.type === 'category' && state.context.id === id) {
-            state.context = { type: 'all' };           // tap again = back to everything
+            state.context = { type: 'all' };
         } else {
             state.context = { type: 'category', id: id, label: catName(cat), keywords: cat.kw };
         }
         $('search-input').value = '';
         state.view = 'results';
+        var autoFit = activateStreetRadius();
         renderChrome(); renderCategories();
-        load();
+        load(autoFit);
         if (isMobile()) setSheet('half');
     }
 
-    function runSearch(query) {
+    function selectSubcategory(subId) {
+        state.selectedSubcat = subId || 'all';
+        state.selectedBusinessId = null;
+        renderSubcategories();
+        var autoFit = activateStreetRadius();
+        load(autoFit);
+    }
+
+    function runSearch(query, focusBizId) {
         query = (query || '').trim();
         if (!query) return;
         state.view = 'results';
         state.context = { type: 'search', query: query };
+        state.selectedSubcat = 'all';
         state.selectedBusinessId = null;
+        state.pendingFocusId = focusBizId != null ? focusBizId : null;
         $('suggestions').style.display = 'none';
+        var autoFit = activateStreetRadius();
         renderChrome(); renderCategories();
-        load();
+        load(autoFit);
         if (isMobile()) setSheet('half');
     }
 
     function goHome() {
         state.view = isMobile() ? 'results' : 'home';
         state.context = { type: 'all' };
+        state.selectedSubcat = 'all';
+        state.radiusKm = null;
+        state.userExplicitDistance = false;
         state.selectedBusinessId = null;
         $('search-input').value = '';
         renderChrome(); renderCategories();
-        load();
+        load(true);
     }
 
     function resetAll() {
         state.filters = clone(DEFAULT_FILTERS);
         state.context = { type: 'all' };
+        state.selectedSubcat = 'all';
+        state.radiusKm = null;
+        state.userExplicitDistance = false;
         state.selectedBusinessId = null;
         $('search-input').value = '';
         writeFilterForm();
         renderChrome(); renderCategories();
-        load();
+        load(true);
     }
 
     function focusBusiness(id) {
@@ -795,9 +916,6 @@
         if (isMobile()) setSheet('peek');
     }
 
-    // ------------------------------------------------------------------
-    // Filter modal
-    // ------------------------------------------------------------------
     var priceChips = [];
     function writeFilterForm() {
         var f = state.filters;
@@ -815,13 +933,13 @@
         $('filter-free-only').checked = f.freeOnly;
         syncPriceChips();
     }
-
     function readFilterForm() {
         var f = state.filters;
         f.region = $('filter-region').value;
         f.district = $('filter-district').value;
         f.area = $('filter-area').value.trim();
         f.distance = $('filter-distance').value;
+        state.userExplicitDistance = !!f.distance;
         f.minPrice = $('filter-min-price').value;
         f.maxPrice = $('filter-max-price').value;
         f.sort = $('filter-sort').value;
@@ -831,14 +949,12 @@
         f.hasPromotions = $('filter-has-promotions').checked;
         f.freeOnly = $('filter-free-only').checked;
     }
-
     function syncPriceChips() {
         var min = $('filter-min-price').value, max = $('filter-max-price').value;
         priceChips.forEach(function (c) {
             c.classList.toggle('active', (c.getAttribute('data-min') || '') === min && (c.getAttribute('data-max') || '') === max && (min || max));
         });
     }
-
     function openFilter() {
         writeFilterForm();
         $('row-in-stock').style.display = state.kind === 'services' ? 'none' : 'flex';
@@ -847,75 +963,57 @@
     }
     function closeFilter() { $('filter-overlay').classList.remove('open'); }
 
-    // ------------------------------------------------------------------
-    // Mobile bottom sheet (peek / half / full) with swipe
-    // ------------------------------------------------------------------
     var sheet = { name: 'peek', vis: 170, dragging: false };
-
     function sheetMetrics() {
         var panel = $('panel');
         var H = panel.offsetHeight;
         var top = $('sheet-top').offsetHeight;
         var cats = $('cat-grid').offsetHeight;
-        var peek = Math.min(H, top + cats + 18);
-        var half = Math.min(H, Math.max(peek + 60, Math.round(window.innerHeight * 0.5)));
+        var subStrip = $('subcat-pills');
+        var subH = (subStrip && subStrip.classList.contains('show')) ? subStrip.offsetHeight + 8 : 0;
+        var peek = Math.min(H, top + cats + subH + 20);
+        var half = Math.min(H, Math.max(peek + 60, Math.round(window.innerHeight * 0.52)));
         return { H: H, top: top, peek: peek, half: half, full: H };
     }
-
     function applySheetVisible(vis, m) {
         m = m || sheetMetrics();
         sheet.vis = vis;
         $('panel').style.transform = 'translateY(' + (m.H - vis) + 'px)';
         $('panel-scroll').style.height = Math.max(0, vis - m.top) + 'px';
     }
-
     function setSheet(name) {
         if (!isMobile()) return;
         var m = sheetMetrics();
         sheet.name = name;
         applySheetVisible(m[name], m);
     }
-
     function updateSheetLayout() {
         var panel = $('panel');
-        if (!isMobile()) {
-            panel.style.transform = '';
-            $('panel-scroll').style.height = '';
-            return;
-        }
+        if (!isMobile()) { panel.style.transform = ''; $('panel-scroll').style.height = ''; return; }
         setSheet(sheet.name);
     }
-
     function bindSheetDrag() {
         var handle = $('sheet-top');
         var startY = 0, startVis = 0, lastY = 0, lastT = 0, velocity = 0, moved = 0, m = null;
-
         handle.addEventListener('pointerdown', function (e) {
             if (!isMobile()) return;
-            sheet.dragging = true;
-            m = sheetMetrics();
+            sheet.dragging = true; m = sheetMetrics();
             startY = lastY = e.clientY; startVis = sheet.vis; lastT = Date.now(); velocity = 0; moved = 0;
             $('panel').classList.add('dragging');
-            try { handle.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
+            try { handle.setPointerCapture(e.pointerId); } catch (err) {}
         });
         handle.addEventListener('pointermove', function (e) {
             if (!sheet.dragging) return;
-            var now = Date.now();
-            var dt = Math.max(1, now - lastT);
-            velocity = (lastY - e.clientY) / dt;                  // px/ms, positive = moving up
-            lastY = e.clientY; lastT = now;
+            var now = Date.now(); var dt = Math.max(1, now - lastT);
+            velocity = (lastY - e.clientY) / dt; lastY = e.clientY; lastT = now;
             moved = Math.max(moved, Math.abs(startY - e.clientY));
             var vis = Math.min(m.full, Math.max(m.peek, startVis + (startY - e.clientY)));
             applySheetVisible(vis, m);
         });
         function end() {
             if (!sheet.dragging) return;
-            sheet.dragging = false;
-            $('panel').classList.remove('dragging');
-            if (moved < 6) {                                        // tap on the grip cycles the sheet
-                setSheet(sheet.name === 'peek' ? 'half' : (sheet.name === 'half' ? 'full' : 'peek'));
-                return;
-            }
+            sheet.dragging = false; $('panel').classList.remove('dragging');
+            if (moved < 6) { setSheet(sheet.name === 'peek' ? 'half' : (sheet.name === 'half' ? 'full' : 'peek')); return; }
             var projected = sheet.vis + velocity * 180;
             var best = 'peek', bestDelta = Infinity;
             ['peek', 'half', 'full'].forEach(function (n) {
@@ -928,65 +1026,112 @@
         handle.addEventListener('pointercancel', end);
     }
 
-    // ------------------------------------------------------------------
-    // Search box + suggestions
-    // ------------------------------------------------------------------
+    // Unified Search (Products, Services, Shops, Categories — EN & SW)
     function bindSearch() {
         var input = $('search-input');
         var box = $('suggestions');
-
         input.addEventListener('input', function () {
             var q = input.value.trim();
             if (suggestTimer) clearTimeout(suggestTimer);
             if (q.length < 2) { box.style.display = 'none'; return; }
             suggestTimer = setTimeout(function () {
+                var localCats = findCategoryMatches(q);
                 fetch(cfg.apiBase + '/search/suggestions?q=' + encodeURIComponent(q))
                     .then(function (r) { return r.json(); })
-                    .then(function (j) { renderSuggestions((j && j.data) ? j.data : []); })
-                    .catch(function () { box.style.display = 'none'; });
-            }, 220);
+                    .then(function (j) { renderSuggestions((j && j.data) ? j.data : [], localCats); })
+                    .catch(function () { renderSuggestions([], localCats); });
+            }, 180);
         });
         input.addEventListener('keydown', function (e) {
             if (e.key === 'Enter') { e.stopPropagation(); runSearch(input.value); input.blur(); }
         });
         input.addEventListener('focus', function () { if (isMobile() && sheet.name === 'full') setSheet('half'); });
-
         document.addEventListener('click', function (e) {
             if (!box.contains(e.target) && e.target !== input) box.style.display = 'none';
         });
     }
 
-    function renderSuggestions(items) {
+    function findCategoryMatches(q) {
+        var lower = q.toLowerCase();
+        var matches = [];
+        ['products', 'services'].forEach(function (kind) {
+            CATS[kind].forEach(function (c) {
+                var hay = [c.en, c.sw].concat(c.kw || []).join(' ').toLowerCase();
+                if (hay.indexOf(lower) !== -1 && matches.length < 4) {
+                    matches.push({ type: 'CATEGORY', name: catName(c), kind: kind, catId: c.id });
+                }
+            });
+        });
+        return matches;
+    }
+
+    function renderSuggestions(items, localCats) {
         var box = $('suggestions');
-        if (!items.length) { box.style.display = 'none'; return; }
-        box.innerHTML = items.slice(0, 8).map(function (it) {
-            var text = it.text || it.name || '';
-            var tag = it.category || it.type || '';
-            return '<div class="suggestion-item" data-text="' + esc(text) + '"><span>' + esc(text) + '</span>' +
-                (tag ? '<span class="suggestion-type">' + esc(tag) + '</span>' : '') + '</div>';
-        }).join('');
+        var groups = { PRODUCT: [], SERVICE: [], BUSINESS: [], CATEGORY: [] };
+        items.forEach(function (it) {
+            var k = String(it.type || 'PRODUCT').toUpperCase();
+            if (k === 'SHOP') k = 'BUSINESS';
+            if (!groups[k]) groups[k] = [];
+            groups[k].push(it);
+        });
+        if (!groups.CATEGORY.length && localCats && localCats.length) groups.CATEGORY = localCats;
+
+        var order = [
+            ['PRODUCT', t('groupProducts')],
+            ['SERVICE', t('groupServices')],
+            ['BUSINESS', t('groupShops')],
+            ['CATEGORY', t('groupCategories')]
+        ];
+        var html = '';
+        order.forEach(function (pair) {
+            var list = groups[pair[0]];
+            if (!list || !list.length) return;
+            html += '<div class="suggest-group-head">' + esc(pair[1]) + '</div>';
+            list.slice(0, 4).forEach(function (it) {
+                var text = it.name || it.text || '';
+                var meta = '';
+                if (pair[0] === 'PRODUCT' || pair[0] === 'SERVICE') {
+                    meta = it.price ? 'TSh ' + fmtMoney(it.price) : (it.businessName || '');
+                } else if (pair[0] === 'BUSINESS') {
+                    meta = it.businessName || '';
+                }
+                var bizId = it.businessId != null ? String(it.businessId) : '';
+                var catSpec = it.catId ? (it.kind + ':' + it.catId) : (pair[0] === 'CATEGORY' && it.businessName ? it.businessName : '');
+                html += '<div class="suggestion-item" data-text="' + esc(text) + '" data-biz="' + esc(bizId) + '" data-cat-spec="' + esc(catSpec) + '">' +
+                    '<span>' + esc(text) + '</span>' +
+                    (meta ? '<span class="suggestion-type">' + esc(meta) + '</span>' : '') +
+                    '</div>';
+            });
+        });
+
+        if (!html) { box.style.display = 'none'; return; }
+        box.innerHTML = html;
         box.style.display = 'block';
-        Array.prototype.forEach.call(box.children, function (child) {
+        Array.prototype.forEach.call(box.querySelectorAll('.suggestion-item'), function (child) {
             child.onclick = function () {
+                var catSpec = child.getAttribute('data-cat-spec');
+                if (catSpec) {
+                    var parts = catSpec.split(':');
+                    var kindRaw = parts[0].toLowerCase().indexOf('service') !== -1 ? 'services' : 'products';
+                    state.kind = kindRaw;
+                    state.context = { type: 'all' };
+                    $('suggestions').style.display = 'none';
+                    selectCategory(parts[1]);
+                    return;
+                }
                 var text = child.getAttribute('data-text');
+                var bizId = child.getAttribute('data-biz');
                 $('search-input').value = text;
-                runSearch(text);
+                runSearch(text, bizId || null);
             };
         });
     }
 
-    // ------------------------------------------------------------------
-    // DOM bindings (once)
-    // ------------------------------------------------------------------
     function bindDom() {
         bound = true;
-
-        // Language toggles
         Array.prototype.forEach.call(document.querySelectorAll('.lang-toggle button'), function (b) {
             b.addEventListener('click', function () { state.lang = b.getAttribute('data-lang'); applyLang(); });
         });
-
-        // Desktop sidebar navigation
         $('nav-products').addEventListener('click', function () { openKind('products'); });
         $('nav-services').addEventListener('click', function () { openKind('services'); });
         $('nav-promotions').addEventListener('click', function () { cfg.onPromotions(); });
@@ -995,8 +1140,9 @@
         $('sidebar-auth-btn').addEventListener('click', function () { cfg.onAuth(); });
         $('results-back').addEventListener('click', goHome);
 
-        // Mobile bottom nav + account + products/services segmented control
-        $('tab-explore').addEventListener('click', function () { if (isMobile()) { setSheet('half'); } });
+        $('tab-explore').addEventListener('click', function () {
+            if (isMobile()) setSheet(sheet.name === 'peek' ? 'half' : 'peek');
+        });
         $('tab-deals').addEventListener('click', function () { cfg.onPromotions(); });
         $('tab-jobs').addEventListener('click', function () { cfg.onJobs(); });
         $('tab-earn').addEventListener('click', function () { cfg.onEarn(); });
@@ -1005,34 +1151,50 @@
             b.addEventListener('click', function () { openKind(b.getAttribute('data-kind'), true); });
         });
 
-        // Categories (event delegation)
         $('cat-grid').addEventListener('click', function (e) {
             var tile = e.target.closest('.cat-tile');
             if (tile) selectCategory(tile.getAttribute('data-cat'));
         });
+        var subStrip = $('subcat-pills');
+        if (subStrip) {
+            subStrip.addEventListener('click', function (e) {
+                var pill = e.target.closest('.subcat-pill');
+                if (pill) selectSubcategory(pill.getAttribute('data-sub'));
+            });
+        }
         $('reset-chip').addEventListener('click', resetAll);
 
-        // Results list (event delegation)
         $('results-list').addEventListener('click', function (e) {
+            var exp = e.target.closest('[data-expand]');
+            if (exp) {
+                e.stopPropagation();
+                expandRadius(exp.getAttribute('data-expand'));
+                return;
+            }
             var act = e.target.closest('[data-act]');
             if (act) {
-                e.stopPropagation();
-                e.preventDefault();
+                e.stopPropagation(); e.preventDefault();
                 var a = act.getAttribute('data-act');
                 var id = act.getAttribute('data-id');
                 if (a === 'retry') { load(); return; }
                 if (a === 'reset') { resetAll(); return; }
                 var biz = state.filteredListings.filter(function (x) { return String(x.id) === id; })[0];
                 if (!biz) return;
-                if (a === 'wa') openWhatsApp(biz.phone, biz.name, biz.matchingItemName);
-                if (a === 'call') openCall(biz.phone);
+                if (a === 'wa') {
+                    if (biz.phone) openWhatsApp(biz.phone, biz.name, biz.matchingItemName, biz.id);
+                    else fetchPhone(biz.id).then(function (p) { if (p) openWhatsApp(p, biz.name, biz.matchingItemName, biz.id); });
+                } else if (a === 'call') {
+                    if (biz.phone) openCall(biz.phone);
+                    else fetchPhone(biz.id).then(function (p) { if (p) openCall(p); });
+                } else if (a === 'nav') {
+                    openNav(biz.latitude, biz.longitude, biz.name);
+                }
                 return;
             }
             var card = e.target.closest('.biz-card');
             if (card) focusBusiness(Number(card.getAttribute('data-id')));
         });
 
-        // Filter modal (desktop header + mobile nearby bar)
         $('filter-btn').addEventListener('click', openFilter);
         var mobileFilterBtn = $('filter-btn-mobile');
         if (mobileFilterBtn) mobileFilterBtn.addEventListener('click', openFilter);
@@ -1040,21 +1202,17 @@
         $('filter-overlay').addEventListener('click', function (e) { if (e.target === $('filter-overlay')) closeFilter(); });
         document.addEventListener('keydown', function (e) { if (e.key === 'Escape') closeFilter(); });
         $('btn-apply-filters').addEventListener('click', function () {
-            readFilterForm();
-            closeFilter();
-            if (state.filters.distance && state.userLat == null) {
-                requestLocation(function () { load(); });
-            }
+            readFilterForm(); closeFilter();
+            if (state.filters.distance && state.userLat == null) requestLocation(function () { load(); });
             state.view = 'results';
             renderChrome();
-            load();
+            load(!state.userExplicitDistance);
             if (isMobile()) setSheet('half');
         });
         $('btn-clear-filters').addEventListener('click', function () {
             state.filters = clone(DEFAULT_FILTERS);
-            writeFilterForm();
-            renderChrome();
-            load();
+            state.userExplicitDistance = false;
+            writeFilterForm(); renderChrome(); load(true);
         });
         priceChips = Array.prototype.slice.call(document.querySelectorAll('.price-chip'));
         priceChips.forEach(function (chip) {
@@ -1074,7 +1232,7 @@
                 status.style.display = 'block';
                 if (res === 'ok') {
                     label.textContent = t('locAcquired');
-                    status.textContent = '📍 ' + state.userLat.toFixed(4) + ', ' + state.userLng.toFixed(4);
+                    status.textContent = state.userLat.toFixed(4) + ', ' + state.userLng.toFixed(4);
                 } else {
                     label.textContent = t('useMyLocation');
                     status.textContent = res === 'unsupported' ? t('locUnsupported') : t('locDenied');
@@ -1090,9 +1248,6 @@
         });
     }
 
-    // ------------------------------------------------------------------
-    // Public API
-    // ------------------------------------------------------------------
     function init(opts) {
         opts = opts || {};
         mapRef = opts.map || mapRef;
@@ -1108,7 +1263,7 @@
             try {
                 var saved = localStorage.getItem('mtanav_lang');
                 if (saved === 'en' || saved === 'sw') state.lang = saved;
-            } catch (e) { /* ignore */ }
+            } catch (e) {}
             bindDom();
             state.view = isMobile() ? 'results' : 'home';
             applyLang();
@@ -1117,22 +1272,48 @@
             state.lang = opts.lang;
             applyLang();
         }
-        // (Re)load markers for the current context — the map instance may have been re-created.
+        if (opts.focusBusinessId != null) {
+            state.filters = clone(DEFAULT_FILTERS);
+            state.radiusKm = null;
+            state.userExplicitDistance = false;
+            state.context = { type: 'all' };
+            state.pendingFocusId = opts.focusBusinessId;
+        }
         renderChrome();
-        load();
+        load(opts.focusBusinessId == null);
         setTimeout(updateSheetLayout, 0);
     }
 
-    function setAuthState(nextState) {
-        state.authState = nextState || 'guest';
-        renderChrome();
+    function setLang(lang) {
+        if (lang !== 'en' && lang !== 'sw') return;
+        if (state.lang === lang) return;
+        state.lang = lang;
+        applyLang(true);
     }
 
+    function focusBusinessOnMap(id) {
+        if (id == null) return;
+        state.filters = clone(DEFAULT_FILTERS);
+        state.radiusKm = null;
+        state.userExplicitDistance = false;
+        state.context = { type: 'all' };
+        state.pendingFocusId = id;
+        var existing = state.rawListings.filter(function (x) { return String(x.id) === String(id); })[0];
+        if (existing) {
+            syncListingsAndMap(false);
+        } else {
+            load(false);
+        }
+    }
+
+    function setAuthState(nextState) { state.authState = nextState || 'guest'; renderChrome(); }
     function onMarkerClick() { if (isMobile()) setSheet('peek'); }
 
     window.MtanavUI = {
         init: init,
         setAuthState: setAuthState,
+        setLang: setLang,
+        focusBusinessOnMap: focusBusinessOnMap,
         buildInfoHtml: buildInfoHtml,
         wirePopup: wirePopup,
         onMarkerClick: onMarkerClick,

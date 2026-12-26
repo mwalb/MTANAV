@@ -20,21 +20,27 @@ public class RewardController {
     }
 
     private Long getUserId(Authentication auth) {
-        if (auth != null && auth.getPrincipal() instanceof UserPrincipal) {
-            return ((UserPrincipal) auth.getPrincipal()).getId();
+        if (auth != null && auth.getPrincipal() instanceof UserPrincipal principal) {
+            return principal.getId();
         }
-        return 1L;
+        return null;
     }
 
     @GetMapping
     public ResponseEntity<ApiResponse<List<CommunityReward>>> getRewards(Authentication authentication) {
         Long userId = getUserId(authentication);
+        if (userId == null) {
+            return ResponseEntity.status(401).body(ApiResponse.error("Authentication required"));
+        }
         return ResponseEntity.ok(ApiResponse.success(rewardService.getRewards(userId), "Community rewards retrieved"));
     }
 
     @PostMapping
     public ResponseEntity<ApiResponse<CommunityReward>> submitReward(@RequestBody Map<String, String> payload, Authentication authentication) {
         Long userId = getUserId(authentication);
+        if (userId == null) {
+            return ResponseEntity.status(401).body(ApiResponse.error("Authentication required"));
+        }
         CommunityReward r = rewardService.submitRewardClaim(
                 userId,
                 payload.getOrDefault("activityType", "CLOSED_BUSINESS"),

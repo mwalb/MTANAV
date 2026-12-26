@@ -5,6 +5,7 @@ import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
+import java.time.OffsetDateTime;
 import java.util.List;
 
 @Data
@@ -19,6 +20,12 @@ public class BusinessDto {
     private String phone;
     private String email;
     private String verificationStatus;
+    private String verificationIdType;
+    private String verificationIdNumber;
+    private String verificationPhotoUrl;
+    private Double verificationLatitude;
+    private Double verificationLongitude;
+    private OffsetDateTime verificationSubmittedAt;
     private boolean supportsDelivery;
     private boolean supportsPickup;
     private Double latitude;
@@ -38,4 +45,7 @@ public class BusinessDto {
     private Integer reviewCount;
     private Integer paidPhotoAllowance;
     private List<String> imageUrls;
+    private Integer shopViews;
+    private Integer mapClicks;
+    private Integer whatsappLeads;
 }

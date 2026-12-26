@@ -23,18 +23,7 @@ public class EarnService {
     }
 
     public List<ReferralLink> getReferralLinks(Long userId) {
-        List<ReferralLink> links = referralLinkRepository.findByUserId(userId);
-        if (links.isEmpty()) {
-            // Generate default link
-            ReferralLink link = new ReferralLink();
-            link.setUserId(userId);
-            link.setCode("MTN-" + UUID.randomUUID().toString().substring(0, 6).toUpperCase());
-            link.setTargetType("GENERAL");
-            link.setClicksCount(14);
-            link.setConversionsCount(3);
-            links.add(referralLinkRepository.save(link));
-        }
-        return links;
+        return referralLinkRepository.findByUserId(userId);
     }
 
     public ReferralLink createReferralLink(Long userId, String targetType, Long targetId) {
@@ -43,25 +32,43 @@ public class EarnService {
         link.setCode("MTN-" + UUID.randomUUID().toString().substring(0, 6).toUpperCase());
         link.setTargetType(targetType != null ? targetType : "GENERAL");
         link.setTargetId(targetId);
+        link.setClicksCount(0);
+        link.setConversionsCount(0);
         return referralLinkRepository.save(link);
     }
 
     public List<Commission> getCommissions(Long userId) {
-        List<Commission> commissions = commissionRepository.findByUserId(userId);
-        if (commissions.isEmpty()) {
-            // Seed sample commission for demonstration
-            Commission c = new Commission();
-            c.setUserId(userId);
-            c.setAmount(new BigDecimal("1500.00"));
-            c.setCurrency("TZS");
-            c.setStatus("AVAILABLE");
-            commissions.add(commissionRepository.save(c));
-        }
-        return commissions;
+        return commissionRepository.findByUserId(userId);
     }
 
     public BigDecimal getAvailableBalance(Long userId) {
-        List<Commission> available = commissionRepository.findByUserIdAndStatus(userId, "AVAILABLE");
-        return available.stream().map(Commission::getAmount).reduce(BigDecimal.ZERO, BigDecimal::add);
+        BigDecimal credits = commissionRepository.findByUserIdAndStatus(userId, "AVAILABLE").stream()
+                .map(Commission::getAmount)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+
+        BigDecimal ledgerCredits = earningLedgerRepository.findByUserId(userId).stream()
+                .filter(e -> "CREDIT".equalsIgnoreCase(e.getEntryType()))
+                .map(EarningLedger::getAmount)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+
+        BigDecimal ledgerDebits = earningLedgerRepository.findByUserId(userId).stream()
+                .filter(e -> "DEBIT".equalsIgnoreCase(e.getEntryType()))
+                .map(EarningLedger::getAmount)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+
+        BigDecimal total = credits.add(ledgerCredits).subtract(ledgerDebits);
+        return total.compareTo(BigDecimal.ZERO) < 0 ? BigDecimal.ZERO : total;
+    }
+
+    public BigDecimal getPendingEarnings(Long userId) {
+        return commissionRepository.findByUserIdAndStatus(userId, "PENDING").stream()
+                .map(Commission::getAmount)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+    }
+
+    public BigDecimal getReversedEarnings(Long userId) {
+        return commissionRepository.findByUserIdAndStatus(userId, "REVERSED").stream()
+                .map(Commission::getAmount)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
     }
 }

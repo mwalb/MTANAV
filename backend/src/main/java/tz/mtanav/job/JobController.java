@@ -32,8 +32,10 @@ public class JobController {
             @RequestParam(required = false) String query,
             @RequestParam(required = false) String category,
             @RequestParam(required = false) String employmentType,
-            @RequestParam(required = false) String location) {
-        List<JobDto> jobs = jobService.getPublishedJobs(query, category, employmentType, location);
+            @RequestParam(required = false) String location,
+            @RequestParam(required = false) String payFrequency,
+            @RequestParam(required = false, defaultValue = "false") boolean includeExpired) {
+        List<JobDto> jobs = jobService.getPublishedJobs(query, category, employmentType, location, payFrequency, includeExpired);
         return ResponseEntity.ok(ApiResponse.success(jobs, "Jobs retrieved successfully"));
     }
 
@@ -78,9 +80,14 @@ public class JobController {
     @PostMapping("/{id}/applications")
     public ResponseEntity<ApiResponse<JobApplicationDto>> applyForJob(@PathVariable Long id, @RequestBody Map<String, Object> payload, Authentication authentication) {
         Long userId = getUserId(authentication);
-        BigDecimal proposedRate = payload.get("proposedRate") != null ? new BigDecimal(payload.get("proposedRate").toString()) : null;
-        String coverNote = payload.getOrDefault("coverNote", "").toString();
-        JobApplicationDto app = jobService.applyForJob(userId, id, proposedRate, coverNote);
+        BigDecimal proposedRate = payload.get("proposedRate") != null && !payload.get("proposedRate").toString().isBlank()
+                ? new BigDecimal(payload.get("proposedRate").toString()) : null;
+        String coverNote = payload.get("coverNote") != null ? payload.get("coverNote").toString() : "";
+        String applicantName = payload.get("applicantName") != null ? payload.get("applicantName").toString() : null;
+        String applicantPhone = payload.get("applicantPhone") != null ? payload.get("applicantPhone").toString() : null;
+        String applicantArea = payload.get("applicantArea") != null ? payload.get("applicantArea").toString() : null;
+        String cvUrl = payload.get("cvUrl") != null ? payload.get("cvUrl").toString() : null;
+        JobApplicationDto app = jobService.applyForJob(userId, id, proposedRate, coverNote, applicantName, applicantPhone, applicantArea, cvUrl);
         return ResponseEntity.ok(ApiResponse.success(app, "Application submitted successfully"));
     }
 

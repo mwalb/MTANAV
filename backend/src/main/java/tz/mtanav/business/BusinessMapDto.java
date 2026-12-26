@@ -32,4 +32,6 @@ public class BusinessMapDto {
     private String type;
     private String category;
     private List<String> categories;
+    private boolean verified;
+    private String verificationStatus;
 }

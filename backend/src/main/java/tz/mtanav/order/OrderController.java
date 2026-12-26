@@ -24,20 +24,37 @@ public class OrderController {
         return ResponseEntity.ok(ApiResponse.success(orderService.createOrder(user.getId(), request), "Order created successfully"));
     }
 
+    @PostMapping("/manual-sale")
+    public ResponseEntity<ApiResponse<OrderDto>> recordManualSale(
+            @AuthenticationPrincipal UserPrincipal user,
+            @Valid @RequestBody ManualSaleRequest request) {
+        return ResponseEntity.ok(ApiResponse.success(orderService.recordManualSale(user.getId(), request), "Sale recorded successfully"));
+    }
+
     @GetMapping
     public ResponseEntity<ApiResponse<List<OrderDto>>> getMyOrders(@AuthenticationPrincipal UserPrincipal user) {
         return ResponseEntity.ok(ApiResponse.success(orderService.getCustomerOrders(user.getId())));
     }
 
     @GetMapping("/business/{businessId}")
-    public ResponseEntity<ApiResponse<List<OrderDto>>> getBusinessOrders(@PathVariable Long businessId) {
-        return ResponseEntity.ok(ApiResponse.success(orderService.getBusinessOrders(businessId)));
+    public ResponseEntity<ApiResponse<List<OrderDto>>> getBusinessOrders(
+            @AuthenticationPrincipal UserPrincipal user,
+            @PathVariable Long businessId) {
+        return ResponseEntity.ok(ApiResponse.success(orderService.getBusinessOrders(user.getId(), businessId)));
     }
 
     @PutMapping("/{id}/status")
     public ResponseEntity<ApiResponse<OrderDto>> updateOrderStatus(
+            @AuthenticationPrincipal UserPrincipal user,
             @PathVariable Long id,
             @RequestParam OrderStatus status) {
-        return ResponseEntity.ok(ApiResponse.success(orderService.updateOrderStatus(id, status), "Order status updated"));
+        return ResponseEntity.ok(ApiResponse.success(orderService.updateOrderStatus(user.getId(), id, status), "Order status updated"));
+    }
+
+    @PostMapping("/{id}/cancel")
+    public ResponseEntity<ApiResponse<OrderDto>> cancelOrder(
+            @AuthenticationPrincipal UserPrincipal user,
+            @PathVariable Long id) {
+        return ResponseEntity.ok(ApiResponse.success(orderService.cancelOrder(user.getId(), id), "Order cancelled"));
     }
 }

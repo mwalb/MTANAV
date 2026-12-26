@@ -4,17 +4,23 @@ import kotlinx.serialization.Serializable
 
 sealed interface SidebarMode {
     data object Explore : SidebarMode
-    data class AllProducts(val selectedCategory: BroadCategory? = null) : SidebarMode
-    data class AllServices(val selectedCategory: BroadCategory? = null) : SidebarMode
+    data class AllProducts(
+        val selectedCategory: BroadCategory? = null,
+        val selectedSubcategory: String? = null
+    ) : SidebarMode
+    data class AllServices(
+        val selectedCategory: BroadCategory? = null,
+        val selectedSubcategory: String? = null
+    ) : SidebarMode
     data class ProductResults(
         val productId: Long,
         val productName: String,
-        val icon: String = "📦"
+        val icon: String = ""
     ) : SidebarMode
     data class ServiceResults(
         val serviceId: Long,
         val serviceName: String,
-        val icon: String = "⚙️"
+        val icon: String = ""
     ) : SidebarMode
     data class QueryResults(
         val query: String
@@ -90,7 +96,8 @@ data class MapBusiness(
     val imageUrl: String? = null,
     val phone: String? = null,
     val whatsapp: String? = null,
-    val verified: Boolean = true
+    val verified: Boolean = false,
+    val verificationStatus: String = "UNVERIFIED"
 )
 
 fun MapBusiness.hasValidCoordinates(): Boolean {
@@ -123,7 +130,9 @@ fun BusinessMapDto.toMapBusiness(): MapBusiness {
         type = normalizedType,
         categories = categories.map { it.lowercase() },
         phone = phone,
-        whatsapp = phone
+        whatsapp = phone,
+        verified = verified || verificationStatus.equals("VERIFIED", ignoreCase = true),
+        verificationStatus = verificationStatus
     )
 }
 

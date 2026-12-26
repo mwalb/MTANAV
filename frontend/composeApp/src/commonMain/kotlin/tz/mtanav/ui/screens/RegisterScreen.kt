@@ -14,6 +14,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -22,10 +23,16 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
+import tz.mtanav.auth.GoogleAuthCredential
+import tz.mtanav.auth.hasNativeGoogleOAuthConfig
+import tz.mtanav.auth.launchGoogleSignIn
+import tz.mtanav.model.AppLanguage
 import tz.mtanav.model.MtanavLocale
 import tz.mtanav.model.MtanavStrings
+import tz.mtanav.model.OtpRequestResponse
 import tz.mtanav.theme.*
 import tz.mtanav.ui.components.*
+import tz.mtanav.ui.map.LocationNavigator
 
 private enum class RegisterRole {
     CUSTOMER,
@@ -40,11 +47,30 @@ private enum class RegisterStage {
 
 @Composable
 fun RegisterScreen(
+    locationNavigator: LocationNavigator,
     onCustomerRegistered: () -> Unit,
     onBusinessOwnerRegistered: () -> Unit,
     onLoginClicked: () -> Unit,
     onBackClicked: () -> Unit,
-    onRegisterSubmit: suspend (email: String, password: String, fullName: String, phone: String, role: String, shopName: String, areaStreet: String) -> Unit,
+    onRequestOtp: suspend (phoneE164: String, purpose: String) -> OtpRequestResponse,
+    onVerifyOtpRegister: suspend (
+        phoneE164: String,
+        code: String,
+        fullName: String,
+        role: String,
+        shopName: String?,
+        areaStreet: String?,
+        latitude: Double?,
+        longitude: Double?
+    ) -> Unit,
+    onGoogleSignIn: suspend (
+        credential: GoogleAuthCredential,
+        role: String,
+        shopName: String?,
+        areaStreet: String?,
+        latitude: Double?,
+        longitude: Double?
+    ) -> Unit = { _, _, _, _, _, _ -> },
     initialRole: String = "CUSTOMER",
     modifier: Modifier = Modifier
 ) {
@@ -68,8 +94,18 @@ fun RegisterScreen(
     var phoneDigits by remember { mutableStateOf("") }
     var shopName by remember { mutableStateOf("") }
     var areaStreet by remember { mutableStateOf("") }
+    var capturedLatitude by remember { mutableStateOf<Double?>(null) }
+    var capturedLongitude by remember { mutableStateOf<Double?>(null) }
+    var isLocatingGps by remember { mutableStateOf(false) }
+    var gpsError by remember { mutableStateOf<String?>(null) }
+
+    var pendingGoogleCredential by remember { mutableStateOf<GoogleAuthCredential?>(null) }
+    var isGoogleLoading by remember { mutableStateOf(false) }
+    var showGoogleFallbackDialog by remember { mutableStateOf(false) }
+
     var otpCode by remember { mutableStateOf("") }
     var codeResent by remember { mutableStateOf(false) }
+    var devCodeHint by remember { mutableStateOf<String?>(null) }
 
     var isLoading by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
@@ -79,7 +115,10 @@ fun RegisterScreen(
         errorMessage = null
         when (stage) {
             RegisterStage.ACCOUNT_INFO -> onBackClicked()
-            RegisterStage.SHOP_DETAILS -> stage = RegisterStage.ACCOUNT_INFO
+            RegisterStage.SHOP_DETAILS -> {
+                pendingGoogleCredential = null
+                stage = RegisterStage.ACCOUNT_INFO
+            }
             RegisterStage.OTP_VERIFY -> {
                 stage = if (selectedRole == RegisterRole.BUSINESS_OWNER) {
                     RegisterStage.SHOP_DETAILS
@@ -90,28 +129,145 @@ fun RegisterScreen(
         }
     }
 
+    fun sendSignupOtp(isResend: Boolean) {
+        if (!isTzPhoneValid(phoneDigits) || isLoading) return
+        coroutineScope.launch {
+            isLoading = true
+            errorMessage = null
+            try {
+                val resp = onRequestOtp(toE164TzPhone(phoneDigits), "REGISTER")
+                otpCode = ""
+                codeResent = isResend
+                devCodeHint = resp.devCode
+                stage = RegisterStage.OTP_VERIFY
+            } catch (e: Throwable) {
+                errorMessage = e.message ?: MtanavStrings.registrationFailedError(language)
+            } finally {
+                isLoading = false
+            }
+        }
+    }
+
+    fun submitGoogleRegistration(
+        cred: GoogleAuthCredential,
+        role: RegisterRole,
+        bizShopName: String? = null,
+        bizAreaStreet: String? = null
+    ) {
+        coroutineScope.launch {
+            isLoading = true
+            isGoogleLoading = true
+            errorMessage = null
+            try {
+                val backendRole = if (role == RegisterRole.BUSINESS_OWNER) "BUSINESS_OWNER" else "CUSTOMER"
+                onGoogleSignIn(
+                    cred,
+                    backendRole,
+                    bizShopName?.trim()?.ifBlank { null },
+                    bizAreaStreet?.trim()?.ifBlank { null },
+                    if (role == RegisterRole.BUSINESS_OWNER) capturedLatitude else null,
+                    if (role == RegisterRole.BUSINESS_OWNER) capturedLongitude else null
+                )
+                if (role == RegisterRole.BUSINESS_OWNER) {
+                    onBusinessOwnerRegistered()
+                } else {
+                    onCustomerRegistered()
+                }
+            } catch (e: Throwable) {
+                errorMessage = e.message ?: MtanavStrings.registrationFailedError(language)
+            } finally {
+                isLoading = false
+                isGoogleLoading = false
+            }
+        }
+    }
+
+    fun handleGoogleCredential(cred: GoogleAuthCredential) {
+        if (selectedRole == RegisterRole.BUSINESS_OWNER) {
+            // Business Owners signing up with Google MUST still complete Step 2 (Shop Details)
+            pendingGoogleCredential = cred
+            if (fullName.isBlank() && !cred.fullName.isNullOrBlank()) {
+                fullName = cred.fullName
+            }
+            isGoogleLoading = false
+            errorMessage = null
+            stage = RegisterStage.SHOP_DETAILS
+        } else {
+            submitGoogleRegistration(cred, RegisterRole.CUSTOMER)
+        }
+    }
+
+    fun triggerGoogleSignUp() {
+        if (isLoading || isGoogleLoading) return
+        errorMessage = null
+        if (!hasNativeGoogleOAuthConfig()) {
+            showGoogleFallbackDialog = true
+            return
+        }
+        isGoogleLoading = true
+        launchGoogleSignIn(
+            onSuccess = { cred -> handleGoogleCredential(cred) },
+            onError = { err ->
+                isGoogleLoading = false
+                if (err == "GOOGLE_CONFIG_MISSING") {
+                    showGoogleFallbackDialog = true
+                } else {
+                    errorMessage = err
+                }
+            }
+        )
+    }
+
+    fun captureCurrentShopLocation() {
+        if (isLocatingGps) return
+        isLocatingGps = true
+        gpsError = null
+        locationNavigator.getCurrentLocation(
+            onSuccess = { lat, lng ->
+                capturedLatitude = lat
+                capturedLongitude = lng
+                locationNavigator.reverseGeocode(lat, lng) { resolvedArea, resolvedCity ->
+                    isLocatingGps = false
+                    if (!resolvedArea.isNullOrBlank()) {
+                        areaStreet = resolvedArea
+                    } else if (!resolvedCity.isNullOrBlank() && areaStreet.isBlank()) {
+                        areaStreet = resolvedCity
+                    } else if (areaStreet.isBlank()) {
+                        areaStreet = "Dar es Salaam"
+                    }
+                    errorMessage = null
+                }
+            },
+            onError = { err ->
+                isLocatingGps = false
+                gpsError = err
+            }
+        )
+    }
+
     fun submitRegistration() {
-        if (otpCode.length < 4 || isLoading) return
+        if (otpCode.length != 6 || isLoading) return
         coroutineScope.launch {
             isLoading = true
             errorMessage = null
             try {
                 val backendRole = if (selectedRole == RegisterRole.BUSINESS_OWNER) "BUSINESS_OWNER" else "CUSTOMER"
-                onRegisterSubmit(
-                    toPhoneDerivedEmail(phoneDigits),
-                    "otp-pass-123456",
-                    fullName.trim(),
+                onVerifyOtpRegister(
                     toE164TzPhone(phoneDigits),
+                    otpCode,
+                    fullName.trim(),
                     backendRole,
-                    if (selectedRole == RegisterRole.BUSINESS_OWNER) shopName.trim() else "",
-                    if (selectedRole == RegisterRole.BUSINESS_OWNER) areaStreet.trim() else ""
+                    if (selectedRole == RegisterRole.BUSINESS_OWNER) shopName.trim().ifBlank { null } else null,
+                    if (selectedRole == RegisterRole.BUSINESS_OWNER) areaStreet.trim().ifBlank { null } else null,
+                    if (selectedRole == RegisterRole.BUSINESS_OWNER) capturedLatitude else null,
+                    if (selectedRole == RegisterRole.BUSINESS_OWNER) capturedLongitude else null
                 )
                 if (selectedRole == RegisterRole.BUSINESS_OWNER) {
                     onBusinessOwnerRegistered()
                 } else {
                     onCustomerRegistered()
                 }
-            } catch (e: Exception) {
+            } catch (e: Throwable) {
                 errorMessage = e.message ?: MtanavStrings.registrationFailedError(language)
             } finally {
                 isLoading = false
@@ -131,8 +287,8 @@ fun RegisterScreen(
     ) {
         val isMobile = maxWidth < 600.dp
         val outerPadding = if (isMobile) 14.dp else 24.dp
-        val cardHorizontalPadding = if (isMobile) 20.dp else 32.dp
-        val cardVerticalPadding = if (isMobile) 18.dp else 30.dp
+        val cardHorizontalPadding = if (isMobile) 20.dp else 36.dp
+        val cardVerticalPadding = if (isMobile) 20.dp else 32.dp
 
         Box(
             modifier = Modifier
@@ -145,7 +301,7 @@ fun RegisterScreen(
                 colors = CardDefaults.cardColors(containerColor = SurfaceWhite),
                 elevation = CardDefaults.cardElevation(defaultElevation = 12.dp),
                 modifier = Modifier
-                    .widthIn(max = 480.dp)
+                    .widthIn(max = 512.dp)
                     .fillMaxWidth()
             ) {
                 Column(
@@ -154,10 +310,9 @@ fun RegisterScreen(
                         .verticalScroll(rememberScrollState()),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    // Compact Top Bar: Back + SW | EN Toggle
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
+                        horizontalArrangement = Arrangement.Start,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         TextButton(
@@ -184,16 +339,10 @@ fun RegisterScreen(
                                 )
                             }
                         }
-
-                        LanguageTogglePill(
-                            language = language,
-                            onLanguageChange = { MtanavLocale.current = it }
-                        )
                     }
 
                     Spacer(modifier = Modifier.height(6.dp))
 
-                    // Compact Header
                     Text(
                         text = MtanavStrings.createAccountTitle(language),
                         fontSize = 22.sp,
@@ -229,7 +378,6 @@ fun RegisterScreen(
 
                     when (stage) {
                         RegisterStage.ACCOUNT_INFO -> {
-                            // Compact 2-Column Account Type Selector (keeps form on screen without scrolling)
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -258,7 +406,6 @@ fun RegisterScreen(
                                 )
                             }
 
-                            // Subtle Step Indicator for Business Owner (Step 1 of 2)
                             if (selectedRole == RegisterRole.BUSINESS_OWNER) {
                                 Spacer(modifier = Modifier.height(12.dp))
                                 BusinessStepIndicator(
@@ -271,7 +418,6 @@ fun RegisterScreen(
 
                             Spacer(modifier = Modifier.height(14.dp))
 
-                            // Full Name (No Email, No Password)
                             Column(modifier = Modifier.fillMaxWidth()) {
                                 Text(
                                     text = MtanavStrings.fullName(language),
@@ -293,7 +439,6 @@ fun RegisterScreen(
 
                             Spacer(modifier = Modifier.height(12.dp))
 
-                            // Smart Tanzanian Phone Number (+255 prefix)
                             Column(modifier = Modifier.fillMaxWidth()) {
                                 Text(
                                     text = MtanavStrings.phoneNumber(language),
@@ -311,12 +456,11 @@ fun RegisterScreen(
                                     imeAction = ImeAction.Done,
                                     onImeAction = {
                                         if (fullName.isNotBlank() && isTzPhoneValid(phoneDigits)) {
-                                            if (selectedRole == RegisterRole.BUSINESS_OWNER) {
-                                                stage = RegisterStage.SHOP_DETAILS
+                                            if (selectedRole == RegisterRole.CUSTOMER) {
+                                                sendSignupOtp(false)
                                             } else {
-                                                otpCode = ""
-                                                codeResent = false
-                                                stage = RegisterStage.OTP_VERIFY
+                                                errorMessage = null
+                                                stage = RegisterStage.SHOP_DETAILS
                                             }
                                         }
                                     }
@@ -329,29 +473,36 @@ fun RegisterScreen(
                             if (selectedRole == RegisterRole.CUSTOMER) {
                                 AuthPrimaryButton(
                                     text = MtanavStrings.continueAction(language),
-                                    enabled = step1Valid,
-                                    onClick = {
-                                        otpCode = ""
-                                        codeResent = false
-                                        errorMessage = null
-                                        stage = RegisterStage.OTP_VERIFY
-                                    }
+                                    enabled = step1Valid && !isGoogleLoading,
+                                    isLoading = isLoading && !isGoogleLoading,
+                                    onClick = { sendSignupOtp(false) }
                                 )
                             } else {
                                 AuthPrimaryButton(
                                     text = MtanavStrings.nextShopDetails(language),
-                                    enabled = step1Valid,
+                                    enabled = step1Valid && !isGoogleLoading,
                                     trailingIcon = MtanavIcons.ArrowForward,
                                     onClick = {
+                                        pendingGoogleCredential = null
                                         errorMessage = null
                                         stage = RegisterStage.SHOP_DETAILS
                                     }
                                 )
                             }
+
+                            Spacer(modifier = Modifier.height(14.dp))
+                            AuthOrDivider(language = language)
+                            Spacer(modifier = Modifier.height(14.dp))
+
+                            GoogleSignInButton(
+                                language = language,
+                                enabled = !isLoading,
+                                isLoading = isGoogleLoading,
+                                onClick = { triggerGoogleSignUp() }
+                            )
                         }
 
                         RegisterStage.SHOP_DETAILS -> {
-                            // Step 2 of 2 Indicator
                             BusinessStepIndicator(
                                 step = 2,
                                 total = 2,
@@ -361,7 +512,33 @@ fun RegisterScreen(
 
                             Spacer(modifier = Modifier.height(14.dp))
 
-                            // Clean Store Icon Header (replaces broken emoji box)
+                            pendingGoogleCredential?.let { gCred ->
+                                Surface(
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = SuccessGreen.copy(alpha = 0.1f),
+                                    border = BorderStroke(1.dp, SuccessGreen.copy(alpha = 0.3f)),
+                                    modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp)
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp)
+                                    ) {
+                                        Icon(MtanavIcons.CheckCircle, contentDescription = null, tint = SuccessGreen, modifier = Modifier.size(16.dp))
+                                        Text(
+                                            text = if (language == AppLanguage.SW) {
+                                                "Google imeunganishwa (${gCred.email ?: gCred.fullName ?: "Akaunti"}) — malizia taarifa za duka"
+                                            } else {
+                                                "Google connected (${gCred.email ?: gCred.fullName ?: "Account"}) — finish your shop details"
+                                            },
+                                            fontSize = 11.5.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = SuccessGreen
+                                        )
+                                    }
+                                }
+                            }
+
                             Surface(
                                 shape = RoundedCornerShape(12.dp),
                                 color = PrimaryLight.copy(alpha = 0.65f),
@@ -405,7 +582,6 @@ fun RegisterScreen(
 
                             Spacer(modifier = Modifier.height(14.dp))
 
-                            // Shop / Business Name
                             Column(modifier = Modifier.fillMaxWidth()) {
                                 Text(
                                     text = MtanavStrings.shopBusinessName(language),
@@ -427,15 +603,60 @@ fun RegisterScreen(
 
                             Spacer(modifier = Modifier.height(12.dp))
 
-                            // Area / Street
                             Column(modifier = Modifier.fillMaxWidth()) {
-                                Text(
-                                    text = MtanavStrings.areaStreet(language),
-                                    fontSize = 12.5.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = TextPrimary,
-                                    modifier = Modifier.padding(bottom = 5.dp)
-                                )
+                                Row(
+                                    modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = MtanavStrings.areaStreet(language),
+                                        fontSize = 12.5.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = TextPrimary
+                                    )
+
+                                    Surface(
+                                        shape = RoundedCornerShape(999.dp),
+                                        color = PrimaryLight,
+                                        border = BorderStroke(1.dp, AuthPrimaryGreen.copy(alpha = 0.3f)),
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(999.dp))
+                                            .clickable(enabled = !isLocatingGps) { captureCurrentShopLocation() }
+                                    ) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                                        ) {
+                                            if (isLocatingGps) {
+                                                CircularProgressIndicator(
+                                                    modifier = Modifier.size(12.dp),
+                                                    strokeWidth = 1.8.dp,
+                                                    color = AuthPrimaryGreen
+                                                )
+                                            } else {
+                                                Icon(
+                                                    imageVector = MtanavIcons.MapPin,
+                                                    contentDescription = null,
+                                                    tint = AuthPrimaryGreen,
+                                                    modifier = Modifier.size(13.dp)
+                                                )
+                                            }
+                                            Text(
+                                                text = if (isLocatingGps) {
+                                                    MtanavStrings.locatingGps(language)
+                                                } else {
+                                                    MtanavStrings.useCurrentLocation(language)
+                                                },
+                                                fontSize = 11.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = AuthPrimaryGreen
+                                            )
+                                        }
+                                    }
+                                }
+
                                 AuthCompactTextField(
                                     value = areaStreet,
                                     onValueChange = {
@@ -446,13 +667,45 @@ fun RegisterScreen(
                                     imeAction = ImeAction.Done,
                                     onImeAction = {
                                         if (shopName.isNotBlank() && areaStreet.isNotBlank()) {
-                                            otpCode = ""
-                                            codeResent = false
-                                            errorMessage = null
-                                            stage = RegisterStage.OTP_VERIFY
+                                            val gCred = pendingGoogleCredential
+                                            if (gCred != null) {
+                                                submitGoogleRegistration(gCred, RegisterRole.BUSINESS_OWNER, shopName, areaStreet)
+                                            } else {
+                                                sendSignupOtp(false)
+                                            }
                                         }
                                     }
                                 )
+
+                                if (capturedLatitude != null && capturedLongitude != null) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                        modifier = Modifier.padding(top = 5.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = MtanavIcons.Check,
+                                            contentDescription = null,
+                                            tint = SuccessGreen,
+                                            modifier = Modifier.size(13.dp)
+                                        )
+                                        Text(
+                                            text = MtanavStrings.gpsPinnedConfirm(language),
+                                            fontSize = 11.5.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = SuccessGreen
+                                        )
+                                    }
+                                }
+
+                                gpsError?.let { gErr ->
+                                    Text(
+                                        text = gErr,
+                                        fontSize = 11.sp,
+                                        color = ErrorRed,
+                                        modifier = Modifier.padding(top = 4.dp)
+                                    )
+                                }
                             }
 
                             Spacer(modifier = Modifier.height(16.dp))
@@ -460,17 +713,19 @@ fun RegisterScreen(
                             AuthPrimaryButton(
                                 text = MtanavStrings.createShopAccount(language),
                                 enabled = shopName.isNotBlank() && areaStreet.isNotBlank(),
+                                isLoading = isLoading,
                                 onClick = {
-                                    otpCode = ""
-                                    codeResent = false
-                                    errorMessage = null
-                                    stage = RegisterStage.OTP_VERIFY
+                                    val gCred = pendingGoogleCredential
+                                    if (gCred != null) {
+                                        submitGoogleRegistration(gCred, RegisterRole.BUSINESS_OWNER, shopName, areaStreet)
+                                    } else {
+                                        sendSignupOtp(false)
+                                    }
                                 }
                             )
                         }
 
                         RegisterStage.OTP_VERIFY -> {
-                            // WhatsApp / SMS Verification Banner
                             Surface(
                                 shape = RoundedCornerShape(10.dp),
                                 color = PrimaryLight,
@@ -488,6 +743,28 @@ fun RegisterScreen(
                                     fontWeight = FontWeight.SemiBold,
                                     modifier = Modifier.padding(12.dp)
                                 )
+                            }
+
+                            devCodeHint?.takeIf { it.isNotBlank() }?.let { code ->
+                                Spacer(modifier = Modifier.height(8.dp))
+                                Surface(
+                                    shape = RoundedCornerShape(8.dp),
+                                    color = HighlightGold.copy(alpha = 0.14f),
+                                    border = BorderStroke(1.dp, HighlightGold.copy(alpha = 0.45f)),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Text(
+                                        text = if (language == AppLanguage.SW) {
+                                            "Msimbo wa majaribio: $code"
+                                        } else {
+                                            "Test code: $code"
+                                        },
+                                        color = Color(0xFF78350F),
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                                    )
+                                }
                             }
 
                             Spacer(modifier = Modifier.height(14.dp))
@@ -521,7 +798,7 @@ fun RegisterScreen(
                                 } else {
                                     MtanavStrings.verifyAndContinue(language)
                                 },
-                                enabled = otpCode.length >= 4,
+                                enabled = otpCode.length == 6,
                                 isLoading = isLoading,
                                 onClick = { submitRegistration() }
                             )
@@ -529,10 +806,8 @@ fun RegisterScreen(
                             Spacer(modifier = Modifier.height(6.dp))
 
                             TextButton(
-                                onClick = {
-                                    codeResent = true
-                                    otpCode = ""
-                                },
+                                onClick = { sendSignupOtp(true) },
+                                enabled = !isLoading,
                                 contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
                             ) {
                                 Text(
@@ -573,6 +848,17 @@ fun RegisterScreen(
                 }
             }
         }
+    }
+
+    if (showGoogleFallbackDialog) {
+        GoogleAccountFallbackDialog(
+            language = language,
+            onDismiss = { showGoogleFallbackDialog = false },
+            onConfirm = { email, name ->
+                showGoogleFallbackDialog = false
+                handleGoogleCredential(GoogleAuthCredential(email = email, fullName = name))
+            }
+        )
     }
 }
 

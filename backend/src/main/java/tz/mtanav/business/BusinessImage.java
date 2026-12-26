@@ -20,7 +20,7 @@ public class BusinessImage {
     @JoinColumn(name = "business_id", nullable = false)
     private Business business;
 
-    @Column(name = "image_url", nullable = false, length = 500)
+    @Column(name = "image_url", nullable = false, columnDefinition = "TEXT")
     private String imageUrl;
 
     @Column(name = "display_order")

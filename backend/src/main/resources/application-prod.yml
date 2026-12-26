@@ -24,3 +24,11 @@ cors:
 
 storage:
   location: ${STORAGE_PATH:/var/mtanav/uploads}
+
+mtanav:
+  otp:
+    expose-dev-code: ${MTANAV_OTP_EXPOSE_DEV_CODE:false}
+    webhook-url: ${MTANAV_OTP_WEBHOOK_URL:}
+  google:
+    client-id: ${MTANAV_GOOGLE_CLIENT_ID:}
+    allow-dev-fallback: ${MTANAV_GOOGLE_ALLOW_DEV_FALLBACK:false}

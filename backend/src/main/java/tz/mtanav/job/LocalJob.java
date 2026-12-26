@@ -72,6 +72,18 @@ public class LocalJob {
     @Column(name = "contact_instructions", columnDefinition = "TEXT")
     private String contactInstructions;
 
+    @Column(name = "allow_direct_contact", nullable = false)
+    private boolean allowDirectContact = true;
+
+    @Column(name = "is_urgent", nullable = false)
+    private boolean isUrgent = false;
+
+    @Column(name = "starts_today", nullable = false)
+    private boolean startsToday = false;
+
+    @Column(name = "contact_phone", length = 30)
+    private String contactPhone;
+
     @Column(name = "created_at")
     private OffsetDateTime createdAt = OffsetDateTime.now();
 
@@ -140,6 +152,18 @@ public class LocalJob {
 
     public String getContactInstructions() { return contactInstructions; }
     public void setContactInstructions(String contactInstructions) { this.contactInstructions = contactInstructions; }
+
+    public boolean isAllowDirectContact() { return allowDirectContact; }
+    public void setAllowDirectContact(boolean allowDirectContact) { this.allowDirectContact = allowDirectContact; }
+
+    public boolean isUrgent() { return isUrgent; }
+    public void setUrgent(boolean urgent) { isUrgent = urgent; }
+
+    public boolean isStartsToday() { return startsToday; }
+    public void setStartsToday(boolean startsToday) { this.startsToday = startsToday; }
+
+    public String getContactPhone() { return contactPhone; }
+    public void setContactPhone(String contactPhone) { this.contactPhone = contactPhone; }
 
     public OffsetDateTime getCreatedAt() { return createdAt; }
     public void setCreatedAt(OffsetDateTime createdAt) { this.createdAt = createdAt; }

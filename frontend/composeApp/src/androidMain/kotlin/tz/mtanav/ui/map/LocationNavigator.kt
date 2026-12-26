@@ -6,8 +6,12 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.location.Location
+import android.location.LocationListener
 import android.location.LocationManager
 import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.os.Looper
 import androidx.core.content.ContextCompat
 
 actual class LocationNavigator(private val context: Context) {
@@ -94,8 +98,97 @@ actual class LocationNavigator(private val context: Context) {
 
         if (best != null) {
             onSuccess(best.latitude, best.longitude)
-        } else {
+            return
+        }
+
+        val activeProvider = when {
+            fineGranted && lm.isProviderEnabled(LocationManager.GPS_PROVIDER) -> LocationManager.GPS_PROVIDER
+            lm.isProviderEnabled(LocationManager.NETWORK_PROVIDER) -> LocationManager.NETWORK_PROVIDER
+            else -> null
+        }
+
+        if (activeProvider == null) {
             onError("Location unavailable")
+            return
+        }
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            try {
+                lm.getCurrentLocation(activeProvider, null, ContextCompat.getMainExecutor(context)) { loc ->
+                    if (loc != null) onSuccess(loc.latitude, loc.longitude)
+                    else onError("Location unavailable")
+                }
+            } catch (_: Throwable) {
+                onError("Location unavailable")
+            }
+        } else {
+            try {
+                @Suppress("DEPRECATION")
+                lm.requestSingleUpdate(
+                    activeProvider,
+                    object : LocationListener {
+                        override fun onLocationChanged(loc: Location) {
+                            onSuccess(loc.latitude, loc.longitude)
+                        }
+                        @Deprecated("Deprecated in Java")
+                        override fun onStatusChanged(provider: String?, status: Int, extras: Bundle?) {}
+                        override fun onProviderEnabled(provider: String) {}
+                        override fun onProviderDisabled(provider: String) { onError("Location unavailable") }
+                    },
+                    Looper.getMainLooper()
+                )
+            } catch (_: Throwable) {
+                onError("Location unavailable")
+            }
+        }
+    }
+
+    actual fun reverseGeocode(
+        latitude: Double,
+        longitude: Double,
+        onResult: (areaStreet: String?, city: String?) -> Unit
+    ) {
+        val mainHandler = android.os.Handler(Looper.getMainLooper())
+        val geocoder = try {
+            android.location.Geocoder(context, java.util.Locale.getDefault())
+        } catch (_: Throwable) {
+            mainHandler.post { onResult(null, null) }
+            return
+        }
+
+        fun formatAddress(addr: android.location.Address?): Pair<String?, String?> {
+            if (addr == null) return null to null
+            val parts = listOfNotNull(
+                addr.thoroughfare?.takeIf { it.isNotBlank() },
+                (addr.subLocality ?: addr.featureName)?.takeIf { it.isNotBlank() }
+            ).distinct()
+            val area = parts.joinToString(", ").ifBlank {
+                addr.getAddressLine(0)?.split(",")?.take(2)?.joinToString(",")?.trim()
+            }
+            val city = addr.locality ?: addr.subAdminArea ?: addr.adminArea
+            return area to city
+        }
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            try {
+                geocoder.getFromLocation(latitude, longitude, 1) { addresses ->
+                    val (area, city) = formatAddress(addresses.firstOrNull())
+                    mainHandler.post { onResult(area, city) }
+                }
+            } catch (_: Throwable) {
+                mainHandler.post { onResult(null, null) }
+            }
+        } else {
+            Thread {
+                try {
+                    @Suppress("DEPRECATION")
+                    val addresses = geocoder.getFromLocation(latitude, longitude, 1)
+                    val (area, city) = formatAddress(addresses?.firstOrNull())
+                    mainHandler.post { onResult(area, city) }
+                } catch (_: Throwable) {
+                    mainHandler.post { onResult(null, null) }
+                }
+            }.start()
         }
     }
 }

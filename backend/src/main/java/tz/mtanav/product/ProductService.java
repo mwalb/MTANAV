@@ -3,6 +3,8 @@ package tz.mtanav.product;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import tz.mtanav.business.Business;
+import tz.mtanav.business.BusinessRepository;
 
 import java.util.List;
 import java.util.stream.Collectors;
@@ -14,6 +16,7 @@ public class ProductService {
     private final ProductRepository productRepository;
     private final BusinessProductRepository businessProductRepository;
     private final ProductVariantRepository productVariantRepository;
+    private final BusinessRepository businessRepository;
 
     @Transactional(readOnly = true)
     public List<QuickProductDto> getQuickProducts() {
@@ -21,7 +24,7 @@ public class ProductService {
                 .map(p -> QuickProductDto.builder()
                         .id(p.getId())
                         .name(p.getName())
-                        .icon(p.getQuickProductIcon() != null ? p.getQuickProductIcon() : "📦")
+                        .icon(p.getQuickProductIcon() != null ? p.getQuickProductIcon() : "")
                         .description(p.getDescription())
                         .build())
                 .collect(Collectors.toList());
@@ -55,6 +58,93 @@ public class ProductService {
         return mapToBusinessProductDto(bp);
     }
 
+    @Transactional
+    public BusinessProductDto createBusinessProduct(Long ownerId, Long businessId, UpsertBusinessProductRequest request) {
+        Business business = businessRepository.findById(businessId)
+                .orElseThrow(() -> new IllegalArgumentException("Business not found: " + businessId));
+        if (!business.getOwner().getId().equals(ownerId)) {
+            throw new SecurityException("Unauthorized: You do not own this business");
+        }
+
+        String trimmedName = request.getName().trim();
+        Product product = productRepository.findByNameIgnoreCase(trimmedName)
+                .orElseGet(() -> productRepository.save(Product.builder()
+                        .name(trimmedName)
+                        .quickProduct(false)
+                        .description(request.getDescription())
+                        .build()));
+
+        BusinessProduct bp = businessProductRepository.findByBusinessIdAndProductId(businessId, product.getId())
+                .orElseGet(() -> BusinessProduct.builder()
+                        .business(business)
+                        .product(product)
+                        .minOrderQuantity(1)
+                        .build());
+
+        applyProductRequest(bp, request);
+        return mapToBusinessProductDto(businessProductRepository.save(bp));
+    }
+
+    @Transactional
+    public BusinessProductDto updateBusinessProduct(Long ownerId, Long businessId, Long businessProductId, UpsertBusinessProductRequest request) {
+        BusinessProduct bp = businessProductRepository.findById(businessProductId)
+                .orElseThrow(() -> new IllegalArgumentException("Business product not found: " + businessProductId));
+        if (!bp.getBusiness().getId().equals(businessId) || !bp.getBusiness().getOwner().getId().equals(ownerId)) {
+            throw new SecurityException("Unauthorized: You do not own this product");
+        }
+        if (request.getName() != null && !request.getName().isBlank()) {
+            String trimmedName = request.getName().trim();
+            if (!bp.getProduct().getName().equalsIgnoreCase(trimmedName)) {
+                Product product = productRepository.findByNameIgnoreCase(trimmedName)
+                        .orElseGet(() -> productRepository.save(Product.builder()
+                                .name(trimmedName)
+                                .quickProduct(false)
+                                .description(request.getDescription())
+                                .build()));
+                bp.setProduct(product);
+            }
+        }
+        applyProductRequest(bp, request);
+        return mapToBusinessProductDto(businessProductRepository.save(bp));
+    }
+
+    @Transactional
+    public void deleteBusinessProduct(Long ownerId, Long businessId, Long businessProductId) {
+        BusinessProduct bp = businessProductRepository.findById(businessProductId)
+                .orElseThrow(() -> new IllegalArgumentException("Business product not found: " + businessProductId));
+        if (!bp.getBusiness().getId().equals(businessId) || !bp.getBusiness().getOwner().getId().equals(ownerId)) {
+            throw new SecurityException("Unauthorized: You do not own this product");
+        }
+        businessProductRepository.delete(bp);
+    }
+
+    private void applyProductRequest(BusinessProduct bp, UpsertBusinessProductRequest request) {
+        if (request.getPrice() != null) {
+            bp.setPrice(request.getPrice());
+        }
+        bp.setSalePrice(request.getSalePrice());
+        bp.setNegotiable(request.isNegotiable());
+        if (request.getCategory() != null) bp.setCategory(request.getCategory());
+        if (request.getSubcategory() != null) bp.setSubcategory(request.getSubcategory());
+        if (request.getDeliveryFee() != null) bp.setDeliveryFee(request.getDeliveryFee());
+        if (request.getDescription() != null) bp.setDescription(request.getDescription());
+        if (request.getImageUrl() != null && !request.getImageUrl().isBlank()) bp.setImageUrl(request.getImageUrl());
+        if (request.getUnit() != null && !request.getUnit().isBlank()) bp.setUnit(request.getUnit());
+        else if (bp.getUnit() == null) bp.setUnit("pcs");
+        int qty = request.getAvailableQuantity() != null ? Math.max(0, request.getAvailableQuantity())
+                : (bp.getAvailableQuantity() != null ? bp.getAvailableQuantity() : 10);
+        bp.setAvailableQuantity(qty);
+        if (request.getAvailabilityStatus() != null && !request.getAvailabilityStatus().isBlank()) {
+            try {
+                bp.setAvailabilityStatus(ProductAvailability.valueOf(request.getAvailabilityStatus().toUpperCase()));
+            } catch (IllegalArgumentException ignored) {
+                bp.setAvailabilityStatus(qty > 0 ? ProductAvailability.IN_STOCK : ProductAvailability.OUT_OF_STOCK);
+            }
+        } else {
+            bp.setAvailabilityStatus(qty > 0 ? ProductAvailability.IN_STOCK : ProductAvailability.OUT_OF_STOCK);
+        }
+    }
+
     public ProductDto mapToProductDto(Product product) {
         return ProductDto.builder()
                 .id(product.getId())
@@ -78,19 +168,10 @@ public class ProductService {
                         .build())
                 .collect(Collectors.toList());
 
-        String pName = bp.getProduct().getName().toLowerCase();
-        String imgUrl = "https://images.unsplash.com/photo-1523275335684-37898b6baf30?w=500";
-        if (pName.contains("spoon")) {
-            imgUrl = "https://images.unsplash.com/photo-1584308666744-24d5c474f2ae?w=500";
-        } else if (pName.contains("rice")) {
-            imgUrl = "https://images.unsplash.com/photo-1586201375761-83865001e31c?w=500";
-        } else if (pName.contains("phone")) {
-            imgUrl = "https://images.unsplash.com/photo-1511707171634-5f897ff02aa9?w=500";
-        } else if (pName.contains("charger")) {
-            imgUrl = "https://images.unsplash.com/photo-1583863788434-e58a36330cf0?w=500";
-        } else if (pName.contains("shoe")) {
-            imgUrl = "https://images.unsplash.com/photo-1542291026-7eec264c27ff?w=500";
-        }
+        String imgUrl = (bp.getImageUrl() != null && !bp.getImageUrl().isBlank()) ? bp.getImageUrl() : null;
+        String desc = (bp.getDescription() != null && !bp.getDescription().isBlank())
+                ? bp.getDescription()
+                : bp.getProduct().getDescription();
 
         return BusinessProductDto.builder()
                 .id(bp.getId())
@@ -98,7 +179,7 @@ public class ProductService {
                 .businessName(bp.getBusiness().getName())
                 .productId(bp.getProduct().getId())
                 .productName(bp.getProduct().getName())
-                .productDescription(bp.getProduct().getDescription())
+                .productDescription(desc)
                 .sku(bp.getSku())
                 .price(bp.getPrice())
                 .salePrice(bp.getSalePrice())
@@ -106,8 +187,12 @@ public class ProductService {
                 .availableQuantity(bp.getAvailableQuantity())
                 .unit(bp.getUnit())
                 .availabilityStatus(bp.getAvailabilityStatus().name())
+                .isNegotiable(bp.isNegotiable())
+                .category(bp.getCategory())
+                .subcategory(bp.getSubcategory())
+                .deliveryFee(bp.getDeliveryFee())
                 .imageUrl(imgUrl)
-                .imageUrls(List.of(imgUrl))
+                .imageUrls(imgUrl != null ? List.of(imgUrl) : List.of())
                 .variants(variantDtos)
                 .build();
     }

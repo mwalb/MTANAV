@@ -28,5 +28,11 @@ expect fun MapCanvas(
     userLocation: Pair<Double, Double>? = null,
     activeListingMode: String = "all",
     focusRequestTick: Int = 0,
+    cameraTarget: Triple<Double, Double, Float>? = null,
+    cameraTargetTick: Int = 0,
+    autoFitBusinesses: Boolean = true,
+    fitBoundsTick: Int = 0,
+    onLocationPermissionGranted: () -> Unit = {},
+    initialFocusBusinessId: Long? = null,
     modifier: Modifier = Modifier
 )

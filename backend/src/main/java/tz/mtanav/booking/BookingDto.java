@@ -17,14 +17,19 @@ public class BookingDto {
     private Long id;
     private Long customerId;
     private String customerName;
+    private String customerPhone;
     private Long businessId;
     private String businessName;
+    private String businessPhone;
+    private Double businessLatitude;
+    private Double businessLongitude;
     private Long serviceId;
     private String serviceName;
     private String bookingStatus;
     private LocalDate bookingDate;
     private String bookingTime;
     private BigDecimal price;
+    private String paymentMethod;
     private String notes;
     private LocalDateTime createdAt;
 }

@@ -17,11 +17,18 @@ public class OrderDto {
     private Long id;
     private Long customerId;
     private String customerName;
+    private String customerPhone;
     private Long businessId;
     private String businessName;
+    private String businessPhone;
+    private Double businessLatitude;
+    private Double businessLongitude;
     private String orderStatus;
     private String orderType;
     private BigDecimal totalAmount;
+    private String paymentMethod;
+    private Integer itemCount;
+    private String itemsSummary;
     private String deliveryAddress;
     private String notes;
     private List<OrderItemDto> items;

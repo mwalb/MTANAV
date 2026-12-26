@@ -11,6 +11,8 @@ public class JobApplicationDto {
     private String applicantName;
     private String applicantEmail;
     private String applicantPhone;
+    private String applicantArea;
+    private String cvUrl;
     private BigDecimal proposedRate;
     private String coverNote;
     private String status;
@@ -36,6 +38,12 @@ public class JobApplicationDto {
 
     public String getApplicantPhone() { return applicantPhone; }
     public void setApplicantPhone(String applicantPhone) { this.applicantPhone = applicantPhone; }
+
+    public String getApplicantArea() { return applicantArea; }
+    public void setApplicantArea(String applicantArea) { this.applicantArea = applicantArea; }
+
+    public String getCvUrl() { return cvUrl; }
+    public void setCvUrl(String cvUrl) { this.cvUrl = cvUrl; }
 
     public BigDecimal getProposedRate() { return proposedRate; }
     public void setProposedRate(BigDecimal proposedRate) { this.proposedRate = proposedRate; }

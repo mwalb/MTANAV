@@ -62,6 +62,8 @@ fun HomeMapScreen(
     onRegisterBusinessRequested: () -> Unit = {},
     onRegisterProductRequested: () -> Unit = {},
     onRegisterServiceRequested: () -> Unit = {},
+    initialFocusBusinessId: Long? = null,
+    onInitialFocusConsumed: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val language = MtanavLocale.current
@@ -78,10 +80,16 @@ fun HomeMapScreen(
     var selectedBusiness by remember { mutableStateOf<MapBusiness?>(null) }
     var userLocation by remember { mutableStateOf<Pair<Double, Double>?>(null) }
     var focusRequestTick by remember { mutableStateOf(0) }
+    var activeRadiusKm by remember { mutableStateOf<Int?>(null) }
+    var userExplicitDistance by remember { mutableStateOf(false) }
+    var cameraTarget by remember { mutableStateOf<Triple<Double, Double, Float>?>(null) }
+    var cameraTargetTick by remember { mutableStateOf(0) }
+    var fitBoundsTick by remember { mutableStateOf(0) }
+    var pendingFocusId by remember { mutableStateOf<Long?>(null) }
     var isLoading by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
 
-    val filteredListings = remember(rawBusinesses, sidebarMode, filterState, userLocation) {
+    val filteredListings = remember(rawBusinesses, sidebarMode, filterState, userLocation, activeRadiusKm, userExplicitDistance) {
         val isServicesMode = sidebarMode is SidebarMode.AllServices || sidebarMode is SidebarMode.ServiceResults
         val isProductsMode = sidebarMode is SidebarMode.AllProducts || sidebarMode is SidebarMode.ProductResults
         val selectedCatId = when (val m = sidebarMode) {
@@ -104,20 +112,38 @@ fun HomeMapScreen(
         if (isServicesMode && filterState.freeOnly) {
             list = list.filter { (it.price ?: 0.0) == 0.0 }
         }
+        if (filterState.verifiedOnly) {
+            list = list.filter { it.verified }
+        }
         val loc = userLocation
-        val maxDistKm = filterState.distanceKm
+        val maxDistKm = if (loc != null) {
+            if (userExplicitDistance) filterState.distanceKm else activeRadiusKm?.toDouble()
+        } else null
         if (loc != null && maxDistKm != null) {
             list = list.filter { b ->
                 calculateDistanceKm(loc.first, loc.second, b.latitude, b.longitude) <= maxDistKm
             }
         }
         when (filterState.sortOption) {
-            SortOption.LOWEST_PRICE -> list.sortedBy { it.price ?: Double.MAX_VALUE }
-            SortOption.HIGHEST_RATING -> list.sortedByDescending { it.rating }
+            SortOption.LOWEST_PRICE -> list.sortedWith(
+                compareBy<MapBusiness> { it.price ?: Double.MAX_VALUE }
+                    .thenByDescending { it.verified }
+            )
+            SortOption.HIGHEST_RATING -> list.sortedWith(
+                compareByDescending<MapBusiness> { it.rating }
+                    .thenByDescending { it.verified }
+            )
             SortOption.NEAREST -> if (loc != null) {
-                list.sortedBy { calculateDistanceKm(loc.first, loc.second, it.latitude, it.longitude) }
+                // Distance sort with subtle Verified boost (-0.25 km tie-breaker)
+                list.sortedBy {
+                    calculateDistanceKm(loc.first, loc.second, it.latitude, it.longitude) -
+                        (if (it.verified) 0.25 else 0.0)
+                }
             } else {
-                list
+                list.sortedWith(
+                    compareByDescending<MapBusiness> { it.verified }
+                        .thenByDescending { it.rating }
+                )
             }
         }
     }
@@ -186,16 +212,26 @@ fun HomeMapScreen(
                     }
                 }
 
+                val subFromMode = when (mode) {
+                    is SidebarMode.AllProducts -> mode.selectedSubcategory
+                    is SidebarMode.AllServices -> mode.selectedSubcategory
+                    else -> null
+                }
+
                 val loc = userLocation
+                val effDistanceKm = if (loc != null) {
+                    if (userExplicitDistance) filters.distanceKm else activeRadiusKm?.toDouble()
+                } else null
+
                 val dtos = repository.getMapBusinesses(
                     productId = filters.productId ?: productId,
                     serviceId = filters.serviceId ?: serviceId,
                     query = query,
                     category = filters.category,
-                    subcategory = filters.subcategory,
+                    subcategory = subFromMode ?: filters.subcategory,
                     minPrice = filters.minPrice,
                     maxPrice = filters.maxPrice,
-                    distanceKm = if (loc != null) filters.distanceKm else null,
+                    distanceKm = effDistanceKm,
                     userLat = loc?.first,
                     userLng = loc?.second,
                     region = filters.region,
@@ -212,14 +248,61 @@ fun HomeMapScreen(
                     freeOnly = if (listingType == "service") filters.freeOnly else false
                 )
 
-                rawBusinesses = dtos.map { it.toMapBusiness() }
-                selectedBusiness = null
+                val mapped = dtos.map { it.toMapBusiness() }
+                rawBusinesses = mapped
+                val focusTargetId = pendingFocusId
+                pendingFocusId = null
+                if (focusTargetId != null) {
+                    val match = mapped.firstOrNull { it.id == focusTargetId } ?: mapped.firstOrNull()
+                    if (match != null) {
+                        selectedBusiness = match
+                        focusRequestTick++
+                    } else {
+                        selectedBusiness = null
+                    }
+                } else {
+                    selectedBusiness = null
+                }
             } catch (e: Exception) {
                 error = MtanavStrings.failedToLoad(language)
             } finally {
                 isLoading = false
             }
         }
+    }
+
+    fun activateStreetRadiusIfNeeded() {
+        val loc = userLocation
+        if (loc != null && !userExplicitDistance) {
+            activeRadiusKm = 1
+            cameraTarget = Triple(loc.first, loc.second, 15f)
+            cameraTargetTick++
+        }
+    }
+
+    fun expandRadius(km: Int?) {
+        userExplicitDistance = false
+        activeRadiusKm = km
+        val loc = userLocation
+        if (km == null) {
+            filterState = filterState.copy(distanceKm = null)
+            loadBusinesses(sidebarMode, filterState.copy(distanceKm = null))
+            fitBoundsTick++
+        } else {
+            val z = when (km) { 1 -> 15f; 3 -> 13f; 5 -> 12f; else -> 12f }
+            if (loc != null) {
+                cameraTarget = Triple(loc.first, loc.second, z)
+                cameraTargetTick++
+            }
+            loadBusinesses(sidebarMode, filterState)
+        }
+    }
+
+    fun refreshUserLocation() {
+        locationNavigator.getCurrentLocation(
+            onSuccess = { lat, lng -> userLocation = lat to lng },
+            onError = { userLocation = null }
+        )
     }
 
     fun launchWhatsApp(business: MapBusiness) {
@@ -250,6 +333,11 @@ fun HomeMapScreen(
 
     LaunchedEffect(Unit) {
         isLoading = true
+        if (initialFocusBusinessId != null) {
+            pendingFocusId = initialFocusBusinessId
+            activeRadiusKm = null
+            userExplicitDistance = false
+        }
         locationNavigator.getCurrentLocation(
             onSuccess = { lat, lng -> userLocation = lat to lng },
             onError = { userLocation = null }
@@ -262,6 +350,23 @@ fun HomeMapScreen(
             error = MtanavStrings.failedToLoad(language)
         } finally {
             isLoading = false
+            if (initialFocusBusinessId != null) {
+                onInitialFocusConsumed()
+            }
+        }
+    }
+
+    LaunchedEffect(initialFocusBusinessId, rawBusinesses) {
+        val targetId = initialFocusBusinessId ?: return@LaunchedEffect
+        val match = rawBusinesses.firstOrNull { it.id == targetId }
+        if (match != null) {
+            activeRadiusKm = null
+            userExplicitDistance = false
+            selectedBusiness = match
+            focusRequestTick++
+            cameraTarget = Triple(match.latitude, match.longitude, 16f)
+            cameraTargetTick++
+            onInitialFocusConsumed()
         }
     }
 
@@ -290,18 +395,17 @@ fun HomeMapScreen(
         val newMode = when {
             matchingProduct != null -> SidebarMode.ProductResults(
                 productId = matchingProduct.id,
-                productName = matchingProduct.name,
-                icon = matchingProduct.quickProductIcon ?: "📦"
+                productName = matchingProduct.name
             )
             matchingService != null -> SidebarMode.ServiceResults(
                 serviceId = matchingService.id,
-                serviceName = matchingService.name,
-                icon = matchingService.icon ?: "⚙️"
+                serviceName = matchingService.name
             )
             else -> SidebarMode.QueryResults(query = q)
         }
 
         sidebarMode = newMode
+        activateStreetRadiusIfNeeded()
         loadBusinesses(newMode, filterState)
     }
 
@@ -310,27 +414,43 @@ fun HomeMapScreen(
         when (suggestion.type.uppercase()) {
             "PRODUCT" -> {
                 val pId = suggestion.targetId ?: suggestion.id
-                val newMode = SidebarMode.ProductResults(
-                    productId = pId,
-                    productName = suggestion.name,
-                    icon = "📦"
-                )
+                pendingFocusId = suggestion.businessId
+                val newMode = SidebarMode.ProductResults(productId = pId, productName = suggestion.name)
                 sidebarMode = newMode
+                activateStreetRadiusIfNeeded()
                 loadBusinesses(newMode, filterState)
             }
             "SERVICE" -> {
                 val sId = suggestion.targetId ?: suggestion.id
-                val newMode = SidebarMode.ServiceResults(
-                    serviceId = sId,
-                    serviceName = suggestion.name,
-                    icon = "⚙️"
-                )
+                pendingFocusId = suggestion.businessId
+                val newMode = SidebarMode.ServiceResults(serviceId = sId, serviceName = suggestion.name)
                 sidebarMode = newMode
+                activateStreetRadiusIfNeeded()
                 loadBusinesses(newMode, filterState)
             }
-            "BUSINESS" -> {
+            "BUSINESS", "SHOP" -> {
                 val bId = suggestion.businessId ?: suggestion.id
-                onViewShopClicked(bId, null, null)
+                val existing = rawBusinesses.firstOrNull { it.id == bId }
+                if (existing != null) {
+                    selectedBusiness = existing
+                    focusRequestTick++
+                } else {
+                    pendingFocusId = bId
+                    val newMode = SidebarMode.QueryResults(query = suggestion.name)
+                    sidebarMode = newMode
+                    loadBusinesses(newMode, filterState)
+                }
+            }
+            "CATEGORY" -> {
+                val spec = suggestion.businessName ?: ""
+                val isSvc = spec.startsWith("SERVICE", ignoreCase = true)
+                val catId = spec.substringAfter(":", "").lowercase()
+                val cats = if (isSvc) MtanavTaxonomy.BroadServiceCategories else MtanavTaxonomy.BroadProductCategories
+                val matched = cats.firstOrNull { it.id.equals(catId, true) }
+                val newMode = if (isSvc) SidebarMode.AllServices(matched) else SidebarMode.AllProducts(matched)
+                sidebarMode = newMode
+                activateStreetRadiusIfNeeded()
+                loadBusinesses(newMode, filterState)
             }
             else -> {
                 searchQuery = suggestion.name
@@ -401,6 +521,12 @@ fun HomeMapScreen(
                         }
                         filterState = nextFilters
                         sidebarMode = mode
+                        if (mode is SidebarMode.Explore) {
+                            activeRadiusKm = null
+                            userExplicitDistance = false
+                        } else {
+                            activateStreetRadiusIfNeeded()
+                        }
                         loadBusinesses(mode, nextFilters)
                     },
                     onBusinessClicked = { biz ->
@@ -409,9 +535,18 @@ fun HomeMapScreen(
                     },
                     onWhatsAppClicked = { biz -> launchWhatsApp(biz) },
                     onCallClicked = { biz -> launchCall(biz) },
+                    onNavigateClicked = { target ->
+                        locationNavigator.launchGoogleMapsNavigation(
+                            latitude = target.latitude,
+                            longitude = target.longitude,
+                            businessName = target.name
+                        )
+                    },
                     onClearFilters = {
                         filterState = FilterState()
                         searchQuery = ""
+                        activeRadiusKm = null
+                        userExplicitDistance = false
                         val resetMode = when (sidebarMode) {
                             is SidebarMode.AllProducts -> SidebarMode.AllProducts(null)
                             is SidebarMode.AllServices -> SidebarMode.AllServices(null)
@@ -440,6 +575,8 @@ fun HomeMapScreen(
                             calculateDistanceKm(loc.first, loc.second, biz.latitude, biz.longitude)
                         }
                     },
+                    activeRadiusKm = if (userLocation != null && !userExplicitDistance) activeRadiusKm else null,
+                    onExpandRadius = { km -> expandRadius(km) },
                     modifier = Modifier.width(360.dp).fillMaxHeight()
                 )
 
@@ -489,6 +626,12 @@ fun HomeMapScreen(
                         userLocation = userLocation,
                         activeListingMode = activeListingMode,
                         focusRequestTick = focusRequestTick,
+                        cameraTarget = cameraTarget,
+                        cameraTargetTick = cameraTargetTick,
+                        autoFitBusinesses = (userLocation == null || activeRadiusKm == null || userExplicitDistance),
+                        fitBoundsTick = fitBoundsTick,
+                        onLocationPermissionGranted = { refreshUserLocation() },
+                        initialFocusBusinessId = initialFocusBusinessId,
                         modifier = Modifier.fillMaxSize()
                     )
 
@@ -496,8 +639,8 @@ fun HomeMapScreen(
                         showUserDot = userLocation != null,
                         language = language,
                         modifier = Modifier
-                            .align(Alignment.BottomStart)
-                            .padding(16.dp)
+                            .align(Alignment.TopStart)
+                            .padding(start = 16.dp, top = 16.dp)
                     )
 
                     selectedBusiness?.let { biz ->
@@ -617,6 +760,12 @@ fun HomeMapScreen(
                     userLocation = userLocation,
                     activeListingMode = activeListingMode,
                     focusRequestTick = focusRequestTick,
+                    cameraTarget = cameraTarget,
+                    cameraTargetTick = cameraTargetTick,
+                    autoFitBusinesses = (userLocation == null || activeRadiusKm == null || userExplicitDistance),
+                    fitBoundsTick = fitBoundsTick,
+                    onLocationPermissionGranted = { refreshUserLocation() },
+                    initialFocusBusinessId = initialFocusBusinessId,
                     modifier = Modifier.fillMaxSize()
                 )
 
@@ -625,6 +774,7 @@ fun HomeMapScreen(
                     language = language,
                     modifier = Modifier
                         .align(Alignment.TopStart)
+                        .statusBarsPadding()
                         .padding(start = 12.dp, top = 66.dp)
                 )
 
@@ -632,6 +782,7 @@ fun HomeMapScreen(
                 Column(
                     modifier = Modifier
                         .align(Alignment.TopCenter)
+                        .statusBarsPadding()
                         .fillMaxWidth()
                         .padding(horizontal = 12.dp, vertical = 10.dp)
                 ) {
@@ -739,42 +890,67 @@ fun HomeMapScreen(
                                         modifier = Modifier.padding(8.dp)
                                     )
                                 } else {
-                                    mobileSuggestions.take(6).forEach { suggestion ->
-                                        Row(
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .clip(RoundedCornerShape(8.dp))
-                                                .background(AppBackground)
-                                                .clickable {
-                                                    handleSuggestionSelected(suggestion)
-                                                    mobileSheetSnap = MobileSheetSnap.HALF
+                                    val grouped = listOf(
+                                        "PRODUCT" to MtanavStrings.groupProducts(language),
+                                        "SERVICE" to MtanavStrings.groupServices(language),
+                                        "BUSINESS" to MtanavStrings.groupShops(language),
+                                        "CATEGORY" to MtanavStrings.groupCategories(language)
+                                    )
+                                    grouped.forEach { (typeKey, headerLabel) ->
+                                        val groupItems = mobileSuggestions.filter {
+                                            it.type.equals(typeKey, ignoreCase = true) ||
+                                                (typeKey == "BUSINESS" && it.type.equals("SHOP", ignoreCase = true))
+                                        }.take(4)
+                                        if (groupItems.isNotEmpty()) {
+                                            Text(
+                                                text = headerLabel.uppercase(),
+                                                fontSize = 9.5.sp,
+                                                fontWeight = FontWeight.Black,
+                                                color = BrandGreenDark,
+                                                letterSpacing = 0.6.sp,
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .background(BrandGreenLight)
+                                                    .padding(horizontal = 8.dp, vertical = 3.dp)
+                                            )
+                                            groupItems.forEach { suggestion ->
+                                                Row(
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .clip(RoundedCornerShape(8.dp))
+                                                        .background(AppBackground)
+                                                        .clickable {
+                                                            handleSuggestionSelected(suggestion)
+                                                            mobileSheetSnap = MobileSheetSnap.PEEK
+                                                        }
+                                                        .padding(horizontal = 10.dp, vertical = 8.dp)
+                                                ) {
+                                                    Column(modifier = Modifier.weight(1f)) {
+                                                        Text(
+                                                            text = suggestion.name,
+                                                            fontSize = 12.5.sp,
+                                                            fontWeight = FontWeight.Bold,
+                                                            color = TextPrimary,
+                                                            maxLines = 1,
+                                                            overflow = TextOverflow.Ellipsis
+                                                        )
+                                                        suggestion.businessName?.let {
+                                                            Text(it, fontSize = 10.5.sp, color = TextSecondary, maxLines = 1)
+                                                        }
+                                                    }
+                                                    suggestion.price?.let { p ->
+                                                        Text(
+                                                            text = FormattingUtils.formatTsh(p),
+                                                            fontSize = 11.sp,
+                                                            fontWeight = FontWeight.Bold,
+                                                            color = BrandGreenPrimary
+                                                        )
+                                                    }
                                                 }
-                                                .padding(horizontal = 10.dp, vertical = 8.dp)
-                                        ) {
-                                            Column(modifier = Modifier.weight(1f)) {
-                                                Text(
-                                                    text = suggestion.name,
-                                                    fontSize = 12.5.sp,
-                                                    fontWeight = FontWeight.Bold,
-                                                    color = TextPrimary,
-                                                    maxLines = 1,
-                                                    overflow = TextOverflow.Ellipsis
-                                                )
-                                                suggestion.businessName?.let {
-                                                    Text(it, fontSize = 10.5.sp, color = TextSecondary, maxLines = 1)
-                                                }
-                                            }
-                                            suggestion.price?.let { p ->
-                                                Text(
-                                                    text = FormattingUtils.formatTsh(p),
-                                                    fontSize = 11.sp,
-                                                    fontWeight = FontWeight.Bold,
-                                                    color = BrandGreenPrimary
-                                                )
+                                                Spacer(modifier = Modifier.height(3.dp))
                                             }
                                         }
-                                        Spacer(modifier = Modifier.height(4.dp))
                                     }
                                 }
                             }
@@ -975,14 +1151,40 @@ fun HomeMapScreen(
                             language = language,
                             onCategoryClick = { cat ->
                                 val nextCat = if (activeBroadCategory?.id == cat.id) null else cat
-                                val newMode = if (cat.isService) SidebarMode.AllServices(nextCat) else SidebarMode.AllProducts(nextCat)
+                                val newMode = if (cat.isService) SidebarMode.AllServices(nextCat, null) else SidebarMode.AllProducts(nextCat, null)
                                 sidebarMode = newMode
                                 searchQuery = ""
+                                activateStreetRadiusIfNeeded()
                                 loadBusinesses(newMode, filterState)
                                 mobileSheetSnap = MobileSheetSnap.HALF
                             },
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
                         )
+
+                        activeBroadCategory?.let { selCat ->
+                            val selectedSub = when (val m = sidebarMode) {
+                                is SidebarMode.AllProducts -> m.selectedSubcategory
+                                is SidebarMode.AllServices -> m.selectedSubcategory
+                                else -> null
+                            }
+                            Spacer(modifier = Modifier.height(4.dp))
+                            SubCategoryPillsRow(
+                                category = selCat,
+                                selectedSubcategory = selectedSub,
+                                language = language,
+                                onSubcategorySelected = { subId ->
+                                    val newMode = if (selCat.isService) {
+                                        SidebarMode.AllServices(selCat, subId)
+                                    } else {
+                                        SidebarMode.AllProducts(selCat, subId)
+                                    }
+                                    sidebarMode = newMode
+                                    activateStreetRadiusIfNeeded()
+                                    loadBusinesses(newMode, filterState)
+                                },
+                                modifier = Modifier.padding(horizontal = 12.dp)
+                            )
+                        }
 
                         Spacer(modifier = Modifier.height(6.dp))
 
@@ -1104,13 +1306,20 @@ fun HomeMapScreen(
                             filteredListings.isEmpty() -> {
                                 Box(
                                     contentAlignment = Alignment.Center,
-                                    modifier = Modifier.fillMaxWidth().weight(1f).padding(16.dp)
+                                    modifier = Modifier.fillMaxWidth().weight(1f).padding(12.dp)
                                 ) {
-                                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                        Text(MtanavStrings.noResults(language), fontSize = 13.sp, fontWeight = FontWeight.Bold, color = SurfaceWhite, textAlign = TextAlign.Center)
-                                        Spacer(modifier = Modifier.height(4.dp))
-                                        Text(MtanavStrings.noResultsHint(language), fontSize = 11.5.sp, color = SurfaceWhite.copy(alpha = 0.75f), textAlign = TextAlign.Center)
-                                    }
+                                    RadiusEmptyStateBox(
+                                        activeRadiusKm = if (userLocation != null && !userExplicitDistance) activeRadiusKm else null,
+                                        isServices = isServicesActive,
+                                        language = language,
+                                        onExpandToKm = { km -> expandRadius(km) },
+                                        onShowAll = {
+                                            expandRadius(null)
+                                            filterState = FilterState()
+                                            searchQuery = ""
+                                        },
+                                        showClearHint = isFiltered
+                                    )
                                 }
                             }
                             else -> {
@@ -1133,7 +1342,14 @@ fun HomeMapScreen(
                                                 mobileSheetSnap = MobileSheetSnap.PEEK
                                             },
                                             onWhatsAppClicked = { launchWhatsApp(biz) },
-                                            onCallClicked = { launchCall(biz) }
+                                            onCallClicked = { launchCall(biz) },
+                                            onNavigateClicked = {
+                                                locationNavigator.launchGoogleMapsNavigation(
+                                                    latitude = biz.latitude,
+                                                    longitude = biz.longitude,
+                                                    businessName = biz.name
+                                                )
+                                            }
                                         )
                                     }
                                 }
@@ -1148,6 +1364,7 @@ fun HomeMapScreen(
                     shadowElevation = 8.dp,
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
+                        .navigationBarsPadding()
                         .fillMaxWidth()
                         .height(bottomNavHeight)
                 ) {

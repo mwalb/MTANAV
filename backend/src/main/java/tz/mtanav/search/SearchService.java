@@ -5,26 +5,25 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import tz.mtanav.business.Business;
 import tz.mtanav.business.BusinessRepository;
+import tz.mtanav.business.BusinessService;
 import tz.mtanav.business.VerificationStatus;
 import tz.mtanav.product.BusinessProduct;
 import tz.mtanav.product.BusinessProductRepository;
 import tz.mtanav.product.ProductService;
 import tz.mtanav.service.BusinessServiceEntity;
 import tz.mtanav.service.BusinessServiceRepository;
-import tz.mtanav.service.ServiceEntity;
-import tz.mtanav.service.ServiceRepository;
 
-import java.util.ArrayList;
-import java.util.List;
+import java.util.*;
 
 @Service
 @RequiredArgsConstructor
 public class SearchService {
 
+    private static final int MAX_PER_GROUP = 4;
+
     private final BusinessProductRepository businessProductRepository;
     private final BusinessServiceRepository businessServiceRepository;
     private final BusinessRepository businessRepository;
-    private final ServiceRepository serviceRepository;
     private final ProductService productService;
 
     @Transactional(readOnly = true)
@@ -34,85 +33,151 @@ public class SearchService {
         }
 
         String q = query.trim().toLowerCase();
+        Set<String> terms = new LinkedHashSet<>();
+        terms.add(q);
+        String syn = BusinessService.SWAHILI_SEARCH_SYNONYMS.get(q);
+        if (syn != null) terms.add(syn);
+        for (Map.Entry<String, String> e : BusinessService.SWAHILI_SEARCH_SYNONYMS.entrySet()) {
+            if (q.contains(e.getKey())) terms.add(e.getValue());
+        }
+
         List<SearchSuggestionDto> suggestions = new ArrayList<>();
 
-        // 1. PRODUCTS MATCHING QUERY
-        List<BusinessProduct> products = businessProductRepository.searchAvailableByProductName(q);
-        for (BusinessProduct bp : products) {
-            if (suggestions.size() >= 8) break;
-            var bpDto = productService.mapToBusinessProductDto(bp);
-            suggestions.add(SearchSuggestionDto.builder()
-                    .id(bp.getId())
-                    .name(bp.getProduct().getName())
-                    .type("PRODUCT")
-                    .thumbnailUrl(bpDto.getImageUrl())
-                    .price(bp.getSalePrice() != null ? bp.getSalePrice() : bp.getPrice())
-                    .businessId(bp.getBusiness().getId())
-                    .businessName(bp.getBusiness().getName())
-                    .availabilityStatus(bp.getAvailabilityStatus().name())
-                    .targetId(bp.getProduct().getId())
-                    .build());
-        }
-
-        // 2. SERVICES MATCHING QUERY
-        if (suggestions.size() < 8) {
-            List<ServiceEntity> services = serviceRepository.findByNameContainingIgnoreCase(q);
-            for (ServiceEntity s : services) {
-                if (suggestions.size() >= 8) break;
-                String serviceImg = getServiceImageUrl(s.getName());
-                suggestions.add(SearchSuggestionDto.builder()
-                        .id(s.getId())
-                        .name(s.getName())
-                        .type("SERVICE")
-                        .thumbnailUrl(serviceImg)
-                        .price(null)
-                        .businessId(null)
-                        .businessName(s.getDescription())
-                        .availabilityStatus("AVAILABLE")
-                        .targetId(s.getId())
-                        .build());
+        // 1. PRODUCTS (up to 4, verified ranked first)
+        Map<Long, BusinessProduct> productMatches = new LinkedHashMap<>();
+        for (String term : terms) {
+            for (BusinessProduct bp : businessProductRepository.searchByQuery(term)) {
+                productMatches.putIfAbsent(bp.getId(), bp);
             }
         }
-
-        // 3. BUSINESSES MATCHING QUERY
-        if (suggestions.size() < 8) {
-            List<Business> businesses = businessRepository.searchBusinesses(q);
-            for (Business b : businesses) {
-                if (suggestions.size() >= 8) break;
-                if (b.getVerificationStatus() == VerificationStatus.VERIFIED) {
-                    String shopImg = b.getLogoUrl() != null ? b.getLogoUrl() : "https://images.unsplash.com/photo-1441986300917-64674bd600d8?w=500";
+        productMatches.values().stream()
+                .sorted((a, b) -> Boolean.compare(
+                        b.getBusiness().getVerificationStatus() == VerificationStatus.VERIFIED,
+                        a.getBusiness().getVerificationStatus() == VerificationStatus.VERIFIED
+                ))
+                .limit(MAX_PER_GROUP)
+                .forEach(bp -> {
+                    var bpDto = productService.mapToBusinessProductDto(bp);
                     suggestions.add(SearchSuggestionDto.builder()
-                            .id(b.getId())
-                            .name(b.getName())
-                            .type("BUSINESS")
-                            .thumbnailUrl(shopImg)
-                            .price(null)
-                            .businessId(b.getId())
-                            .businessName(b.getCity() != null ? b.getCity() + " • " + b.getAddress() : b.getAddress())
-                            .availabilityStatus("OPEN")
-                            .targetId(b.getId())
+                            .id(bp.getId())
+                            .name(bp.getProduct().getName())
+                            .type("PRODUCT")
+                            .thumbnailUrl(bpDto.getImageUrl())
+                            .price(bp.getSalePrice() != null ? bp.getSalePrice() : bp.getPrice())
+                            .businessId(bp.getBusiness().getId())
+                            .businessName(bp.getBusiness().getName())
+                            .availabilityStatus(bp.getAvailabilityStatus().name())
+                            .targetId(bp.getProduct().getId())
                             .build());
-                }
+                });
+
+        // 2. SERVICES (up to 4, real businessId & price populated!)
+        Map<Long, BusinessServiceEntity> serviceMatches = new LinkedHashMap<>();
+        for (String term : terms) {
+            for (BusinessServiceEntity bs : businessServiceRepository.searchAvailableByQuery(term)) {
+                serviceMatches.putIfAbsent(bs.getId(), bs);
+            }
+        }
+        serviceMatches.values().stream()
+                .sorted((a, b) -> Boolean.compare(
+                        b.getBusiness().getVerificationStatus() == VerificationStatus.VERIFIED,
+                        a.getBusiness().getVerificationStatus() == VerificationStatus.VERIFIED
+                ))
+                .limit(MAX_PER_GROUP)
+                .forEach(bs -> suggestions.add(SearchSuggestionDto.builder()
+                        .id(bs.getId())
+                        .name(bs.getService().getName())
+                        .type("SERVICE")
+                        .thumbnailUrl(bs.getImageUrl())
+                        .price(bs.getPrice())
+                        .businessId(bs.getBusiness().getId())
+                        .businessName(bs.getBusiness().getName())
+                        .availabilityStatus("AVAILABLE")
+                        .targetId(bs.getService().getId())
+                        .build()));
+
+        // 3. BUSINESSES / SHOPS (up to 4, includes UNVERIFIED/PENDING with verified ranked first)
+        Map<Long, Business> bizMatches = new LinkedHashMap<>();
+        for (String term : terms) {
+            for (Business b : businessRepository.searchBusinesses(term)) {
+                bizMatches.putIfAbsent(b.getId(), b);
+            }
+        }
+        bizMatches.values().stream()
+                .filter(b -> b.getVerificationStatus() != VerificationStatus.SUSPENDED
+                        && b.getVerificationStatus() != VerificationStatus.REJECTED)
+                .sorted((a, b) -> Boolean.compare(
+                        b.getVerificationStatus() == VerificationStatus.VERIFIED,
+                        a.getVerificationStatus() == VerificationStatus.VERIFIED
+                ))
+                .limit(MAX_PER_GROUP)
+                .forEach(b -> suggestions.add(SearchSuggestionDto.builder()
+                        .id(b.getId())
+                        .name(b.getName())
+                        .type("BUSINESS")
+                        .thumbnailUrl(b.getLogoUrl())
+                        .price(null)
+                        .businessId(b.getId())
+                        .businessName(b.getCity() != null ? b.getCity() + " • " + b.getAddress() : b.getAddress())
+                        .availabilityStatus("OPEN")
+                        .targetId(b.getId())
+                        .build()));
+
+        // 4. CATEGORIES (up to 3 matching EN/SW category keywords)
+        int catCount = 0;
+        for (Map.Entry<String, List<String>> e : BusinessService.PRODUCT_CATEGORY_KEYWORDS.entrySet()) {
+            if (catCount >= 3) break;
+            if (e.getKey().contains(q) || e.getValue().stream().anyMatch(k -> k.contains(q) || q.contains(k))) {
+                suggestions.add(SearchSuggestionDto.builder()
+                        .id((long) (1000 + catCount))
+                        .name(formatCategoryLabel(e.getKey()))
+                        .type("CATEGORY")
+                        .businessName("PRODUCT:" + e.getKey())
+                        .availabilityStatus("AVAILABLE")
+                        .build());
+                catCount++;
+            }
+        }
+        for (Map.Entry<String, List<String>> e : BusinessService.SERVICE_CATEGORY_KEYWORDS.entrySet()) {
+            if (catCount >= 4) break;
+            if (e.getKey().contains(q) || e.getValue().stream().anyMatch(k -> k.contains(q) || q.contains(k))) {
+                suggestions.add(SearchSuggestionDto.builder()
+                        .id((long) (2000 + catCount))
+                        .name(formatCategoryLabel(e.getKey()))
+                        .type("CATEGORY")
+                        .businessName("SERVICE:" + e.getKey())
+                        .availabilityStatus("AVAILABLE")
+                        .build());
+                catCount++;
             }
         }
 
         return suggestions;
     }
 
-    private String getServiceImageUrl(String name) {
-        if (name == null) return "https://images.unsplash.com/photo-1581092918056-0c4c3acd3789?w=500";
-        String n = name.toLowerCase();
-        if (n.contains("garage") || n.contains("repair")) {
-            return "https://images.unsplash.com/photo-1517524008697-84bbe3c3fd98?w=500";
-        } else if (n.contains("car wash") || n.contains("wash")) {
-            return "https://images.unsplash.com/photo-1520340356584-f9917d1beb6d?w=500";
-        } else if (n.contains("salon") || n.contains("beauty")) {
-            return "https://images.unsplash.com/photo-1560066984-138dadb4c035?w=500";
-        } else if (n.contains("phone") || n.contains("tech")) {
-            return "https://images.unsplash.com/photo-1597740985671-2a8a3b80502e?w=500";
-        } else if (n.contains("bank") || n.contains("finance")) {
-            return "https://images.unsplash.com/photo-1501167786227-4cba60f6d58f?w=500";
-        }
-        return "https://images.unsplash.com/photo-1581092918056-0c4c3acd3789?w=500";
+    private String formatCategoryLabel(String id) {
+        return switch (id) {
+            case "phones" -> "Phones & Accessories";
+            case "electronics" -> "Electronics";
+            case "fashion" -> "Fashion & Shoes";
+            case "home" -> "Home & Kitchen";
+            case "furniture" -> "Furniture";
+            case "food" -> "Food & Groceries";
+            case "beauty" -> "Beauty & Cosmetics";
+            case "hardware" -> "Hardware & Building";
+            case "auto" -> "Auto Parts";
+            case "stationery" -> "Stationery & Books";
+            case "health" -> "Health & Pharmacy";
+            case "garage" -> "Garage & Car Wash";
+            case "salon" -> "Salon & Barber";
+            case "repair" -> "Phone & PC Repair";
+            case "financial" -> "Financial & Wakala";
+            case "delivery" -> "Delivery & Bodaboda";
+            case "homelaundry" -> "Home & Laundry";
+            case "printing" -> "Printing & Tech";
+            case "fundi" -> "Fundi & Repairs";
+            case "education" -> "Education & Training";
+            default -> id;
+        };
     }
 }

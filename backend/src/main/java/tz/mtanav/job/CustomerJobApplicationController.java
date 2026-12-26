@@ -19,21 +19,27 @@ public class CustomerJobApplicationController {
     }
 
     private Long getUserId(Authentication auth) {
-        if (auth != null && auth.getPrincipal() instanceof UserPrincipal) {
-            return ((UserPrincipal) auth.getPrincipal()).getId();
+        if (auth != null && auth.getPrincipal() instanceof UserPrincipal principal) {
+            return principal.getId();
         }
-        return 1L;
+        return null;
     }
 
     @GetMapping
     public ResponseEntity<ApiResponse<List<JobApplicationDto>>> getMyJobApplications(Authentication authentication) {
         Long userId = getUserId(authentication);
+        if (userId == null) {
+            return ResponseEntity.status(401).body(ApiResponse.error("Authentication required"));
+        }
         return ResponseEntity.ok(ApiResponse.success(jobService.getMyApplications(userId), "My job applications retrieved"));
     }
 
     @DeleteMapping("/{id}")
     public ResponseEntity<ApiResponse<JobApplicationDto>> withdrawApplication(@PathVariable Long id, Authentication authentication) {
         Long userId = getUserId(authentication);
+        if (userId == null) {
+            return ResponseEntity.status(401).body(ApiResponse.error("Authentication required"));
+        }
         return ResponseEntity.ok(ApiResponse.success(jobService.withdrawApplication(userId, id), "Application withdrawn"));
     }
 }

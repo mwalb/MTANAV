@@ -33,6 +33,12 @@ public class JobApplication {
     @Column(name = "applicant_phone")
     private String applicantPhone;
 
+    @Column(name = "applicant_area", length = 150)
+    private String applicantArea;
+
+    @Column(name = "cv_url", columnDefinition = "TEXT")
+    private String cvUrl;
+
     @Column(nullable = false)
     private String status = "SUBMITTED"; // SUBMITTED, UNDER_REVIEW, SHORTLISTED, ACCEPTED, REJECTED, WITHDRAWN
 
@@ -65,6 +71,12 @@ public class JobApplication {
 
     public String getApplicantPhone() { return applicantPhone; }
     public void setApplicantPhone(String applicantPhone) { this.applicantPhone = applicantPhone; }
+
+    public String getApplicantArea() { return applicantArea; }
+    public void setApplicantArea(String applicantArea) { this.applicantArea = applicantArea; }
+
+    public String getCvUrl() { return cvUrl; }
+    public void setCvUrl(String cvUrl) { this.cvUrl = cvUrl; }
 
     public String getStatus() { return status; }
     public void setStatus(String status) { this.status = status; }

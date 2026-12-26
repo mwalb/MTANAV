@@ -52,6 +52,25 @@ public class BusinessProduct {
     @Column(name = "availability_status", nullable = false)
     private ProductAvailability availabilityStatus;
 
+    @Builder.Default
+    @Column(name = "is_negotiable", nullable = false)
+    private boolean negotiable = false;
+
+    @Column(length = 100)
+    private String category;
+
+    @Column(length = 100)
+    private String subcategory;
+
+    @Column(name = "delivery_fee", precision = 12, scale = 2)
+    private BigDecimal deliveryFee;
+
+    @Column(columnDefinition = "TEXT")
+    private String description;
+
+    @Column(name = "image_url", columnDefinition = "TEXT")
+    private String imageUrl;
+
     @OneToMany(mappedBy = "businessProductId", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.LAZY)
     @Builder.Default
     private List<ProductVariant> variants = new ArrayList<>();

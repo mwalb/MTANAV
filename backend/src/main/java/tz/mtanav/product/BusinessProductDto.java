@@ -26,6 +26,10 @@ public class BusinessProductDto {
     private Integer availableQuantity;
     private String unit;
     private String availabilityStatus;
+    private boolean isNegotiable;
+    private String category;
+    private String subcategory;
+    private BigDecimal deliveryFee;
     private String imageUrl;
     private List<String> imageUrls;
     private List<ProductVariantDto> variants;

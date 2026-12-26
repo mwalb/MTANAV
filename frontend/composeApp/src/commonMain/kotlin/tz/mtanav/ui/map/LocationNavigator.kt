@@ -6,5 +6,6 @@ expect class LocationNavigator {
     fun openWhatsApp(phoneNumber: String, message: String)
     fun openWebsite(url: String)
     fun getCurrentLocation(onSuccess: (latitude: Double, longitude: Double) -> Unit, onError: (message: String) -> Unit)
+    fun reverseGeocode(latitude: Double, longitude: Double, onResult: (areaStreet: String?, city: String?) -> Unit)
 }
 

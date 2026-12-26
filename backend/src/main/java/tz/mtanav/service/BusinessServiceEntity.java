@@ -36,4 +36,20 @@ public class BusinessServiceEntity {
     @Column(name = "is_available", nullable = false)
     @Builder.Default
     private boolean available = true;
+
+    @Builder.Default
+    @Column(name = "is_negotiable", nullable = false)
+    private boolean negotiable = false;
+
+    @Column(length = 100)
+    private String category;
+
+    @Column(length = 100)
+    private String subcategory;
+
+    @Column(columnDefinition = "TEXT")
+    private String description;
+
+    @Column(name = "image_url", columnDefinition = "TEXT")
+    private String imageUrl;
 }

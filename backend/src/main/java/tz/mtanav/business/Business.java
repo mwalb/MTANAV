@@ -82,11 +82,41 @@ public class Business {
     @Column(length = 150)
     private String landmark;
 
-    @Column(name = "logo_url", length = 500)
+    @Column(name = "logo_url", columnDefinition = "TEXT")
     private String logoUrl;
 
     @Column(name = "website_url", length = 300)
     private String websiteUrl;
+
+    @Column(name = "verification_id_type", length = 30)
+    private String verificationIdType; // NIDA, TIN, SHOP_PHOTO
+
+    @Column(name = "verification_id_number", length = 100)
+    private String verificationIdNumber;
+
+    @Column(name = "verification_photo_url", columnDefinition = "TEXT")
+    private String verificationPhotoUrl;
+
+    @Column(name = "verification_latitude")
+    private Double verificationLatitude;
+
+    @Column(name = "verification_longitude")
+    private Double verificationLongitude;
+
+    @Column(name = "verification_submitted_at")
+    private java.time.OffsetDateTime verificationSubmittedAt;
+
+    @Builder.Default
+    @Column(name = "shop_views", nullable = false)
+    private Integer shopViews = 0;
+
+    @Builder.Default
+    @Column(name = "map_clicks", nullable = false)
+    private Integer mapClicks = 0;
+
+    @Builder.Default
+    @Column(name = "whatsapp_leads", nullable = false)
+    private Integer whatsappLeads = 0;
 
     @Builder.Default
     private Double rating = 0.0;

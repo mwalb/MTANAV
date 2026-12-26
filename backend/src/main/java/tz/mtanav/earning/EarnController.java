@@ -7,6 +7,7 @@ import tz.mtanav.common.ApiResponse;
 import tz.mtanav.security.UserPrincipal;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -22,8 +23,8 @@ public class EarnController {
     }
 
     private Long getUserId(Authentication auth) {
-        if (auth != null && auth.getPrincipal() instanceof UserPrincipal) {
-            return ((UserPrincipal) auth.getPrincipal()).getId();
+        if (auth != null && auth.getPrincipal() instanceof UserPrincipal principal) {
+            return principal.getId();
         }
         return null;
     }
@@ -35,17 +36,26 @@ public class EarnController {
             return ResponseEntity.status(401).body(ApiResponse.error("Authentication required to access earning dashboard"));
         }
         BigDecimal availableBalance = earnService.getAvailableBalance(userId);
+        BigDecimal pendingEarnings = earnService.getPendingEarnings(userId);
+        BigDecimal reversed = earnService.getReversedEarnings(userId);
         List<ReferralLink> links = earnService.getReferralLinks(userId);
         List<Commission> commissions = earnService.getCommissions(userId);
 
+        int totalClicks = links.stream().mapToInt(l -> l.getClicksCount() != null ? l.getClicksCount() : 0).sum();
+        int totalConversions = links.stream().mapToInt(l -> l.getConversionsCount() != null ? l.getConversionsCount() : 0).sum();
+        String conversionRate = totalClicks == 0
+                ? "0%"
+                : BigDecimal.valueOf(totalConversions * 100.0 / totalClicks)
+                        .setScale(1, RoundingMode.HALF_UP) + "%";
+
         Map<String, Object> data = new HashMap<>();
         data.put("availableBalance", availableBalance);
-        data.put("pendingEarnings", new BigDecimal("4500.00"));
-        data.put("totalEarned", availableBalance.add(new BigDecimal("4500.00")));
-        data.put("reversedCommissions", BigDecimal.ZERO);
+        data.put("pendingEarnings", pendingEarnings);
+        data.put("totalEarned", availableBalance.add(pendingEarnings));
+        data.put("reversedCommissions", reversed);
         data.put("referralLinks", links);
         data.put("commissions", commissions);
-        data.put("conversionRate", "14.2%");
+        data.put("conversionRate", conversionRate);
 
         return ResponseEntity.ok(ApiResponse.success(data, "Earn dashboard retrieved successfully"));
     }

@@ -30,14 +30,24 @@ public class BookingController {
     }
 
     @GetMapping("/business/{businessId}")
-    public ResponseEntity<ApiResponse<List<BookingDto>>> getBusinessBookings(@PathVariable Long businessId) {
-        return ResponseEntity.ok(ApiResponse.success(bookingService.getBusinessBookings(businessId)));
+    public ResponseEntity<ApiResponse<List<BookingDto>>> getBusinessBookings(
+            @AuthenticationPrincipal UserPrincipal user,
+            @PathVariable Long businessId) {
+        return ResponseEntity.ok(ApiResponse.success(bookingService.getBusinessBookings(user.getId(), businessId)));
     }
 
     @PutMapping("/{id}/status")
     public ResponseEntity<ApiResponse<BookingDto>> updateBookingStatus(
+            @AuthenticationPrincipal UserPrincipal user,
             @PathVariable Long id,
             @RequestParam BookingStatus status) {
-        return ResponseEntity.ok(ApiResponse.success(bookingService.updateBookingStatus(id, status), "Booking status updated"));
+        return ResponseEntity.ok(ApiResponse.success(bookingService.updateBookingStatus(user.getId(), id, status), "Booking status updated"));
+    }
+
+    @PostMapping("/{id}/cancel")
+    public ResponseEntity<ApiResponse<BookingDto>> cancelBooking(
+            @AuthenticationPrincipal UserPrincipal user,
+            @PathVariable Long id) {
+        return ResponseEntity.ok(ApiResponse.success(bookingService.cancelBooking(user.getId(), id), "Booking cancelled"));
     }
 }

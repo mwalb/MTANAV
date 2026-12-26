@@ -34,6 +34,13 @@ public class User {
     @Column(name = "phone_number", length = 30)
     private String phoneNumber;
 
+    @Column(name = "google_sub", unique = true, length = 128)
+    private String googleSub;
+
+    @Builder.Default
+    @Column(name = "phone_verified", nullable = false)
+    private boolean phoneVerified = false;
+
     @Builder.Default
     @Column(name = "is_active", nullable = false)
     private boolean active = true;

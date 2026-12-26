@@ -28,11 +28,12 @@ import tz.mtanav.theme.TextPrimary
 import tz.mtanav.theme.TextSecondary
 import tz.mtanav.util.FormattingUtils
 
-internal val BrandGreenDark = Color(0xFF124E4A)
-internal val BrandGreenDeep = Color(0xFF0E3D3A)
-internal val BrandGreenPrimary = Color(0xFF176B65)
-internal val BrandGreenLight = Color(0xFFE4F3F0)
-internal val BrandGold = Color(0xFFE8AD4A)
+internal val BrandGreenDark = Color(0xFF0F4C3A)
+internal val BrandGreenDeep = Color(0xFF093528)
+internal val BrandGreenPrimary = Color(0xFF16614B)
+internal val BrandGreenLight = Color(0xFFE4F3EE)
+internal val BrandGold = Color(0xFFF59E0B)
+internal val BrandGoldRich = Color(0xFFD4AF37)
 internal val WhatsAppGreen = Color(0xFF25D366)
 internal val WhatsAppInk = Color(0xFF073B1C)
 
@@ -143,8 +144,15 @@ fun MapMarkerPopupCard(
                     }
 
                     Spacer(modifier = Modifier.height(2.dp))
+                    Icon(
+                        imageVector = MtanavIcons.Star,
+                        contentDescription = null,
+                        tint = BrandGold,
+                        modifier = Modifier.size(13.dp)
+                    )
+                    Spacer(modifier = Modifier.width(3.dp))
                     Text(
-                        text = "⭐ ${business.rating} (${business.reviewCount}) • ${business.address}",
+                        text = "${business.rating} (${business.reviewCount}) • ${business.address}",
                         fontSize = 12.sp,
                         color = TextSecondary,
                         maxLines = 1,
@@ -304,15 +312,16 @@ fun NearbyBusinessRowCard(
     onClick: () -> Unit,
     onWhatsAppClicked: () -> Unit,
     onCallClicked: () -> Unit,
+    onNavigateClicked: (() -> Unit)? = null,
     distanceKm: Double? = null,
     modifier: Modifier = Modifier
 ) {
     Surface(
         shape = RoundedCornerShape(12.dp),
-        color = if (isSelected) BrandGreenPrimary.copy(alpha = 0.65f) else SurfaceWhite.copy(alpha = 0.09f),
+        color = if (isSelected) BrandGreenPrimary.copy(alpha = 0.72f) else SurfaceWhite.copy(alpha = 0.09f),
         border = BorderStroke(
             width = if (isSelected) 1.5.dp else 1.dp,
-            color = if (isSelected) BrandGold else SurfaceWhite.copy(alpha = 0.12f)
+            color = if (isSelected) BrandGold else SurfaceWhite.copy(alpha = 0.14f)
         ),
         modifier = modifier
             .fillMaxWidth()
@@ -327,21 +336,41 @@ fun NearbyBusinessRowCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Column(modifier = Modifier.weight(1f)) {
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Row(
-                        verticalAlignment = Alignment.Top,
+                        verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween,
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text(
-                            text = business.name,
-                            fontSize = 13.5.sp,
-                            fontWeight = FontWeight.ExtraBold,
-                            color = SurfaceWhite,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
                             modifier = Modifier.weight(1f)
-                        )
+                        ) {
+                            Text(
+                                text = business.name,
+                                fontSize = 13.5.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = SurfaceWhite,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f, fill = false)
+                            )
+                            if (business.verified) {
+                                Spacer(modifier = Modifier.width(5.dp))
+                                Surface(
+                                    shape = RoundedCornerShape(999.dp),
+                                    color = BrandGoldRich.copy(alpha = 0.24f)
+                                ) {
+                                    Text(
+                                        text = MtanavStrings.verifiedBadge(language),
+                                        fontSize = 9.sp,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        color = Color(0xFFFDE68A),
+                                        modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
+                                    )
+                                }
+                            }
+                        }
                         if (distanceKm != null) {
                             Spacer(modifier = Modifier.width(6.dp))
                             val distLabel = if (distanceKm < 1.0) {
@@ -361,13 +390,22 @@ fun NearbyBusinessRowCard(
                             )
                         }
                     }
-                    Text(
-                        text = "⭐ ${business.rating} (${business.reviewCount}) • ${business.address}",
-                        fontSize = 11.sp,
-                        color = SurfaceWhite.copy(alpha = 0.78f),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            imageVector = MtanavIcons.Star,
+                            contentDescription = null,
+                            tint = BrandGold,
+                            modifier = Modifier.size(12.dp)
+                        )
+                        Spacer(modifier = Modifier.width(3.dp))
+                        Text(
+                            text = "${business.rating} (${business.reviewCount}) • ${business.address}",
+                            fontSize = 11.sp,
+                            color = SurfaceWhite.copy(alpha = 0.8f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                     val itemName = business.matchingProduct ?: business.matchingService
                     if (!itemName.isNullOrBlank()) {
                         val priceText = business.price?.takeIf { it > 0.0 }?.let { " • ${FormattingUtils.formatTsh(it)}" } ?: ""
@@ -384,7 +422,7 @@ fun NearbyBusinessRowCard(
             }
 
             Row(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.fillMaxWidth()
             ) {
@@ -395,8 +433,8 @@ fun NearbyBusinessRowCard(
                         contentColor = WhatsAppInk
                     ),
                     shape = RoundedCornerShape(8.dp),
-                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
-                    modifier = Modifier.weight(1f).height(36.dp)
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                    modifier = Modifier.weight(1.1f).height(36.dp)
                 ) {
                     Icon(
                         imageVector = MtanavIcons.Chat,
@@ -404,12 +442,13 @@ fun NearbyBusinessRowCard(
                         tint = WhatsAppInk,
                         modifier = Modifier.size(15.dp)
                     )
-                    Spacer(modifier = Modifier.width(6.dp))
+                    Spacer(modifier = Modifier.width(4.dp))
                     Text(
                         text = MtanavStrings.whatsapp(language),
-                        fontSize = 12.sp,
+                        fontSize = 11.5.sp,
                         fontWeight = FontWeight.Black,
-                        color = WhatsAppInk
+                        color = WhatsAppInk,
+                        maxLines = 1
                     )
                 }
 
@@ -418,7 +457,7 @@ fun NearbyBusinessRowCard(
                     color = SurfaceWhite.copy(alpha = 0.14f),
                     border = BorderStroke(1.dp, SurfaceWhite.copy(alpha = 0.35f)),
                     modifier = Modifier
-                        .size(width = 42.dp, height = 36.dp)
+                        .size(width = 40.dp, height = 36.dp)
                         .clickable(onClick = onCallClicked)
                 ) {
                     Box(contentAlignment = Alignment.Center) {
@@ -426,12 +465,175 @@ fun NearbyBusinessRowCard(
                             imageVector = MtanavIcons.Phone,
                             contentDescription = MtanavStrings.call(language),
                             tint = SurfaceWhite,
-                            modifier = Modifier.size(17.dp)
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
+                }
+
+                if (onNavigateClicked != null) {
+                    Button(
+                        onClick = onNavigateClicked,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = BrandGold,
+                            contentColor = BrandGreenDark
+                        ),
+                        shape = RoundedCornerShape(8.dp),
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                        modifier = Modifier.weight(0.95f).height(36.dp)
+                    ) {
+                        Icon(
+                            imageVector = MtanavIcons.Navigation,
+                            contentDescription = null,
+                            tint = BrandGreenDark,
+                            modifier = Modifier.size(14.dp)
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(
+                            text = MtanavStrings.navigate(language).lowercase().replaceFirstChar { it.uppercase() },
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.Black,
+                            color = BrandGreenDark,
+                            maxLines = 1
                         )
                     }
                 }
             }
         }
+    }
+}
+
+/**
+ * Horizontal scrollable Level-2 subcategory pill strip shown below a selected top category.
+ */
+@Composable
+fun SubCategoryPillsRow(
+    category: BroadCategory,
+    selectedSubcategory: String?,
+    language: AppLanguage,
+    onSubcategorySelected: (String?) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        val isAll = selectedSubcategory.isNullOrBlank()
+        Surface(
+            shape = RoundedCornerShape(999.dp),
+            color = if (isAll) BrandGoldRich else SurfaceWhite.copy(alpha = 0.1f),
+            border = BorderStroke(1.dp, if (isAll) BrandGoldRich else SurfaceWhite.copy(alpha = 0.25f)),
+            modifier = Modifier.clickable { onSubcategorySelected(null) }
+        ) {
+            Text(
+                text = MtanavStrings.allLabel(language),
+                fontSize = 11.5.sp,
+                fontWeight = if (isAll) FontWeight.ExtraBold else FontWeight.Bold,
+                color = if (isAll) BrandGreenDark else SurfaceWhite,
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
+            )
+        }
+        category.subcategories.forEach { sub ->
+            val active = selectedSubcategory.equals(sub.id, ignoreCase = true)
+            Surface(
+                shape = RoundedCornerShape(999.dp),
+                color = if (active) BrandGoldRich else SurfaceWhite.copy(alpha = 0.1f),
+                border = BorderStroke(1.dp, if (active) BrandGoldRich else SurfaceWhite.copy(alpha = 0.25f)),
+                modifier = Modifier.clickable { onSubcategorySelected(sub.id) }
+            ) {
+                Text(
+                    text = sub.label(language),
+                    fontSize = 11.5.sp,
+                    fontWeight = if (active) FontWeight.ExtraBold else FontWeight.Bold,
+                    color = if (active) BrandGreenDark else SurfaceWhite,
+                    maxLines = 1,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Empty state with one-tap radius expansion buttons: Expand to 3 km | Expand to 5 km | Show All.
+ */
+@Composable
+fun RadiusEmptyStateBox(
+    activeRadiusKm: Int?,
+    isServices: Boolean,
+    language: AppLanguage,
+    onExpandToKm: (Int) -> Unit,
+    onShowAll: () -> Unit,
+    showClearHint: Boolean = true,
+    modifier: Modifier = Modifier
+) {
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = modifier.fillMaxWidth().padding(vertical = 18.dp, horizontal = 8.dp)
+    ) {
+        Text(
+            text = if (activeRadiusKm != null) {
+                if (isServices) MtanavStrings.noServicesWithinKm(activeRadiusKm, language)
+                else MtanavStrings.noShopsWithinKm(activeRadiusKm, language)
+            } else {
+                MtanavStrings.noResults(language)
+            },
+            fontSize = 13.sp,
+            fontWeight = FontWeight.Bold,
+            color = SurfaceWhite,
+            textAlign = TextAlign.Center
+        )
+        Spacer(modifier = Modifier.height(4.dp))
+        Text(
+            text = MtanavStrings.noResultsHint(language),
+            fontSize = 11.5.sp,
+            color = SurfaceWhite.copy(alpha = 0.76f),
+            textAlign = TextAlign.Center
+        )
+        if (activeRadiusKm != null) {
+            Spacer(modifier = Modifier.height(10.dp))
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                if (activeRadiusKm < 3) {
+                    ExpandRadiusPill(label = MtanavStrings.expandToKm(3, language), onClick = { onExpandToKm(3) })
+                }
+                if (activeRadiusKm < 5) {
+                    ExpandRadiusPill(label = MtanavStrings.expandToKm(5, language), onClick = { onExpandToKm(5) })
+                }
+                ExpandRadiusPill(label = MtanavStrings.showAll(language), onClick = onShowAll)
+            }
+        } else if (showClearHint) {
+            Spacer(modifier = Modifier.height(10.dp))
+            Button(
+                onClick = onShowAll,
+                colors = ButtonDefaults.buttonColors(containerColor = BrandGold),
+                shape = RoundedCornerShape(8.dp)
+            ) {
+                Text(MtanavStrings.showAll(language), color = BrandGreenDark, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+            }
+        }
+    }
+}
+
+@Composable
+private fun ExpandRadiusPill(label: String, onClick: () -> Unit) {
+    Surface(
+        shape = RoundedCornerShape(999.dp),
+        color = BrandGold.copy(alpha = 0.16f),
+        border = BorderStroke(1.dp, BrandGold.copy(alpha = 0.75f)),
+        modifier = Modifier.clickable(onClick = onClick)
+    ) {
+        Text(
+            text = label,
+            fontSize = 10.5.sp,
+            fontWeight = FontWeight.ExtraBold,
+            color = BrandGold,
+            maxLines = 1,
+            modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp)
+        )
     }
 }
 

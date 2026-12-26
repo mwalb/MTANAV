@@ -19,7 +19,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -28,8 +31,7 @@ import kotlinx.coroutines.launch
 import tz.mtanav.model.*
 import tz.mtanav.network.MtanavRepository
 import tz.mtanav.theme.*
-import tz.mtanav.ui.components.LanguageTogglePill
-import tz.mtanav.ui.components.MtanavIcons
+import tz.mtanav.ui.components.*
 import tz.mtanav.ui.map.LocationNavigator
 import tz.mtanav.util.FormattingUtils
 
@@ -40,7 +42,8 @@ enum class CustomerSection {
     Messages,
     Saved,
     MyJobs,
-    Payments
+    EarnAndPayments,
+    Settings
 }
 
 enum class OrdersSubTab {
@@ -54,12 +57,18 @@ enum class SavedSubTab {
     Offers
 }
 
+enum class EarnPaymentsSubTab {
+    ReferralsAndWallet,
+    PaymentHistory
+}
+
 private fun sectionLabel(section: CustomerSection, language: AppLanguage): String = when (section) {
     CustomerSection.OrdersAndBookings -> MtanavStrings.tabOrdersBookings(language)
     CustomerSection.Messages -> MtanavStrings.tabMessages(language)
     CustomerSection.Saved -> MtanavStrings.tabSaved(language)
     CustomerSection.MyJobs -> MtanavStrings.tabMyJobs(language)
-    CustomerSection.Payments -> MtanavStrings.tabPayments(language)
+    CustomerSection.EarnAndPayments -> MtanavStrings.tabPayments(language)
+    CustomerSection.Settings -> MtanavStrings.tabSettings(language)
 }
 
 private fun sectionIcon(section: CustomerSection): ImageVector = when (section) {
@@ -67,14 +76,23 @@ private fun sectionIcon(section: CustomerSection): ImageVector = when (section) 
     CustomerSection.Messages -> MtanavIcons.Chat
     CustomerSection.Saved -> MtanavIcons.Bookmark
     CustomerSection.MyJobs -> MtanavIcons.Work
-    CustomerSection.Payments -> MtanavIcons.Monetization
+    CustomerSection.EarnAndPayments -> MtanavIcons.Monetization
+    CustomerSection.Settings -> MtanavIcons.Settings
 }
 
 private val LOCAL_PAYMENT_METHODS = listOf(
     "M-Pesa",
     "Mixx by Yas",
     "Airtel Money",
-    "Cash on Delivery"
+    "HaloPesa",
+    "Pay on Delivery"
+)
+
+private val WITHDRAWAL_PROVIDERS = listOf(
+    "M_PESA" to "M-Pesa",
+    "MIXX_BY_YAS" to "Mixx by Yas",
+    "AIRTEL_MONEY" to "Airtel Money",
+    "HALOPESA" to "HaloPesa"
 )
 
 private fun normalizePaymentMethod(raw: String?): String {
@@ -82,7 +100,11 @@ private fun normalizePaymentMethod(raw: String?): String {
     return when {
         value.contains("mixx") || value.contains("tigo") || value.contains("yas") -> "Mixx by Yas"
         value.contains("airtel") -> "Airtel Money"
-        value.contains("cash") || value.contains("cod") -> "Cash on Delivery"
+        value.contains("halo") -> "HaloPesa"
+        value.contains("azam") -> "AzamPesa"
+        value.contains("bank") -> "Bank"
+        value.contains("card") || value.contains("visa") || value.contains("master") -> "Card"
+        value.contains("cash") || value.contains("cod") || value.contains("delivery") -> "Pay on Delivery"
         value.contains("m-pesa") || value.contains("mpesa") || value.contains("mobile") -> "M-Pesa"
         else -> raw.trim().ifEmpty { "M-Pesa" }
     }
@@ -92,6 +114,9 @@ private fun paymentBadgeColors(method: String): Pair<Color, Color> = when (norma
     "M-Pesa" -> Color(0xFF1B8E4A).copy(alpha = 0.14f) to Color(0xFF136935)
     "Mixx by Yas" -> Color(0xFF1565C0).copy(alpha = 0.14f) to Color(0xFF0D47A1)
     "Airtel Money" -> Color(0xFFC62828).copy(alpha = 0.13f) to Color(0xFF9B1C1C)
+    "HaloPesa" -> Color(0xFFD97706).copy(alpha = 0.16f) to Color(0xFF92400E)
+    "AzamPesa" -> Color(0xFF0284C7).copy(alpha = 0.14f) to Color(0xFF0369A1)
+    "Bank", "Card" -> AuthPrimaryGreen.copy(alpha = 0.12f) to AuthPrimaryGreen
     else -> HighlightGold.copy(alpha = 0.22f) to Warning
 }
 
@@ -103,6 +128,7 @@ fun CustomerPortalScreen(
     initialSection: CustomerSection = CustomerSection.OrdersAndBookings,
     initialOrdersSubTab: OrdersSubTab = OrdersSubTab.Orders,
     initialSavedSubTab: SavedSubTab = SavedSubTab.Shops,
+    initialEarnSubTab: EarnPaymentsSubTab = EarnPaymentsSubTab.ReferralsAndWallet,
     targetConversationId: Long? = null,
     targetBusinessIdForMessage: Long? = null,
     onNavigateToPublicMap: () -> Unit,
@@ -117,6 +143,7 @@ fun CustomerPortalScreen(
     var activeSection by remember(initialSection) { mutableStateOf(initialSection) }
     var activeOrdersSubTab by remember(initialOrdersSubTab) { mutableStateOf(initialOrdersSubTab) }
     var activeSavedSubTab by remember(initialSavedSubTab) { mutableStateOf(initialSavedSubTab) }
+    var activeEarnSubTab by remember(initialEarnSubTab) { mutableStateOf(initialEarnSubTab) }
 
     var orders by remember { mutableStateOf<List<OrderDto>>(emptyList()) }
     var bookings by remember { mutableStateOf<List<BookingDto>>(emptyList()) }
@@ -341,11 +368,116 @@ fun CustomerPortalScreen(
                     onBrowseJobsClicked = onBrowseJobsClicked
                 )
 
-                CustomerSection.Payments -> CustomerPaymentsContent(
-                    orders = orders,
-                    bookings = bookings,
-                    language = language
-                )
+                CustomerSection.EarnAndPayments -> {
+                    SubTabBar(
+                        tabs = listOf(
+                            MtanavStrings.subTabReferralsWallet(language),
+                            MtanavStrings.subTabPaymentHistory(language)
+                        ),
+                        selectedIndex = activeEarnSubTab.ordinal,
+                        onSelect = { idx ->
+                            activeEarnSubTab = EarnPaymentsSubTab.entries[idx]
+                        }
+                    )
+
+                    Spacer(modifier = Modifier.height(14.dp))
+
+                    when (activeEarnSubTab) {
+                        EarnPaymentsSubTab.ReferralsAndWallet -> CustomerEarnWalletContent(
+                            repository = repository,
+                            locationNavigator = locationNavigator,
+                            language = language
+                        )
+
+                        EarnPaymentsSubTab.PaymentHistory -> CustomerPaymentsContent(
+                            repository = repository,
+                            orders = orders,
+                            bookings = bookings,
+                            language = language
+                        )
+                    }
+                }
+
+                CustomerSection.Settings -> {
+                    Column(verticalArrangement = Arrangement.spacedBy(14.dp), modifier = Modifier.fillMaxWidth()) {
+                        // Profile summary card
+                        Card(
+                            shape = RoundedCornerShape(14.dp),
+                            colors = CardDefaults.cardColors(containerColor = SurfaceWhite),
+                            border = BorderStroke(1.dp, Border),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Text(
+                                    text = if (language == AppLanguage.SW) "Taarifa za Akaunti" else "Account Profile",
+                                    fontSize = 15.sp,
+                                    fontWeight = FontWeight.Black,
+                                    color = AuthPrimaryGreen
+                                )
+                                Text(
+                                    text = repository.currentUser?.fullName ?: "Customer",
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = TextPrimary
+                                )
+                                repository.currentUser?.phoneNumber?.takeIf { it.isNotBlank() }?.let { phone ->
+                                    Text(text = phone, fontSize = 13.sp, color = TextSecondary)
+                                }
+                                repository.currentUser?.email?.takeIf { it.isNotBlank() }?.let { email ->
+                                    Text(text = email, fontSize = 12.5.sp, color = TextSecondary)
+                                }
+                            }
+                        }
+
+                        // Global Language Preference (SW | EN)
+                        Card(
+                            shape = RoundedCornerShape(14.dp),
+                            colors = CardDefaults.cardColors(containerColor = SurfaceWhite),
+                            border = BorderStroke(1.dp, Border),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                modifier = Modifier.fillMaxWidth().padding(18.dp)
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = MtanavStrings.languagePreference(language),
+                                        fontSize = 14.5.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = TextPrimary
+                                    )
+                                    Text(
+                                        text = if (language == AppLanguage.SW) {
+                                            "Mabadiliko ya lugha yatahifadhiwa kwa jukwaa zima."
+                                        } else {
+                                            "Your language choice applies across the entire MTANAV platform."
+                                        },
+                                        fontSize = 12.sp,
+                                        color = TextSecondary
+                                    )
+                                }
+                                Spacer(modifier = Modifier.width(12.dp))
+                                LanguageTogglePill(
+                                    language = language,
+                                    onLanguageChange = { MtanavLocale.current = it }
+                                )
+                            }
+                        }
+
+                        OutlinedButton(
+                            onClick = onLogoutClicked,
+                            border = BorderStroke(1.dp, ErrorRed),
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier.fillMaxWidth().height(44.dp)
+                        ) {
+                            Icon(MtanavIcons.ExitToApp, contentDescription = null, tint = ErrorRed, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(MtanavStrings.signOut(language), color = ErrorRed, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
             }
         }
     }
@@ -429,10 +561,6 @@ fun CustomerPortalScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            LanguageTogglePill(
-                                language = language,
-                                onLanguageChange = { MtanavLocale.current = it }
-                            )
                             IconButton(
                                 onClick = onLogoutClicked,
                                 modifier = Modifier.size(34.dp)
@@ -734,17 +862,12 @@ private fun CustomerSidebar(
 
         HorizontalDivider(color = Border, modifier = Modifier.padding(horizontal = 12.dp))
 
-        // Compact footer: Language toggle + Sign out
+        // Compact footer: Sign out (Language toggle lives inside Account Settings)
         Column(
             modifier = Modifier.padding(12.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            LanguageTogglePill(
-                language = language,
-                onLanguageChange = onLanguageChange
-            )
-
             TextButton(
                 onClick = onLogoutClicked,
                 modifier = Modifier.fillMaxWidth()
@@ -930,10 +1053,11 @@ private fun OrderBookingActionButtons(
     language: AppLanguage,
     onWhatsAppClick: () -> Unit,
     onCallClick: () -> Unit,
-    onNavigateClick: () -> Unit
+    onNavigateClick: () -> Unit,
+    onCancelClick: (() -> Unit)? = null
 ) {
     BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-        val isWide = maxWidth >= 520.dp
+        val isWide = maxWidth >= 560.dp
         if (isWide) {
             Row(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -978,6 +1102,20 @@ private fun OrderBookingActionButtons(
                     Spacer(modifier = Modifier.width(5.dp))
                     Text(navigateLabel, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = AuthPrimaryGreen, maxLines = 1)
                 }
+
+                if (onCancelClick != null) {
+                    OutlinedButton(
+                        onClick = onCancelClick,
+                        border = BorderStroke(1.dp, ErrorRed.copy(alpha = 0.45f)),
+                        shape = RoundedCornerShape(8.dp),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+                        modifier = Modifier.height(38.dp)
+                    ) {
+                        Icon(MtanavIcons.Close, contentDescription = null, tint = ErrorRed, modifier = Modifier.size(14.dp))
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(MtanavStrings.cancelAction(language), fontSize = 12.sp, fontWeight = FontWeight.Bold, color = ErrorRed, maxLines = 1)
+                    }
+                }
             }
         } else {
             Column(
@@ -1016,16 +1154,35 @@ private fun OrderBookingActionButtons(
                     }
                 }
 
-                OutlinedButton(
-                    onClick = onNavigateClick,
-                    border = BorderStroke(1.dp, AuthPrimaryGreen.copy(alpha = 0.4f)),
-                    shape = RoundedCornerShape(8.dp),
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
-                    modifier = Modifier.fillMaxWidth().height(38.dp)
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.fillMaxWidth()
                 ) {
-                    Icon(MtanavIcons.Navigation, contentDescription = null, tint = AuthPrimaryGreen, modifier = Modifier.size(15.dp))
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(navigateLabel, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = AuthPrimaryGreen, maxLines = 1)
+                    OutlinedButton(
+                        onClick = onNavigateClick,
+                        border = BorderStroke(1.dp, AuthPrimaryGreen.copy(alpha = 0.4f)),
+                        shape = RoundedCornerShape(8.dp),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                        modifier = Modifier.weight(1f).height(38.dp)
+                    ) {
+                        Icon(MtanavIcons.Navigation, contentDescription = null, tint = AuthPrimaryGreen, modifier = Modifier.size(15.dp))
+                        Spacer(modifier = Modifier.width(5.dp))
+                        Text(navigateLabel, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = AuthPrimaryGreen, maxLines = 1)
+                    }
+
+                    if (onCancelClick != null) {
+                        OutlinedButton(
+                            onClick = onCancelClick,
+                            border = BorderStroke(1.dp, ErrorRed.copy(alpha = 0.45f)),
+                            shape = RoundedCornerShape(8.dp),
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                            modifier = Modifier.height(38.dp)
+                        ) {
+                            Icon(MtanavIcons.Close, contentDescription = null, tint = ErrorRed, modifier = Modifier.size(14.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(MtanavStrings.cancelAction(language), fontSize = 12.sp, fontWeight = FontWeight.Bold, color = ErrorRed, maxLines = 1)
+                        }
+                    }
                 }
             }
         }
@@ -1062,11 +1219,38 @@ private fun CustomerOrdersContent(
         return
     }
 
+    var pendingCancelOrderId by remember { mutableStateOf<Long?>(null) }
+
+    pendingCancelOrderId?.let { orderId ->
+        AlertDialog(
+            onDismissRequest = { pendingCancelOrderId = null },
+            title = { Text(if (language == AppLanguage.SW) "Ghairi Oda #$orderId?" else "Cancel Order #$orderId?", fontWeight = FontWeight.Bold) },
+            text = { Text(if (language == AppLanguage.SW) "Una uhakika unataka kughairi oda hii?" else "Are you sure you want to cancel this order?") },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        pendingCancelOrderId = null
+                        onCancelOrder(orderId)
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = ErrorRed)
+                ) {
+                    Text(MtanavStrings.cancelAction(language), color = SurfaceWhite, fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingCancelOrderId = null }) {
+                    Text(if (language == AppLanguage.SW) "Hapana" else "Keep Order", color = AuthPrimaryGreen)
+                }
+            }
+        )
+    }
+
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         orders.forEach { ord ->
             val summary = ord.itemsSummary?.takeIf { it.isNotBlank() }
                 ?: MtanavStrings.itemsCount(ord.itemCount, language)
-            val isPending = ord.orderStatus.equals("PENDING", ignoreCase = true)
+            val statusUpper = ord.orderStatus.uppercase()
+            val canCancel = statusUpper == "PENDING" || statusUpper == "CONFIRMED" || statusUpper == "UPCOMING"
 
             Card(
                 shape = RoundedCornerShape(14.dp),
@@ -1102,7 +1286,7 @@ private fun CustomerOrdersContent(
                                 color = TextSecondary
                             )
                             Text(
-                                text = ord.createdAt,
+                                text = FormattingUtils.formatDateReadable(ord.createdAt, fallback = ord.createdAt),
                                 fontSize = 11.sp,
                                 color = TextSecondary
                             )
@@ -1121,32 +1305,11 @@ private fun CustomerOrdersContent(
                     Spacer(modifier = Modifier.height(10.dp))
 
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            StatusPill(ord.orderStatus)
-                            PaymentMethodBadge(ord.paymentMethod)
-                        }
-
-                        if (isPending) {
-                            TextButton(
-                                onClick = { onCancelOrder(ord.id) },
-                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
-                                modifier = Modifier.height(30.dp)
-                            ) {
-                                Text(
-                                    text = MtanavStrings.cancelAction(language),
-                                    color = ErrorRed,
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.SemiBold
-                                )
-                            }
-                        }
+                        StatusPill(ord.orderStatus)
+                        PaymentMethodBadge(ord.paymentMethod)
                     }
 
                     Spacer(modifier = Modifier.height(12.dp))
@@ -1156,7 +1319,9 @@ private fun CustomerOrdersContent(
                         language = language,
                         onWhatsAppClick = {
                             coroutineScope.launch {
-                                val phone = ord.businessPhone ?: repository.getBusinessPhone(ord.businessId) ?: "+255711000001"
+                                val phone = ord.businessPhone?.takeIf { it.isNotBlank() }
+                                    ?: repository.getBusinessPhone(ord.businessId)?.takeIf { it.isNotBlank() }
+                                    ?: return@launch
                                 locationNavigator.openWhatsApp(
                                     phoneNumber = phone,
                                     message = MtanavStrings.orderWhatsAppMessage(ord.id, ord.businessName, summary, language)
@@ -1165,7 +1330,9 @@ private fun CustomerOrdersContent(
                         },
                         onCallClick = {
                             coroutineScope.launch {
-                                val phone = ord.businessPhone ?: repository.getBusinessPhone(ord.businessId) ?: "+255711000001"
+                                val phone = ord.businessPhone?.takeIf { it.isNotBlank() }
+                                    ?: repository.getBusinessPhone(ord.businessId)?.takeIf { it.isNotBlank() }
+                                    ?: return@launch
                                 locationNavigator.openPhoneCall(phone)
                             }
                         },
@@ -1175,7 +1342,10 @@ private fun CustomerOrdersContent(
                                 longitude = ord.businessLongitude ?: 39.2778,
                                 businessName = ord.businessName
                             )
-                        }
+                        },
+                        onCancelClick = if (canCancel) {
+                            { pendingCancelOrderId = ord.id }
+                        } else null
                     )
                 }
             }
@@ -1209,10 +1379,47 @@ private fun CustomerBookingsContent(
         return
     }
 
+    var pendingCancelBookingId by remember { mutableStateOf<Long?>(null) }
+
+    pendingCancelBookingId?.let { bookingId ->
+        AlertDialog(
+            onDismissRequest = { pendingCancelBookingId = null },
+            title = {
+                Text(
+                    if (language == AppLanguage.SW) "Ghairi Miadi #$bookingId?" else "Cancel Booking #$bookingId?",
+                    fontWeight = FontWeight.Bold
+                )
+            },
+            text = {
+                Text(
+                    if (language == AppLanguage.SW) "Una uhakika unataka kughairi miadi hii?" else "Are you sure you want to cancel this booking?"
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        pendingCancelBookingId = null
+                        onCancelBooking(bookingId)
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = ErrorRed)
+                ) {
+                    Text(MtanavStrings.cancelAction(language), color = SurfaceWhite, fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingCancelBookingId = null }) {
+                    Text(if (language == AppLanguage.SW) "Hapana" else "Keep Booking", color = AuthPrimaryGreen)
+                }
+            }
+        )
+    }
+
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         bookings.forEach { book ->
-            val canCancel = book.bookingStatus.equals("UPCOMING", ignoreCase = true) ||
-                book.bookingStatus.equals("PENDING", ignoreCase = true)
+            val statusUpper = book.bookingStatus.uppercase()
+            val canCancel = statusUpper == "UPCOMING" ||
+                statusUpper == "PENDING" ||
+                statusUpper == "CONFIRMED"
 
             Card(
                 shape = RoundedCornerShape(14.dp),
@@ -1272,32 +1479,11 @@ private fun CustomerBookingsContent(
                     Spacer(modifier = Modifier.height(10.dp))
 
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            StatusPill(book.bookingStatus)
-                            PaymentMethodBadge(book.paymentMethod)
-                        }
-
-                        if (canCancel) {
-                            TextButton(
-                                onClick = { onCancelBooking(book.id) },
-                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
-                                modifier = Modifier.height(30.dp)
-                            ) {
-                                Text(
-                                    text = MtanavStrings.cancelAction(language),
-                                    color = ErrorRed,
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.SemiBold
-                                )
-                            }
-                        }
+                        StatusPill(book.bookingStatus)
+                        PaymentMethodBadge(book.paymentMethod)
                     }
 
                     Spacer(modifier = Modifier.height(12.dp))
@@ -1307,7 +1493,9 @@ private fun CustomerBookingsContent(
                         language = language,
                         onWhatsAppClick = {
                             coroutineScope.launch {
-                                val phone = book.businessPhone ?: repository.getBusinessPhone(book.businessId) ?: "+255711000004"
+                                val phone = book.businessPhone?.takeIf { it.isNotBlank() }
+                                    ?: repository.getBusinessPhone(book.businessId)?.takeIf { it.isNotBlank() }
+                                    ?: return@launch
                                 locationNavigator.openWhatsApp(
                                     phoneNumber = phone,
                                     message = MtanavStrings.bookingWhatsAppMessage(
@@ -1322,7 +1510,9 @@ private fun CustomerBookingsContent(
                         },
                         onCallClick = {
                             coroutineScope.launch {
-                                val phone = book.businessPhone ?: repository.getBusinessPhone(book.businessId) ?: "+255711000004"
+                                val phone = book.businessPhone?.takeIf { it.isNotBlank() }
+                                    ?: repository.getBusinessPhone(book.businessId)?.takeIf { it.isNotBlank() }
+                                    ?: return@launch
                                 locationNavigator.openPhoneCall(phone)
                             }
                         },
@@ -1332,7 +1522,10 @@ private fun CustomerBookingsContent(
                                 longitude = book.businessLongitude ?: 39.2450,
                                 businessName = book.businessName
                             )
-                        }
+                        },
+                        onCancelClick = if (canCancel) {
+                            { pendingCancelBookingId = book.id }
+                        } else null
                     )
                 }
             }
@@ -1349,7 +1542,7 @@ private fun CustomerCartContent(
     onOrderPlacedSuccess: () -> Unit
 ) {
     var deliveryOption by remember { mutableStateOf("DELIVERY") }
-    var deliveryAddress by remember { mutableStateOf("Kariakoo, Swahili Street, near Gerezani bus stop") }
+    var deliveryAddress by remember { mutableStateOf("") }
     var paymentMethod by remember { mutableStateOf("M-Pesa") }
     var isPlacing by remember { mutableStateOf(false) }
     val coroutineScope = rememberCoroutineScope()
@@ -1370,36 +1563,34 @@ private fun CustomerCartContent(
     @Composable
     fun PaymentMethodGrid(isWide: Boolean) {
         if (isWide) {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                LOCAL_PAYMENT_METHODS.forEach { method ->
-                    PaymentChoiceChip(
-                        label = method,
-                        selected = paymentMethod == method,
-                        onClick = { paymentMethod = method },
-                        modifier = Modifier.weight(1f)
-                    )
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                LOCAL_PAYMENT_METHODS.chunked(3).forEach { chunk ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                        chunk.forEach { method ->
+                            PaymentChoiceChip(
+                                label = method,
+                                selected = paymentMethod == method,
+                                onClick = { paymentMethod = method },
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                        repeat(3 - chunk.size) { Spacer(modifier = Modifier.weight(1f)) }
+                    }
                 }
             }
         } else {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                    LOCAL_PAYMENT_METHODS.take(2).forEach { method ->
-                        PaymentChoiceChip(
-                            label = method,
-                            selected = paymentMethod == method,
-                            onClick = { paymentMethod = method },
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                    LOCAL_PAYMENT_METHODS.drop(2).forEach { method ->
-                        PaymentChoiceChip(
-                            label = method,
-                            selected = paymentMethod == method,
-                            onClick = { paymentMethod = method },
-                            modifier = Modifier.weight(1f)
-                        )
+                LOCAL_PAYMENT_METHODS.chunked(2).forEach { chunk ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                        chunk.forEach { method ->
+                            PaymentChoiceChip(
+                                label = method,
+                                selected = paymentMethod == method,
+                                onClick = { paymentMethod = method },
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                        if (chunk.size == 1) Spacer(modifier = Modifier.weight(1f))
                     }
                 }
             }
@@ -1699,7 +1890,7 @@ private fun CustomerJobApplicationsContent(
                                 color = AuthPrimaryGreen
                             )
                             app.createdAt?.let {
-                                Text(text = it, fontSize = 11.sp, color = TextSecondary)
+                                Text(text = FormattingUtils.formatDateReadable(it, fallback = it), fontSize = 11.sp, color = TextSecondary)
                             }
                         }
 
@@ -1837,14 +2028,15 @@ private fun CustomerSavedShopsContent(
                         navigateLabel = MtanavStrings.viewShop(language),
                         language = language,
                         onWhatsAppClick = {
-                            val phone = shop.phone ?: "+255711000001"
+                            val phone = shop.phone?.takeIf { it.isNotBlank() } ?: return@OrderBookingActionButtons
                             locationNavigator.openWhatsApp(
                                 phoneNumber = phone,
                                 message = MtanavStrings.whatsappInquiryMessage(shop.name, null, language)
                             )
                         },
                         onCallClick = {
-                            locationNavigator.openPhoneCall(shop.phone ?: "+255711000001")
+                            val phone = shop.phone?.takeIf { it.isNotBlank() } ?: return@OrderBookingActionButtons
+                            locationNavigator.openPhoneCall(phone)
                         },
                         onNavigateClick = { onOpenShopClicked(shop.id) }
                     )
@@ -1958,6 +2150,406 @@ private fun CustomerSavedOffersContent(
 }
 
 // ==========================================
+// EARN & REFERRALS WALLET CONTENT
+// ==========================================
+
+@Composable
+private fun CustomerEarnWalletContent(
+    repository: MtanavRepository,
+    locationNavigator: LocationNavigator,
+    language: AppLanguage
+) {
+    val clipboard = LocalClipboardManager.current
+    val coroutineScope = rememberCoroutineScope()
+
+    var dashboard by remember { mutableStateOf<EarnDashboardDto?>(null) }
+    var destinations by remember { mutableStateOf<List<WithdrawalDestinationDto>>(emptyList()) }
+    var withdrawals by remember { mutableStateOf<List<WithdrawalRequestDto>>(emptyList()) }
+    var isLoading by remember { mutableStateOf(true) }
+    var isMutating by remember { mutableStateOf(false) }
+    var message by remember { mutableStateOf<String?>(null) }
+    var errorMsg by remember { mutableStateOf<String?>(null) }
+
+    var selectedProvider by remember { mutableStateOf("M_PESA") }
+    var payoutDigits by remember { mutableStateOf("") }
+    var holderName by remember { mutableStateOf(repository.currentUser?.fullName ?: "") }
+    var selectedDestId by remember { mutableStateOf<Long?>(null) }
+    var withdrawAmountText by remember { mutableStateOf("") }
+
+    fun loadAll() {
+        coroutineScope.launch {
+            isLoading = true
+            errorMsg = null
+            try {
+                dashboard = repository.getEarnDashboard()
+                destinations = repository.getWithdrawalDestinations()
+                withdrawals = repository.getWithdrawals()
+                if (selectedDestId == null) {
+                    selectedDestId = destinations.firstOrNull { it.isDefault }?.id ?: destinations.firstOrNull()?.id
+                }
+            } catch (e: Throwable) {
+                errorMsg = e.message ?: MtanavStrings.failedToLoad(language)
+            } finally {
+                isLoading = false
+            }
+        }
+    }
+
+    LaunchedEffect(Unit) { loadAll() }
+
+    if (isLoading && dashboard == null) {
+        Box(modifier = Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) {
+            CircularProgressIndicator(color = AuthPrimaryGreen, modifier = Modifier.size(28.dp))
+        }
+        return
+    }
+
+    val dash = dashboard ?: EarnDashboardDto()
+
+    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        message?.let { msg ->
+            Surface(shape = RoundedCornerShape(10.dp), color = SuccessGreen.copy(alpha = 0.12f), modifier = Modifier.fillMaxWidth()) {
+                Text(msg, color = SuccessGreen, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(12.dp))
+            }
+        }
+        errorMsg?.let { err ->
+            Surface(shape = RoundedCornerShape(10.dp), color = ErrorRed.copy(alpha = 0.1f), modifier = Modifier.fillMaxWidth()) {
+                Text(err, color = ErrorRed, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(12.dp))
+            }
+        }
+
+        // Real Wallet Balance Card
+        Card(
+            shape = RoundedCornerShape(16.dp),
+            colors = CardDefaults.cardColors(containerColor = AuthPrimaryGreen),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    text = if (language == AppLanguage.SW) "Salio la Pochi" else "Wallet Balance",
+                    fontSize = 12.sp,
+                    color = SurfaceWhite.copy(alpha = 0.8f),
+                    fontWeight = FontWeight.SemiBold
+                )
+                Text(
+                    text = FormattingUtils.formatTsh(dash.availableBalance),
+                    fontSize = 26.sp,
+                    fontWeight = FontWeight.Black,
+                    color = HighlightGold
+                )
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(if (language == AppLanguage.SW) "Inasubiri" else "Pending", fontSize = 11.sp, color = SurfaceWhite.copy(alpha = 0.72f))
+                        Text(FormattingUtils.formatTsh(dash.pendingEarnings), fontSize = 13.sp, fontWeight = FontWeight.Bold, color = SurfaceWhite)
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(if (language == AppLanguage.SW) "Jumla" else "Total Earned", fontSize = 11.sp, color = SurfaceWhite.copy(alpha = 0.72f))
+                        Text(FormattingUtils.formatTsh(dash.totalEarned), fontSize = 13.sp, fontWeight = FontWeight.Bold, color = SurfaceWhite)
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(if (language == AppLanguage.SW) "Ubadilishaji" else "Conversion", fontSize = 11.sp, color = SurfaceWhite.copy(alpha = 0.72f))
+                        Text(dash.conversionRate, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = HighlightGold)
+                    }
+                }
+            }
+        }
+
+        // Referral Links Card
+        Card(
+            shape = RoundedCornerShape(14.dp),
+            colors = CardDefaults.cardColors(containerColor = SurfaceWhite),
+            border = BorderStroke(1.dp, Border),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = if (language == AppLanguage.SW) "Viungo vya Rufaa" else "Referral Links",
+                        fontSize = 14.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = AuthPrimaryGreen
+                    )
+                    Button(
+                        onClick = {
+                            coroutineScope.launch {
+                                isMutating = true
+                                errorMsg = null
+                                try {
+                                    repository.createReferralLink("GENERAL", null)
+                                    message = if (language == AppLanguage.SW) "Kiungo kimeundwa!" else "Referral link created!"
+                                    loadAll()
+                                } catch (e: Throwable) {
+                                    errorMsg = e.message ?: MtanavStrings.failedToLoad(language)
+                                } finally {
+                                    isMutating = false
+                                }
+                            }
+                        },
+                        enabled = !isMutating,
+                        colors = ButtonDefaults.buttonColors(containerColor = HighlightGold, contentColor = AuthPrimaryGreen),
+                        shape = RoundedCornerShape(8.dp),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                    ) {
+                        Icon(MtanavIcons.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(if (language == AppLanguage.SW) "Unda Kiungo" else "Create Link", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
+
+                if (dash.referralLinks.isEmpty()) {
+                    Text(
+                        text = if (language == AppLanguage.SW) {
+                            "Unda kiungo chako cha rufaa na ushiriki WhatsApp kupata kamisheni."
+                        } else {
+                            "Create a referral link and share on WhatsApp to start earning commissions."
+                        },
+                        fontSize = 12.5.sp,
+                        color = TextSecondary
+                    )
+                } else {
+                    dash.referralLinks.forEach { link ->
+                        val shareUrl = "https://mtanav-3.fly.dev/?ref=${link.code}"
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = AppBackground,
+                            border = BorderStroke(1.dp, Border),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(link.code, fontSize = 13.5.sp, fontWeight = FontWeight.Black, color = AuthPrimaryGreen)
+                                    Text(
+                                        "${link.clicksCount} clicks • ${link.conversionsCount} sales",
+                                        fontSize = 11.sp,
+                                        color = TextSecondary,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                }
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    OutlinedButton(
+                                        onClick = {
+                                            clipboard.setText(AnnotatedString(shareUrl))
+                                            message = if (language == AppLanguage.SW) "Kiungo kimenakiliwa!" else "Link copied!"
+                                        },
+                                        shape = RoundedCornerShape(8.dp),
+                                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                                        modifier = Modifier.height(32.dp)
+                                    ) {
+                                        Icon(MtanavIcons.ContentCopy, contentDescription = null, modifier = Modifier.size(14.dp), tint = AuthPrimaryGreen)
+                                        Spacer(modifier = Modifier.width(4.dp))
+                                        Text(if (language == AppLanguage.SW) "Nakili" else "Copy", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = AuthPrimaryGreen)
+                                    }
+                                    Button(
+                                        onClick = {
+                                            val msg = if (language == AppLanguage.SW) {
+                                                "Tafuta maduka na huduma karibu nawe kwenye MTANAV: $shareUrl"
+                                            } else {
+                                                "Discover shops & services near you on MTANAV: $shareUrl"
+                                            }
+                                            locationNavigator.openWhatsApp("", msg)
+                                        },
+                                        colors = ButtonDefaults.buttonColors(containerColor = WhatsAppBrandGreen),
+                                        shape = RoundedCornerShape(8.dp),
+                                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                                        modifier = Modifier.height(32.dp)
+                                    ) {
+                                        Icon(MtanavIcons.Share, contentDescription = null, modifier = Modifier.size(14.dp), tint = SurfaceWhite)
+                                        Spacer(modifier = Modifier.width(4.dp))
+                                        Text("WhatsApp", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = SurfaceWhite)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Withdrawal Destinations & Request Card
+        Card(
+            shape = RoundedCornerShape(14.dp),
+            colors = CardDefaults.cardColors(containerColor = SurfaceWhite),
+            border = BorderStroke(1.dp, Border),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    text = if (language == AppLanguage.SW) "Toa Pesa (Mobile Money)" else "Withdraw to Mobile Money",
+                    fontSize = 14.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = AuthPrimaryGreen
+                )
+
+                if (destinations.isNotEmpty()) {
+                    destinations.forEach { dest ->
+                        val selected = selectedDestId == dest.id
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = if (selected) PrimaryLight else AppBackground,
+                            border = BorderStroke(if (selected) 2.dp else 1.dp, if (selected) AuthPrimaryGreen else Border),
+                            modifier = Modifier.fillMaxWidth().clickable { selectedDestId = dest.id }
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(12.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column {
+                                    Text(dest.accountHolderName, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
+                                    Text(dest.accountNumber, fontSize = 12.sp, color = TextSecondary)
+                                }
+                                PaymentMethodBadge(dest.providerName)
+                            }
+                        }
+                    }
+
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        AuthCompactTextField(
+                            value = withdrawAmountText,
+                            onValueChange = { withdrawAmountText = it.filter { ch -> ch.isDigit() || ch == '.' } },
+                            placeholder = if (language == AppLanguage.SW) "Kiasi (TSh)" else "Amount (TSh)",
+                            keyboardType = KeyboardType.Number,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Button(
+                            onClick = {
+                                val destId = selectedDestId ?: return@Button
+                                val amount = withdrawAmountText.toDoubleOrNull() ?: 0.0
+                                if (amount <= 0 || amount > dash.availableBalance) {
+                                    errorMsg = if (language == AppLanguage.SW) {
+                                        "Weka kiasi halali kisichozidi salio lako."
+                                    } else {
+                                        "Enter a valid amount up to your available balance."
+                                    }
+                                    return@Button
+                                }
+                                coroutineScope.launch {
+                                    isMutating = true
+                                    errorMsg = null
+                                    try {
+                                        repository.requestWithdrawal(destId, amount)
+                                        withdrawAmountText = ""
+                                        message = if (language == AppLanguage.SW) "Ombi la kutoa pesa limetumwa." else "Withdrawal request submitted."
+                                        loadAll()
+                                    } catch (e: Throwable) {
+                                        errorMsg = e.message ?: MtanavStrings.failedToLoad(language)
+                                    } finally {
+                                        isMutating = false
+                                    }
+                                }
+                            },
+                            enabled = !isMutating && selectedDestId != null && withdrawAmountText.isNotBlank(),
+                            colors = ButtonDefaults.buttonColors(containerColor = AuthPrimaryGreen),
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier.height(48.dp)
+                        ) {
+                            Text(if (language == AppLanguage.SW) "Toa Pesa" else "Withdraw", fontWeight = FontWeight.Bold, color = SurfaceWhite)
+                        }
+                    }
+                    HorizontalDivider(color = Border, modifier = Modifier.padding(vertical = 4.dp))
+                }
+
+                Text(
+                    text = if (language == AppLanguage.SW) "Ongeza Namba ya Malipo" else "Add Payout Number",
+                    fontSize = 12.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = TextPrimary
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    WITHDRAWAL_PROVIDERS.forEach { (code, label) ->
+                        val active = selectedProvider == code
+                        FilterChip(
+                            selected = active,
+                            onClick = { selectedProvider = code },
+                            label = { Text(label, fontSize = 12.sp, fontWeight = FontWeight.SemiBold) }
+                        )
+                    }
+                }
+                TzPhoneNumberField(
+                    localDigits = payoutDigits,
+                    onLocalDigitsChange = { payoutDigits = it }
+                )
+                AuthCompactTextField(
+                    value = holderName,
+                    onValueChange = { holderName = it },
+                    placeholder = if (language == AppLanguage.SW) "Jina lililosajiliwa kwenye simu" else "Registered account holder name"
+                )
+                AuthPrimaryButton(
+                    text = if (language == AppLanguage.SW) "Hifadhi Namba ya Malipo" else "Save Payout Number",
+                    enabled = isTzPhoneValid(payoutDigits) && holderName.isNotBlank(),
+                    isLoading = isMutating,
+                    onClick = {
+                        coroutineScope.launch {
+                            isMutating = true
+                            errorMsg = null
+                            try {
+                                val saved = repository.addWithdrawalDestination(
+                                    providerName = selectedProvider,
+                                    accountNumber = toE164TzPhone(payoutDigits),
+                                    accountHolderName = holderName.trim()
+                                )
+                                selectedDestId = saved.id
+                                payoutDigits = ""
+                                message = if (language == AppLanguage.SW) "Namba imehifadhiwa." else "Payout number saved."
+                                loadAll()
+                            } catch (e: Throwable) {
+                                errorMsg = e.message ?: MtanavStrings.failedToLoad(language)
+                            } finally {
+                                isMutating = false
+                            }
+                        }
+                    }
+                )
+            }
+        }
+
+        if (withdrawals.isNotEmpty()) {
+            Text(
+                text = if (language == AppLanguage.SW) "Historia ya Kutoa Pesa" else "Withdrawal History",
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Bold,
+                color = AuthPrimaryGreen
+            )
+            withdrawals.forEach { w ->
+                Card(
+                    shape = RoundedCornerShape(12.dp),
+                    colors = CardDefaults.cardColors(containerColor = SurfaceWhite),
+                    border = BorderStroke(1.dp, Border),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(14.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column {
+                            Text("Withdrawal #${w.id}", fontSize = 13.5.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
+                            w.createdAt?.let {
+                                Text(FormattingUtils.formatDateReadable(it, fallback = it), fontSize = 11.sp, color = TextSecondary)
+                            }
+                            Spacer(modifier = Modifier.height(4.dp))
+                            StatusPill(w.status)
+                        }
+                        Text(FormattingUtils.formatTsh(w.amount), fontSize = 14.sp, fontWeight = FontWeight.Black, color = AuthPrimaryGreen)
+                    }
+                }
+            }
+        }
+    }
+}
+
+// ==========================================
 // PAYMENTS CONTENT (LOCAL & TRANSPARENT)
 // ==========================================
 
@@ -1974,38 +2566,87 @@ private data class CustomerTransactionRow(
 
 @Composable
 private fun CustomerPaymentsContent(
+    repository: MtanavRepository,
     orders: List<OrderDto>,
     bookings: List<BookingDto>,
     language: AppLanguage
 ) {
-    val transactions = remember(orders, bookings, language) {
-        val orderRows = orders.map { ord ->
+    var apiPayments by remember { mutableStateOf<List<PaymentDto>>(emptyList()) }
+    var withdrawals by remember { mutableStateOf<List<WithdrawalRequestDto>>(emptyList()) }
+    var destinations by remember { mutableStateOf<List<WithdrawalDestinationDto>>(emptyList()) }
+
+    LaunchedEffect(Unit) {
+        try {
+            apiPayments = repository.getMyPayments()
+        } catch (_: Throwable) {}
+        try {
+            withdrawals = repository.getWithdrawals()
+        } catch (_: Throwable) {}
+        try {
+            destinations = repository.getWithdrawalDestinations()
+        } catch (_: Throwable) {}
+    }
+
+    val transactions = remember(orders, bookings, apiPayments, withdrawals, destinations, language) {
+        val paidOrderIds = apiPayments.mapNotNull { it.orderId }.toSet()
+        val paidBookingIds = apiPayments.mapNotNull { it.bookingId }.toSet()
+
+        val paymentRows = apiPayments.map { p ->
+            CustomerTransactionRow(
+                id = "pay-${p.id}",
+                title = p.transactionReference?.takeIf { it.isNotBlank() } ?: "Payment #${p.id}",
+                subtitle = when {
+                    p.orderId != null -> "Order #${p.orderId}"
+                    p.bookingId != null -> "Booking #${p.bookingId}"
+                    else -> p.paymentStatus
+                },
+                dateTime = FormattingUtils.formatDateReadable(p.createdAt ?: "", fallback = p.createdAt ?: ""),
+                amount = p.amount,
+                paymentMethod = normalizePaymentMethod(p.paymentMethod),
+                isBooking = p.bookingId != null,
+                isCancelled = p.paymentStatus.equals("CANCELLED", ignoreCase = true) || p.paymentStatus.equals("FAILED", ignoreCase = true)
+            )
+        }
+        val orderRows = orders.filterNot { it.id in paidOrderIds }.map { ord ->
             val summary = ord.itemsSummary?.takeIf { it.isNotBlank() }
                 ?: MtanavStrings.itemsCount(ord.itemCount, language)
             CustomerTransactionRow(
                 id = "ord-${ord.id}",
                 title = ord.businessName,
                 subtitle = "Order #${ord.id} • $summary",
-                dateTime = ord.createdAt,
+                dateTime = FormattingUtils.formatDateReadable(ord.createdAt, fallback = ord.createdAt),
                 amount = ord.totalAmount,
                 paymentMethod = normalizePaymentMethod(ord.paymentMethod),
                 isBooking = false,
                 isCancelled = ord.orderStatus.equals("CANCELLED", ignoreCase = true)
             )
         }
-        val bookingRows = bookings.map { book ->
+        val bookingRows = bookings.filterNot { it.id in paidBookingIds }.map { book ->
             CustomerTransactionRow(
                 id = "book-${book.id}",
                 title = book.businessName,
                 subtitle = book.serviceName,
-                dateTime = "${book.bookingDate} • ${book.bookingTime}",
+                dateTime = FormattingUtils.formatDateReadable(book.bookingDate, fallback = "${book.bookingDate} • ${book.bookingTime}"),
                 amount = book.price,
                 paymentMethod = normalizePaymentMethod(book.paymentMethod),
                 isBooking = true,
                 isCancelled = book.bookingStatus.equals("CANCELLED", ignoreCase = true)
             )
         }
-        (orderRows + bookingRows).sortedByDescending { it.dateTime }
+        val withdrawalRows = withdrawals.map { w ->
+            val destProvider = destinations.firstOrNull { it.id == w.destinationId }?.providerName
+            CustomerTransactionRow(
+                id = "wd-${w.id}",
+                title = if (language == AppLanguage.SW) "Kutoa Pesa #${w.id}" else "Withdrawal #${w.id}",
+                subtitle = w.status,
+                dateTime = FormattingUtils.formatDateReadable(w.createdAt ?: "", fallback = w.createdAt ?: ""),
+                amount = w.amount,
+                paymentMethod = normalizePaymentMethod(destProvider),
+                isBooking = false,
+                isCancelled = w.status.equals("FAILED", ignoreCase = true) || w.status.equals("REJECTED", ignoreCase = true)
+            )
+        }
+        (paymentRows + orderRows + bookingRows + withdrawalRows).sortedByDescending { it.dateTime }
     }
 
     val activeTransactions = transactions.filter { !it.isCancelled }

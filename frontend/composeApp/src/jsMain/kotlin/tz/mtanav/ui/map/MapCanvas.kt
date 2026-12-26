@@ -32,6 +32,12 @@ actual fun MapCanvas(
     userLocation: Pair<Double, Double>?,
     activeListingMode: String,
     focusRequestTick: Int,
+    cameraTarget: Triple<Double, Double, Float>?,
+    cameraTargetTick: Int,
+    autoFitBusinesses: Boolean,
+    fitBoundsTick: Int,
+    onLocationPermissionGranted: () -> Unit,
+    initialFocusBusinessId: Long?,
     modifier: Modifier
 ) {
     var loadState by remember { mutableStateOf<MapLoadState>(MapLoadState.Loading) }
@@ -59,7 +65,8 @@ actual fun MapCanvas(
             onJobsClicked = onOpenJobsRequested,
             onEarnClicked = onOpenEarnRequested,
             onAuthClicked = onAuthRequested,
-            initialAuthState = authState
+            initialAuthState = authState,
+            initialFocusBusinessId = initialFocusBusinessId
         )
     }
 
@@ -113,8 +120,6 @@ actual fun MapCanvas(
     }
 
     LaunchedEffect(businesses, loadState) {
-        // Once the HTML UI (mtanav-ui.js) is running it owns the markers (category / search / filter results).
-        // Ignore the Compose-side load so it can never overwrite what the user is looking at.
         val uiOwnsMarkers = js("window.mtanavUiOwnsMarkers === true") as Boolean
         if (loadState is MapLoadState.Success && !uiOwnsMarkers) {
             mapController.showBusinesses(businesses)
@@ -124,6 +129,12 @@ actual fun MapCanvas(
     LaunchedEffect(selectedBusiness, loadState) {
         if (loadState is MapLoadState.Success && selectedBusiness != null) {
             mapController.focusBusiness(selectedBusiness)
+        }
+    }
+
+    LaunchedEffect(initialFocusBusinessId, loadState) {
+        if (loadState is MapLoadState.Success && initialFocusBusinessId != null) {
+            mapController.focusBusinessOnMap(initialFocusBusinessId)
         }
     }
 }

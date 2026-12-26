@@ -50,6 +50,9 @@ public class Booking {
     @Column(nullable = false, precision = 12, scale = 2)
     private BigDecimal price;
 
+    @Column(name = "payment_method", length = 50)
+    private String paymentMethod;
+
     @Column(columnDefinition = "TEXT")
     private String notes;
 

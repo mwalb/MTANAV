@@ -26,4 +26,10 @@ mtanav:
   photo:
     free-limit: 5
     price-per-extra: 10.0
+  otp:
+    expose-dev-code: ${MTANAV_OTP_EXPOSE_DEV_CODE:true}
+    webhook-url: ${MTANAV_OTP_WEBHOOK_URL:}
+  google:
+    client-id: ${MTANAV_GOOGLE_CLIENT_ID:}
+    allow-dev-fallback: ${MTANAV_GOOGLE_ALLOW_DEV_FALLBACK:true}
 

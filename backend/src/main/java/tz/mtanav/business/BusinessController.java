@@ -6,12 +6,13 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 import tz.mtanav.common.ApiResponse;
-
 import tz.mtanav.product.BusinessProductDto;
 import tz.mtanav.product.ProductService;
+import tz.mtanav.product.UpsertBusinessProductRequest;
 import tz.mtanav.security.UserPrincipal;
 import tz.mtanav.service.BusinessServiceDto;
 import tz.mtanav.service.ServiceService;
+import tz.mtanav.service.UpsertBusinessServiceRequest;
 
 import java.util.List;
 
@@ -46,11 +47,12 @@ public class BusinessController {
             @RequestParam(required = false) String sort,
             @RequestParam(required = false) List<String> keywords,
             @RequestParam(required = false) String type,
-            @RequestParam(required = false) String category) {
+            @RequestParam(required = false) String category,
+            @RequestParam(required = false) String subcategory) {
         return ResponseEntity.ok(ApiResponse.success(businessService.getMapBusinesses(
                 productId, serviceId, query, minPrice, maxPrice, minRating, maxDistanceKm, userLat, userLng,
                 region, district, area, verifiedOnly, inStockOnly, freeOnly, hasPromotions, availableNow, sort,
-                keywords, type, category)));
+                keywords, type, category, subcategory)));
     }
 
     @GetMapping("/{id}")
@@ -63,9 +65,73 @@ public class BusinessController {
         return ResponseEntity.ok(ApiResponse.success(productService.getBusinessProducts(id)));
     }
 
+    @PostMapping("/{id}/products")
+    public ResponseEntity<ApiResponse<BusinessProductDto>> createBusinessProduct(
+            @AuthenticationPrincipal UserPrincipal user,
+            @PathVariable Long id,
+            @Valid @RequestBody UpsertBusinessProductRequest request) {
+        return ResponseEntity.ok(ApiResponse.success(
+                productService.createBusinessProduct(user.getId(), id, request),
+                "Product added successfully"
+        ));
+    }
+
+    @PutMapping("/{id}/products/{businessProductId}")
+    public ResponseEntity<ApiResponse<BusinessProductDto>> updateBusinessProduct(
+            @AuthenticationPrincipal UserPrincipal user,
+            @PathVariable Long id,
+            @PathVariable Long businessProductId,
+            @RequestBody UpsertBusinessProductRequest request) {
+        return ResponseEntity.ok(ApiResponse.success(
+                productService.updateBusinessProduct(user.getId(), id, businessProductId, request),
+                "Product updated successfully"
+        ));
+    }
+
+    @DeleteMapping("/{id}/products/{businessProductId}")
+    public ResponseEntity<ApiResponse<Void>> deleteBusinessProduct(
+            @AuthenticationPrincipal UserPrincipal user,
+            @PathVariable Long id,
+            @PathVariable Long businessProductId) {
+        productService.deleteBusinessProduct(user.getId(), id, businessProductId);
+        return ResponseEntity.ok(ApiResponse.success(null, "Product removed successfully"));
+    }
+
     @GetMapping("/{id}/services")
     public ResponseEntity<ApiResponse<List<BusinessServiceDto>>> getBusinessServices(@PathVariable Long id) {
         return ResponseEntity.ok(ApiResponse.success(serviceService.getBusinessServices(id)));
+    }
+
+    @PostMapping("/{id}/services")
+    public ResponseEntity<ApiResponse<BusinessServiceDto>> createBusinessService(
+            @AuthenticationPrincipal UserPrincipal user,
+            @PathVariable Long id,
+            @Valid @RequestBody UpsertBusinessServiceRequest request) {
+        return ResponseEntity.ok(ApiResponse.success(
+                serviceService.createBusinessService(user.getId(), id, request),
+                "Service added successfully"
+        ));
+    }
+
+    @PutMapping("/{id}/services/{businessServiceId}")
+    public ResponseEntity<ApiResponse<BusinessServiceDto>> updateBusinessService(
+            @AuthenticationPrincipal UserPrincipal user,
+            @PathVariable Long id,
+            @PathVariable Long businessServiceId,
+            @RequestBody UpsertBusinessServiceRequest request) {
+        return ResponseEntity.ok(ApiResponse.success(
+                serviceService.updateBusinessService(user.getId(), id, businessServiceId, request),
+                "Service updated successfully"
+        ));
+    }
+
+    @DeleteMapping("/{id}/services/{businessServiceId}")
+    public ResponseEntity<ApiResponse<Void>> deleteBusinessService(
+            @AuthenticationPrincipal UserPrincipal user,
+            @PathVariable Long id,
+            @PathVariable Long businessServiceId) {
+        serviceService.deleteBusinessService(user.getId(), id, businessServiceId);
+        return ResponseEntity.ok(ApiResponse.success(null, "Service removed successfully"));
     }
 
     @GetMapping("/owner")
@@ -86,6 +152,25 @@ public class BusinessController {
             @PathVariable Long id,
             @RequestBody CreateBusinessRequest request) {
         return ResponseEntity.ok(ApiResponse.success(businessService.updateBusinessProfile(user.getId(), id, request), "Business updated successfully"));
+    }
+
+    @PostMapping("/{id}/verification")
+    public ResponseEntity<ApiResponse<BusinessDto>> submitVerification(
+            @AuthenticationPrincipal UserPrincipal user,
+            @PathVariable Long id,
+            @RequestBody BusinessVerificationRequest request) {
+        return ResponseEntity.ok(ApiResponse.success(
+                businessService.submitVerification(user.getId(), id, request),
+                "Verification submitted for review"
+        ));
+    }
+
+    @PostMapping("/{id}/track")
+    public ResponseEntity<ApiResponse<Void>> trackEvent(
+            @PathVariable Long id,
+            @RequestParam String event) {
+        businessService.trackEvent(id, event);
+        return ResponseEntity.ok(ApiResponse.success(null, "Tracked"));
     }
 
     @GetMapping("/{id}/photo-usage")

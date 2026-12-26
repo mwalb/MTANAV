@@ -14,31 +14,48 @@ public interface BusinessRepository extends JpaRepository<Business, Long> {
 
     List<Business> findByVerificationStatus(VerificationStatus status);
 
-    // Filter Businesses selling a specific product ID (ONLY returning businesses selling that product)
-    @Query("SELECT DISTINCT bp.business FROM BusinessProduct bp WHERE bp.product.id = :productId AND bp.availabilityStatus = 'IN_STOCK' AND bp.business.verificationStatus = 'VERIFIED'")
+    @Query("SELECT b FROM Business b WHERE b.verificationStatus NOT IN ('SUSPENDED', 'REJECTED')")
+    List<Business> findAllPubliclyVisible();
+
+    // Filter Businesses selling a specific product ID (includes UNVERIFIED/PENDING so new shops are never hidden)
+    @Query("SELECT DISTINCT bp.business FROM BusinessProduct bp " +
+           "WHERE bp.product.id = :productId " +
+           "  AND bp.business.verificationStatus NOT IN ('SUSPENDED', 'REJECTED')")
     List<Business> findBusinessesSellingProduct(@Param("productId") Long productId);
 
-    // Filter Businesses selling product matching name (e.g. Spoon)
-    @Query("SELECT DISTINCT bp.business FROM BusinessProduct bp WHERE LOWER(bp.product.name) = LOWER(:productName) AND bp.availabilityStatus = 'IN_STOCK' AND bp.business.verificationStatus = 'VERIFIED'")
+    @Query("SELECT DISTINCT bp.business FROM BusinessProduct bp " +
+           "WHERE LOWER(bp.product.name) = LOWER(:productName) " +
+           "  AND bp.business.verificationStatus NOT IN ('SUSPENDED', 'REJECTED')")
     List<Business> findBusinessesSellingProductName(@Param("productName") String productName);
 
     // Filter Businesses providing a specific service ID
-    @Query("SELECT DISTINCT bs.business FROM BusinessServiceEntity bs WHERE bs.service.id = :serviceId AND bs.available = true AND bs.business.verificationStatus = 'VERIFIED'")
+    @Query("SELECT DISTINCT bs.business FROM BusinessServiceEntity bs " +
+           "WHERE bs.service.id = :serviceId " +
+           "  AND bs.available = true " +
+           "  AND bs.business.verificationStatus NOT IN ('SUSPENDED', 'REJECTED')")
     List<Business> findBusinessesProvidingService(@Param("serviceId") Long serviceId);
 
-    // Filter Businesses providing service matching name
-    @Query("SELECT DISTINCT bs.business FROM BusinessServiceEntity bs WHERE LOWER(bs.service.name) = LOWER(:serviceName) AND bs.available = true AND bs.business.verificationStatus = 'VERIFIED'")
+    @Query("SELECT DISTINCT bs.business FROM BusinessServiceEntity bs " +
+           "WHERE LOWER(bs.service.name) = LOWER(:serviceName) " +
+           "  AND bs.available = true " +
+           "  AND bs.business.verificationStatus NOT IN ('SUSPENDED', 'REJECTED')")
     List<Business> findBusinessesProvidingServiceName(@Param("serviceName") String serviceName);
 
-    // General text search for businesses, products, or services
+    // General text search across businesses, products, services, descriptions, categories and subcategories
     @Query("SELECT DISTINCT b FROM Business b " +
            "LEFT JOIN BusinessProduct bp ON bp.business.id = b.id " +
            "LEFT JOIN bp.product p " +
            "LEFT JOIN BusinessServiceEntity bs ON bs.business.id = b.id " +
            "LEFT JOIN bs.service s " +
            "WHERE (LOWER(b.name) LIKE LOWER(CONCAT('%', :query, '%')) " +
-           "   OR LOWER(p.name) LIKE LOWER(CONCAT('%', :query, '%')) " +
-           "   OR LOWER(s.name) LIKE LOWER(CONCAT('%', :query, '%'))) " +
-           "  AND b.verificationStatus = 'VERIFIED'")
+           "   OR LOWER(COALESCE(b.description, '')) LIKE LOWER(CONCAT('%', :query, '%')) " +
+           "   OR LOWER(COALESCE(b.address, '')) LIKE LOWER(CONCAT('%', :query, '%')) " +
+           "   OR LOWER(COALESCE(p.name, '')) LIKE LOWER(CONCAT('%', :query, '%')) " +
+           "   OR LOWER(COALESCE(bp.category, '')) LIKE LOWER(CONCAT('%', :query, '%')) " +
+           "   OR LOWER(COALESCE(bp.subcategory, '')) LIKE LOWER(CONCAT('%', :query, '%')) " +
+           "   OR LOWER(COALESCE(s.name, '')) LIKE LOWER(CONCAT('%', :query, '%')) " +
+           "   OR LOWER(COALESCE(bs.category, '')) LIKE LOWER(CONCAT('%', :query, '%')) " +
+           "   OR LOWER(COALESCE(bs.subcategory, '')) LIKE LOWER(CONCAT('%', :query, '%'))) " +
+           "  AND b.verificationStatus NOT IN ('SUSPENDED', 'REJECTED')")
     List<Business> searchBusinesses(@Param("query") String query);
 }

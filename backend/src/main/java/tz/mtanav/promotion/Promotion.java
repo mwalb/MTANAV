@@ -45,7 +45,7 @@ public class Promotion {
     @Column(name = "offer_type", nullable = false)
     private String offerType = "DISCOUNT"; // DISCOUNT, BOGO, FLASH_SALE, SPECIAL_OFFER
 
-    @Column(name = "image_url")
+    @Column(name = "image_url", columnDefinition = "TEXT")
     private String imageUrl;
 
     @Column(name = "start_date", nullable = false)

@@ -15,10 +15,18 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.launch
+import tz.mtanav.model.AppLanguage
+import tz.mtanav.model.BusinessDto
 import tz.mtanav.model.BusinessProductDto
 import tz.mtanav.model.CartItem
+import tz.mtanav.model.MtanavLocale
+import tz.mtanav.model.MtanavStrings
 import tz.mtanav.model.ProductVariantDto
+import tz.mtanav.network.MtanavRepository
 import tz.mtanav.theme.*
+import tz.mtanav.ui.components.AppImage
+import tz.mtanav.ui.components.LanguageTogglePill
 import tz.mtanav.ui.components.MtanavIcons
 import tz.mtanav.ui.map.LocationNavigator
 import tz.mtanav.util.FormattingUtils
@@ -30,10 +38,26 @@ fun ProductDetailsScreen(
     onBackClicked: () -> Unit,
     onAddToCartClicked: (CartItem) -> Unit,
     onMessageShopClicked: (Long, String) -> Unit = { _, _ -> },
+    repository: MtanavRepository? = null,
     modifier: Modifier = Modifier
 ) {
+    val language = MtanavLocale.current
+    val coroutineScope = rememberCoroutineScope()
+    var business by remember { mutableStateOf<BusinessDto?>(null) }
     var selectedVariant by remember { mutableStateOf<ProductVariantDto?>(product.variants.firstOrNull()) }
     var quantity by remember { mutableStateOf(1) }
+
+    LaunchedEffect(product.businessId, repository) {
+        if (repository != null) {
+            business = repository.getBusiness(product.businessId)
+            repository.trackBusinessEvent(product.businessId, "VIEW")
+        }
+    }
+
+    val shopPhone = business?.phone?.takeIf { it.isNotBlank() } ?: ""
+    val shopLat = business?.latitude ?: -6.8182
+    val shopLng = business?.longitude ?: 39.2778
+    val isVerified = business?.verificationStatus == "VERIFIED"
 
     val currentPrice = selectedVariant?.price ?: product.salePrice ?: product.price
     val totalAmount = currentPrice * quantity
@@ -74,7 +98,13 @@ fun ProductDetailsScreen(
                         Icon(MtanavIcons.ArrowBack, contentDescription = "Back", tint = SurfaceWhite)
                     }
                     Spacer(modifier = Modifier.width(12.dp))
-                    Text("Product Details", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = SurfaceWhite)
+                    Text(
+                        if (language == AppLanguage.SW) "Maelezo ya Bidhaa" else "Product Details",
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = SurfaceWhite,
+                        modifier = Modifier.weight(1f)
+                    )
                 }
             }
 
@@ -105,7 +135,8 @@ fun ProductDetailsScreen(
                                 product = product,
                                 iconKey = iconKey,
                                 currentPrice = currentPrice,
-                                selectedVariant = selectedVariant
+                                selectedVariant = selectedVariant,
+                                isVerified = isVerified
                             )
 
                             VariantsSelectorCard(
@@ -116,10 +147,18 @@ fun ProductDetailsScreen(
 
                             DirectMerchantActionsCard(
                                 product = product,
+                                shopPhone = shopPhone,
+                                shopLat = shopLat,
+                                shopLng = shopLng,
                                 selectedVariant = selectedVariant,
                                 quantity = quantity,
                                 totalAmount = totalAmount,
                                 locationNavigator = locationNavigator,
+                                onWhatsAppLead = {
+                                    if (repository != null) {
+                                        coroutineScope.launch { repository.trackBusinessEvent(product.businessId, "WHATSAPP_LEAD") }
+                                    }
+                                },
                                 onMessageShopClicked = onMessageShopClicked
                             )
                         }
@@ -135,7 +174,20 @@ fun ProductDetailsScreen(
                                 currentPrice = currentPrice,
                                 quantity = quantity,
                                 totalAmount = totalAmount,
+                                isNegotiable = product.isNegotiable,
+                                shopPhone = shopPhone,
+                                language = language,
                                 onQuantityChange = { quantity = it },
+                                onMakeOfferClick = {
+                                    if (shopPhone.isNotBlank()) {
+                                        if (repository != null) {
+                                            coroutineScope.launch { repository.trackBusinessEvent(product.businessId, "WHATSAPP_LEAD") }
+                                        }
+                                        val variantStr = selectedVariant?.let { " (${it.name})" } ?: ""
+                                        val offerMsg = "Hello ${product.businessName}, I would like to make an offer for $quantity x ${product.productName}$variantStr (Listed: ${FormattingUtils.formatTsh(totalAmount)}) via MTANAV."
+                                        locationNavigator.openWhatsApp(shopPhone, offerMsg)
+                                    }
+                                },
                                 onAddToCartClicked = {
                                     val cartItem = CartItem(
                                         businessProductId = product.id,
@@ -172,7 +224,8 @@ fun ProductDetailsScreen(
                                         product = product,
                                         iconKey = iconKey,
                                         currentPrice = currentPrice,
-                                        selectedVariant = selectedVariant
+                                        selectedVariant = selectedVariant,
+                                        isVerified = isVerified
                                     )
 
                                     VariantsSelectorCard(
@@ -183,10 +236,18 @@ fun ProductDetailsScreen(
 
                                     DirectMerchantActionsCard(
                                         product = product,
+                                        shopPhone = shopPhone,
+                                        shopLat = shopLat,
+                                        shopLng = shopLng,
                                         selectedVariant = selectedVariant,
                                         quantity = quantity,
                                         totalAmount = totalAmount,
                                         locationNavigator = locationNavigator,
+                                        onWhatsAppLead = {
+                                            if (repository != null) {
+                                                coroutineScope.launch { repository.trackBusinessEvent(product.businessId, "WHATSAPP_LEAD") }
+                                            }
+                                        },
                                         onMessageShopClicked = onMessageShopClicked
                                     )
                                 }
@@ -252,33 +313,68 @@ fun ProductDetailsScreen(
                                         )
                                     }
 
-                                    Button(
-                                        onClick = {
-                                            val cartItem = CartItem(
-                                                businessProductId = product.id,
-                                                businessId = product.businessId,
-                                                businessName = product.businessName,
-                                                productName = product.productName,
-                                                variantId = selectedVariant?.id,
-                                                variantName = selectedVariant?.name,
-                                                unitPrice = currentPrice,
-                                                quantity = quantity
-                                            )
-                                            onAddToCartClicked(cartItem)
-                                        },
-                                        colors = ButtonDefaults.buttonColors(containerColor = Primary),
-                                        shape = RoundedCornerShape(10.dp),
-                                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp)
-                                    ) {
-                                        Row(verticalAlignment = Alignment.CenterVertically) {
-                                            Icon(
-                                                imageVector = MtanavIcons.ShoppingCart,
-                                                contentDescription = null,
-                                                tint = SurfaceWhite,
-                                                modifier = Modifier.size(16.dp)
-                                            )
-                                            Spacer(modifier = Modifier.width(6.dp))
-                                            Text("ADD TO CART", fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                                    if (product.isNegotiable) {
+                                        Button(
+                                            onClick = {
+                                                if (shopPhone.isNotBlank()) {
+                                                    if (repository != null) {
+                                                        coroutineScope.launch { repository.trackBusinessEvent(product.businessId, "WHATSAPP_LEAD") }
+                                                    }
+                                                    val variantStr = selectedVariant?.let { " (${it.name})" } ?: ""
+                                                    val offerMsg = "Hello ${product.businessName}, I would like to make an offer for $quantity x ${product.productName}$variantStr (Listed: ${FormattingUtils.formatTsh(totalAmount)}) via MTANAV."
+                                                    locationNavigator.openWhatsApp(shopPhone, offerMsg)
+                                                }
+                                            },
+                                            enabled = shopPhone.isNotBlank(),
+                                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF25D366)),
+                                            shape = RoundedCornerShape(10.dp),
+                                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp)
+                                        ) {
+                                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                                Icon(
+                                                    imageVector = MtanavIcons.Chat,
+                                                    contentDescription = null,
+                                                    tint = SurfaceWhite,
+                                                    modifier = Modifier.size(16.dp)
+                                                )
+                                                Spacer(modifier = Modifier.width(6.dp))
+                                                Text(
+                                                    text = MtanavStrings.makeOfferWhatsApp(language),
+                                                    fontWeight = FontWeight.Bold,
+                                                    fontSize = 11.5.sp,
+                                                    color = SurfaceWhite
+                                                )
+                                            }
+                                        }
+                                    } else {
+                                        Button(
+                                            onClick = {
+                                                val cartItem = CartItem(
+                                                    businessProductId = product.id,
+                                                    businessId = product.businessId,
+                                                    businessName = product.businessName,
+                                                    productName = product.productName,
+                                                    variantId = selectedVariant?.id,
+                                                    variantName = selectedVariant?.name,
+                                                    unitPrice = currentPrice,
+                                                    quantity = quantity
+                                                )
+                                                onAddToCartClicked(cartItem)
+                                            },
+                                            colors = ButtonDefaults.buttonColors(containerColor = Primary),
+                                            shape = RoundedCornerShape(10.dp),
+                                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp)
+                                        ) {
+                                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                                Icon(
+                                                    imageVector = MtanavIcons.ShoppingCart,
+                                                    contentDescription = null,
+                                                    tint = SurfaceWhite,
+                                                    modifier = Modifier.size(16.dp)
+                                                )
+                                                Spacer(modifier = Modifier.width(6.dp))
+                                                Text(MtanavStrings.orderNow(language), fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                                            }
                                         }
                                     }
                                 }
@@ -296,7 +392,8 @@ private fun ProductMainCard(
     product: BusinessProductDto,
     iconKey: String,
     currentPrice: Double,
-    selectedVariant: ProductVariantDto?
+    selectedVariant: ProductVariantDto?,
+    isVerified: Boolean = false
 ) {
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -305,18 +402,28 @@ private fun ProductMainCard(
         elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
     ) {
         Column(modifier = Modifier.padding(20.dp)) {
-            Surface(
-                shape = RoundedCornerShape(14.dp),
-                color = PrimaryLight,
-                modifier = Modifier.size(80.dp)
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        imageVector = MtanavIcons.getVectorForCategoryOrEmoji(iconKey),
-                        contentDescription = null,
-                        tint = PrimaryDark,
-                        modifier = Modifier.size(44.dp)
-                    )
+            if (!product.imageUrl.isNullOrBlank()) {
+                AppImage(
+                    imageUrl = product.imageUrl,
+                    fallbackIcon = "",
+                    categoryType = "PRODUCT",
+                    modifier = Modifier.fillMaxWidth().height(200.dp),
+                    shape = RoundedCornerShape(14.dp)
+                )
+            } else {
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = PrimaryLight,
+                    modifier = Modifier.size(80.dp)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = MtanavIcons.getVectorForCategoryOrEmoji(iconKey),
+                            contentDescription = null,
+                            tint = PrimaryDark,
+                            modifier = Modifier.size(44.dp)
+                        )
+                    }
                 }
             }
 
@@ -329,15 +436,29 @@ private fun ProductMainCard(
                 modifier = Modifier.padding(vertical = 4.dp)
             ) {
                 Text("Sold by ${product.businessName}", fontSize = 13.sp, color = TextSecondary, fontWeight = FontWeight.Medium)
-                Spacer(modifier = Modifier.width(6.dp))
-                Surface(shape = RoundedCornerShape(4.dp), color = Action) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                    ) {
-                        Icon(MtanavIcons.CheckCircle, contentDescription = null, tint = SurfaceWhite, modifier = Modifier.size(11.dp))
-                        Spacer(modifier = Modifier.width(3.dp))
-                        Text("VERIFIED", fontSize = 9.sp, fontWeight = FontWeight.Bold, color = SurfaceWhite)
+                if (isVerified) {
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Surface(shape = RoundedCornerShape(4.dp), color = Action) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                        ) {
+                            Icon(MtanavIcons.CheckCircle, contentDescription = null, tint = SurfaceWhite, modifier = Modifier.size(11.dp))
+                            Spacer(modifier = Modifier.width(3.dp))
+                            Text(MtanavStrings.verifiedBadge(), fontSize = 9.sp, fontWeight = FontWeight.Bold, color = SurfaceWhite)
+                        }
+                    }
+                }
+                if (product.isNegotiable) {
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Surface(shape = RoundedCornerShape(4.dp), color = HighlightGold.copy(alpha = 0.22f)) {
+                        Text(
+                            text = "Negotiable (Maelewano)",
+                            fontSize = 9.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Warning,
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                        )
                     }
                 }
             }
@@ -489,14 +610,22 @@ private fun VariantsSelectorCard(
 @Composable
 private fun DirectMerchantActionsCard(
     product: BusinessProductDto,
+    shopPhone: String,
+    shopLat: Double,
+    shopLng: Double,
     selectedVariant: ProductVariantDto?,
     quantity: Int,
     totalAmount: Double,
     locationNavigator: LocationNavigator,
+    onWhatsAppLead: () -> Unit,
     onMessageShopClicked: (Long, String) -> Unit
 ) {
     val variantStr = selectedVariant?.let { " (${it.name})" } ?: ""
-    val msg = "Hello ${product.businessName}, I am inquiring about $quantity x ${product.productName}$variantStr (Total: ${FormattingUtils.formatTsh(totalAmount)}) via MTANAV."
+    val msg = if (product.isNegotiable) {
+        "Hello ${product.businessName}, I would like to make an offer for $quantity x ${product.productName}$variantStr (Listed: ${FormattingUtils.formatTsh(totalAmount)}) via MTANAV."
+    } else {
+        "Hello ${product.businessName}, I am inquiring about $quantity x ${product.productName}$variantStr (Total: ${FormattingUtils.formatTsh(totalAmount)}) via MTANAV."
+    }
 
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -512,28 +641,32 @@ private fun DirectMerchantActionsCard(
             ) {
                 Button(
                     onClick = {
-                        locationNavigator.openWhatsApp("+255700000000", msg)
+                        if (shopPhone.isNotBlank()) {
+                            onWhatsAppLead()
+                            locationNavigator.openWhatsApp(shopPhone, msg)
+                        }
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = ActionTeal),
+                    enabled = shopPhone.isNotBlank(),
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF25D366)),
                     shape = RoundedCornerShape(8.dp),
                     modifier = Modifier.weight(1f),
                     contentPadding = PaddingValues(vertical = 10.dp)
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(
-                            imageVector = tz.mtanav.ui.components.MtanavIcons.Phone,
+                            imageVector = MtanavIcons.Chat,
                             contentDescription = null,
                             tint = SurfaceWhite,
                             modifier = Modifier.size(14.dp)
                         )
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text("WHATSAPP", fontSize = 10.5.sp, fontWeight = FontWeight.Bold)
+                        Text(if (product.isNegotiable) "OFFER" else "WHATSAPP", fontSize = 10.5.sp, fontWeight = FontWeight.Bold)
                     }
                 }
 
                 Button(
                     onClick = {
-                        locationNavigator.launchGoogleMapsNavigation(-6.8182, 39.2778, product.businessName)
+                        locationNavigator.launchGoogleMapsNavigation(shopLat, shopLng, product.businessName)
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = HighlightGold),
                     shape = RoundedCornerShape(8.dp),
@@ -541,7 +674,9 @@ private fun DirectMerchantActionsCard(
                     contentPadding = PaddingValues(vertical = 10.dp)
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("🧭 NAVIGATE", fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = PrimaryDeepBlue)
+                        Icon(MtanavIcons.Navigation, contentDescription = null, tint = PrimaryDeepBlue, modifier = Modifier.size(14.dp))
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text("NAVIGATE", fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = PrimaryDeepBlue)
                     }
                 }
 
@@ -555,7 +690,9 @@ private fun DirectMerchantActionsCard(
                     contentPadding = PaddingValues(vertical = 10.dp)
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("✉️ MESSAGE", fontSize = 10.5.sp, fontWeight = FontWeight.Bold)
+                        Icon(MtanavIcons.Email, contentDescription = null, tint = SurfaceWhite, modifier = Modifier.size(14.dp))
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text("MESSAGE", fontSize = 10.5.sp, fontWeight = FontWeight.Bold)
                     }
                 }
             }
@@ -568,7 +705,11 @@ private fun OrderPurchaseCard(
     currentPrice: Double,
     quantity: Int,
     totalAmount: Double,
+    isNegotiable: Boolean = false,
+    shopPhone: String = "",
+    language: AppLanguage = MtanavLocale.current,
     onQuantityChange: (Int) -> Unit,
+    onMakeOfferClick: () -> Unit = {},
     onAddToCartClicked: () -> Unit
 ) {
     Card(
@@ -654,23 +795,51 @@ private fun OrderPurchaseCard(
                 )
             }
 
-            Button(
-                onClick = onAddToCartClicked,
-                colors = ButtonDefaults.buttonColors(containerColor = Primary),
-                shape = RoundedCornerShape(10.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(48.dp)
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(
-                        imageVector = MtanavIcons.ShoppingCart,
-                        contentDescription = null,
-                        tint = SurfaceWhite,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text("ADD TO CART", fontWeight = FontWeight.Bold, fontSize = 13.sp)
+            if (isNegotiable) {
+                Button(
+                    onClick = onMakeOfferClick,
+                    enabled = shopPhone.isNotBlank(),
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF25D366)),
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp)
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            imageVector = MtanavIcons.Chat,
+                            contentDescription = null,
+                            tint = SurfaceWhite,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = MtanavStrings.makeOfferWhatsApp(language),
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 12.5.sp,
+                            color = SurfaceWhite
+                        )
+                    }
+                }
+            } else {
+                Button(
+                    onClick = onAddToCartClicked,
+                    colors = ButtonDefaults.buttonColors(containerColor = Primary),
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp)
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            imageVector = MtanavIcons.ShoppingCart,
+                            contentDescription = null,
+                            tint = SurfaceWhite,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(MtanavStrings.orderNow(language), fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                    }
                 }
             }
         }

@@ -16,6 +16,16 @@ public class JobDto {
     private Long posterId;
     private Long businessId;
     private String businessName;
+    private Boolean businessVerified;
+    private String businessVerificationStatus;
+    private String businessPhone;
+    private Double businessLatitude;
+    private Double businessLongitude;
+    private String businessAddress;
+    private Boolean allowDirectContact;
+    private Boolean isUrgent;
+    private Boolean startsToday;
+    private Boolean expired;
     private String employmentType;
     private String payType;
     private BigDecimal payAmountMin;
@@ -62,6 +72,36 @@ public class JobDto {
 
     public String getBusinessName() { return businessName; }
     public void setBusinessName(String businessName) { this.businessName = businessName; }
+
+    public Boolean getBusinessVerified() { return businessVerified; }
+    public void setBusinessVerified(Boolean businessVerified) { this.businessVerified = businessVerified; }
+
+    public String getBusinessVerificationStatus() { return businessVerificationStatus; }
+    public void setBusinessVerificationStatus(String businessVerificationStatus) { this.businessVerificationStatus = businessVerificationStatus; }
+
+    public String getBusinessPhone() { return businessPhone; }
+    public void setBusinessPhone(String businessPhone) { this.businessPhone = businessPhone; }
+
+    public Double getBusinessLatitude() { return businessLatitude; }
+    public void setBusinessLatitude(Double businessLatitude) { this.businessLatitude = businessLatitude; }
+
+    public Double getBusinessLongitude() { return businessLongitude; }
+    public void setBusinessLongitude(Double businessLongitude) { this.businessLongitude = businessLongitude; }
+
+    public String getBusinessAddress() { return businessAddress; }
+    public void setBusinessAddress(String businessAddress) { this.businessAddress = businessAddress; }
+
+    public Boolean getAllowDirectContact() { return allowDirectContact; }
+    public void setAllowDirectContact(Boolean allowDirectContact) { this.allowDirectContact = allowDirectContact; }
+
+    public Boolean getIsUrgent() { return isUrgent; }
+    public void setIsUrgent(Boolean isUrgent) { this.isUrgent = isUrgent; }
+
+    public Boolean getStartsToday() { return startsToday; }
+    public void setStartsToday(Boolean startsToday) { this.startsToday = startsToday; }
+
+    public Boolean getExpired() { return expired; }
+    public void setExpired(Boolean expired) { this.expired = expired; }
 
     public String getEmploymentType() { return employmentType; }
     public void setEmploymentType(String employmentType) { this.employmentType = employmentType; }

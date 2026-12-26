@@ -22,4 +22,8 @@ public class BusinessServiceDto {
     private BigDecimal price;
     private Integer durationMinutes;
     private boolean available;
+    private boolean isNegotiable;
+    private String category;
+    private String subcategory;
+    private String imageUrl;
 }

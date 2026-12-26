@@ -30,28 +30,33 @@ private const val MTANAV_MAP_STYLE_JSON = """
     "stylers": [{ "visibility": "off" }]
   },
   {
+    "featureType": "poi.medical",
+    "stylers": [{ "visibility": "off" }]
+  },
+  {
+    "featureType": "poi.school",
+    "stylers": [{ "visibility": "off" }]
+  },
+  {
     "featureType": "poi.attraction",
     "stylers": [{ "visibility": "off" }]
   },
   {
+    "featureType": "poi.sports_complex",
+    "stylers": [{ "visibility": "off" }]
+  },
+  {
+    "featureType": "poi.park",
+    "elementType": "labels.icon",
+    "stylers": [{ "visibility": "off" }]
+  },
+  {
     "featureType": "poi.place_of_worship",
-    "stylers": [{ "visibility": "on" }, { "saturation": -100 }, { "lightness": 15 }]
-  },
-  {
-    "featureType": "poi.medical",
-    "stylers": [{ "visibility": "on" }, { "saturation": -100 }, { "lightness": 15 }]
-  },
-  {
-    "featureType": "poi.school",
-    "stylers": [{ "visibility": "on" }, { "saturation": -100 }, { "lightness": 15 }]
-  },
-  {
-    "featureType": "poi.government",
-    "stylers": [{ "visibility": "on" }, { "saturation": -100 }, { "lightness": 15 }]
+    "stylers": [{ "visibility": "on" }, { "saturation": -100 }, { "lightness": 20 }]
   },
   {
     "featureType": "transit.station",
-    "stylers": [{ "visibility": "on" }, { "saturation": -80 }, { "lightness": 10 }]
+    "stylers": [{ "visibility": "on" }, { "saturation": -90 }, { "lightness": 15 }]
   },
   {
     "featureType": "landscape",
@@ -92,7 +97,7 @@ class AndroidNativeMapController(
     private var userDotIcon: BitmapDescriptor? = null
 
     private val serviceCategoryIds = setOf(
-        "financial", "garage", "salon", "repair", "delivery", "homelaundry", "printing", "health"
+        "health", "garage", "salon", "repair", "financial", "delivery", "homelaundry", "printing", "fundi", "education"
     )
 
     fun setActiveListingMode(mode: String) {
@@ -301,7 +306,7 @@ class AndroidNativeMapController(
                     val badge = if (business?.verified == true) "  ✓" else ""
                     text = "${business?.name ?: marker.title ?: ""}$badge"
                     textSize = 14f
-                    setTextColor(Color.parseColor("#124E4A"))
+                    setTextColor(Color.parseColor("#0F4C3A"))
                     setTypeface(null, android.graphics.Typeface.BOLD)
                 }
                 layout.addView(titleView)
@@ -327,7 +332,7 @@ class AndroidNativeMapController(
                     val itemView = TextView(context).apply {
                         text = "$itemName$priceSuffix"
                         textSize = 11.5f
-                        setTextColor(Color.parseColor("#176B65"))
+                        setTextColor(Color.parseColor("#16614B"))
                         setTypeface(null, android.graphics.Typeface.BOLD)
                     }
                     layout.addView(itemView)
@@ -341,7 +346,7 @@ class AndroidNativeMapController(
             val business = markerMap[marker] ?: return@setOnMarkerClickListener true
             updateMarkerSelectionVisual(business.id)
             onBusinessSelected(business)
-            marker.showInfoWindow()
+            // Compose MapMarkerPopupCard renders the rich interactive popup with WhatsApp/Call/Navigate/View Shop
             true
         }
 
@@ -374,6 +379,10 @@ class AndroidNativeMapController(
     }
 
     override fun showBusinesses(businesses: List<MapBusiness>) {
+        showBusinesses(businesses, autoFit = false)
+    }
+
+    fun showBusinesses(businesses: List<MapBusiness>, autoFit: Boolean) {
         clearMarkers()
 
         val validBusinesses = businesses.filter { it.hasValidCoordinates() }
@@ -403,13 +412,15 @@ class AndroidNativeMapController(
 
         ApiConfig.log("MAP_ANDROID", "MAP MARKERS ADDED: ${validBusinesses.size}")
 
-        if (validBusinesses.size == 1) {
-            val single = validBusinesses.first()
-            map.animateCamera(CameraUpdateFactory.newLatLngZoom(LatLng(single.latitude, single.longitude), 15f))
-        } else {
-            val bounds = builder.build()
-            map.animateCamera(CameraUpdateFactory.newLatLngBounds(bounds, 100))
-            ApiConfig.log("MAP_ANDROID", "MAP FIT BOUNDS")
+        if (autoFit) {
+            if (validBusinesses.size == 1) {
+                val single = validBusinesses.first()
+                map.animateCamera(CameraUpdateFactory.newLatLngZoom(LatLng(single.latitude, single.longitude), 15f))
+            } else {
+                val bounds = builder.build()
+                map.animateCamera(CameraUpdateFactory.newLatLngBounds(bounds, 100))
+                ApiConfig.log("MAP_ANDROID", "MAP FIT BOUNDS")
+            }
         }
     }
 

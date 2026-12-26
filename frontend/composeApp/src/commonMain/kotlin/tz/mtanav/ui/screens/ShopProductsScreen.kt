@@ -18,13 +18,18 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.launch
+import tz.mtanav.model.AppLanguage
 import tz.mtanav.model.BusinessDto
 import tz.mtanav.model.BusinessProductDto
 import tz.mtanav.model.BusinessServiceDto
+import tz.mtanav.model.MtanavLocale
+import tz.mtanav.model.MtanavStrings
 import tz.mtanav.model.ProductVariantDto
 import tz.mtanav.network.MtanavRepository
 import tz.mtanav.theme.*
 import tz.mtanav.ui.components.AppThumbnail
+import tz.mtanav.ui.components.LanguageTogglePill
 import tz.mtanav.ui.components.MtanavIcons
 import tz.mtanav.ui.map.LocationNavigator
 
@@ -68,6 +73,8 @@ fun ShopProductsScreen(
     onMessageShopOwnerClicked: (Long) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
+    val language = MtanavLocale.current
+    val coroutineScope = rememberCoroutineScope()
     var allProducts by remember { mutableStateOf<List<BusinessProductDto>>(emptyList()) }
     var allServices by remember { mutableStateOf<List<BusinessServiceDto>>(emptyList()) }
     var businessInfo by remember { mutableStateOf<BusinessDto?>(null) }
@@ -76,9 +83,9 @@ fun ShopProductsScreen(
     LaunchedEffect(businessId) {
         allProducts = repository.getBusinessProducts(businessId)
         allServices = repository.getBusinessServices(businessId)
-        val myBusinesses = repository.getMyBusinesses()
-        businessInfo = myBusinesses.firstOrNull { it.id == businessId }
-            ?: repository.getAdminBusinesses().firstOrNull { it.id == businessId }
+        businessInfo = repository.getBusiness(businessId)
+            ?: repository.getMyBusinesses().firstOrNull { it.id == businessId }
+        repository.trackBusinessEvent(businessId, "VIEW")
     }
 
     val displayedProducts = if (selectedProductId != null && !showAllProducts) {
@@ -100,12 +107,12 @@ fun ShopProductsScreen(
     val shopBuilding = businessInfo?.let {
         listOfNotNull(it.buildingName, it.floor?.let { f -> "Floor $f" }, it.shopNumber?.let { s -> "Shop $s" }).joinToString(", ")
     } ?: "Kariakoo Commercial Complex, Shop A-12"
-    val shopPhone = businessInfo?.phone ?: "+255711000001"
+    val shopPhone = businessInfo?.phone ?: ""
     val shopLat = businessInfo?.latitude ?: -6.8182
     val shopLng = businessInfo?.longitude ?: 39.2778
-    val rating = businessInfo?.rating ?: 4.8
-    val reviewCount = businessInfo?.reviewCount ?: 42
-    val isVerified = businessInfo?.verificationStatus == "VERIFIED" || businessId == 1L || businessId == 2L || businessId == 4L
+    val rating = businessInfo?.rating ?: 0.0
+    val reviewCount = businessInfo?.reviewCount ?: 0
+    val isVerified = businessInfo?.verificationStatus == "VERIFIED"
     val supportsDelivery = businessInfo?.supportsDelivery ?: true
     val supportsPickup = businessInfo?.supportsPickup ?: true
 
@@ -146,13 +153,19 @@ fun ShopProductsScreen(
                                     shape = RoundedCornerShape(4.dp),
                                     color = Action
                                 ) {
-                                    Text(
-                                        text = "VERIFIED ✓",
-                                        fontSize = 9.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = SurfaceWhite,
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
                                         modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                                    )
+                                    ) {
+                                        Icon(MtanavIcons.CheckCircle, contentDescription = null, tint = SurfaceWhite, modifier = Modifier.size(11.dp))
+                                        Spacer(modifier = Modifier.width(3.dp))
+                                        Text(
+                                            text = MtanavStrings.verifiedBadge(language),
+                                            fontSize = 9.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = SurfaceWhite
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -177,7 +190,7 @@ fun ShopProductsScreen(
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text("★", fontSize = 12.sp, color = HighlightGold)
+                            Icon(MtanavIcons.Star, contentDescription = null, tint = HighlightGold, modifier = Modifier.size(13.dp))
                             Spacer(modifier = Modifier.width(4.dp))
                             Text("$rating ($reviewCount)", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = SurfaceWhite)
                         }
@@ -274,7 +287,7 @@ fun ShopProductsScreen(
                                 ) {
                                     tz.mtanav.ui.components.AppImage(
                                         imageUrl = storefrontPhotoUrl,
-                                        fallbackIcon = "🏪",
+                                        fallbackIcon = "",
                                         categoryType = "BUSINESS",
                                         modifier = Modifier.fillMaxSize()
                                     )
@@ -301,7 +314,14 @@ fun ShopProductsScreen(
                                             shape = RoundedCornerShape(6.dp),
                                             color = Action.copy(alpha = 0.12f)
                                         ) {
-                                            Text("🚚 Delivery Available", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Action, modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp))
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                            ) {
+                                                Icon(MtanavIcons.LocalShipping, contentDescription = null, tint = Action, modifier = Modifier.size(13.dp))
+                                                Spacer(modifier = Modifier.width(4.dp))
+                                                Text(if (language == AppLanguage.SW) "Usafirishaji" else "Delivery", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Action)
+                                            }
                                         }
                                     }
                                     if (supportsPickup) {
@@ -309,7 +329,14 @@ fun ShopProductsScreen(
                                             shape = RoundedCornerShape(6.dp),
                                             color = Primary.copy(alpha = 0.12f)
                                         ) {
-                                            Text("🏪 Store Pickup", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Primary, modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp))
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                            ) {
+                                                Icon(MtanavIcons.Store, contentDescription = null, tint = Primary, modifier = Modifier.size(13.dp))
+                                                Spacer(modifier = Modifier.width(4.dp))
+                                                Text(if (language == AppLanguage.SW) "Kuchukua Dukani" else "Store Pickup", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Primary)
+                                            }
                                         }
                                     }
                                 }
@@ -341,28 +368,37 @@ fun ShopProductsScreen(
                                     }
 
                                     Button(
-                                        onClick = { locationNavigator.openPhoneCall(shopPhone) },
+                                        onClick = { if (shopPhone.isNotBlank()) locationNavigator.openPhoneCall(shopPhone) },
+                                        enabled = shopPhone.isNotBlank(),
                                         colors = ButtonDefaults.buttonColors(containerColor = PrimaryDeepBlue),
                                         shape = RoundedCornerShape(10.dp),
                                         modifier = Modifier.fillMaxWidth()
                                     ) {
-                                        Text("📞 CALL SHOP OWNER ($shopPhone)", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            Icon(MtanavIcons.Phone, contentDescription = null, tint = SurfaceWhite, modifier = Modifier.size(15.dp))
+                                            Spacer(modifier = Modifier.width(6.dp))
+                                            Text(if (shopPhone.isNotBlank()) "${MtanavStrings.call(language)} ($shopPhone)" else MtanavStrings.call(language), fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                        }
                                     }
 
                                     Button(
                                         onClick = {
-                                            val activeItemName = displayedProducts.firstOrNull()?.productName
-                                                ?: displayedServices.firstOrNull()?.serviceName ?: "products"
-                                            val msg = "Hello $shopName, I found your shop on MTANAV and would like to order $activeItemName."
-                                            locationNavigator.openWhatsApp(shopPhone, msg)
+                                            if (shopPhone.isNotBlank()) {
+                                                coroutineScope.launch { repository.trackBusinessEvent(businessId, "WHATSAPP_LEAD") }
+                                                val activeItemName = displayedProducts.firstOrNull()?.productName
+                                                    ?: displayedServices.firstOrNull()?.serviceName ?: "products"
+                                                val msg = "Hello $shopName, I found your shop on MTANAV and would like to inquire about $activeItemName."
+                                                locationNavigator.openWhatsApp(shopPhone, msg)
+                                            }
                                         },
-                                        colors = ButtonDefaults.buttonColors(containerColor = ActionTeal),
+                                        enabled = shopPhone.isNotBlank(),
+                                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF25D366)),
                                         shape = RoundedCornerShape(10.dp),
                                         modifier = Modifier.fillMaxWidth()
                                     ) {
                                         Row(verticalAlignment = Alignment.CenterVertically) {
                                             Icon(
-                                                imageVector = tz.mtanav.ui.components.MtanavIcons.Phone,
+                                                imageVector = MtanavIcons.Chat,
                                                 contentDescription = null,
                                                 tint = SurfaceWhite,
                                                 modifier = Modifier.size(16.dp)
@@ -378,7 +414,11 @@ fun ShopProductsScreen(
                                         shape = RoundedCornerShape(10.dp),
                                         modifier = Modifier.fillMaxWidth()
                                     ) {
-                                        Text("MAP NAVIGATE TO SHOP", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = PrimaryDeepBlue)
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            Icon(MtanavIcons.Navigation, contentDescription = null, tint = PrimaryDeepBlue, modifier = Modifier.size(15.dp))
+                                            Spacer(modifier = Modifier.width(6.dp))
+                                            Text(MtanavStrings.navigateToShop(language), fontSize = 12.sp, fontWeight = FontWeight.Bold, color = PrimaryDeepBlue)
+                                        }
                                     }
 
                                     Button(
@@ -387,7 +427,11 @@ fun ShopProductsScreen(
                                         shape = RoundedCornerShape(10.dp),
                                         modifier = Modifier.fillMaxWidth()
                                     ) {
-                                        Text("✉️ IN-APP MESSAGE", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            Icon(MtanavIcons.Email, contentDescription = null, tint = SurfaceWhite, modifier = Modifier.size(15.dp))
+                                            Spacer(modifier = Modifier.width(6.dp))
+                                            Text(if (language == AppLanguage.SW) "Ujumbe Ndani ya App" else "IN-APP MESSAGE", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                        }
                                     }
                                 }
                             }
@@ -458,37 +502,46 @@ fun ShopProductsScreen(
                         ) {
                             // 1. CALL
                             Button(
-                                onClick = { locationNavigator.openPhoneCall(shopPhone) },
+                                onClick = { if (shopPhone.isNotBlank()) locationNavigator.openPhoneCall(shopPhone) },
+                                enabled = shopPhone.isNotBlank(),
                                 colors = ButtonDefaults.buttonColors(containerColor = PrimaryDeepBlue),
                                 shape = RoundedCornerShape(8.dp),
                                 modifier = Modifier.weight(1f),
                                 contentPadding = PaddingValues(vertical = 10.dp, horizontal = 2.dp)
                             ) {
-                                Text("📞 CALL", fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(MtanavIcons.Phone, contentDescription = null, tint = SurfaceWhite, modifier = Modifier.size(13.dp))
+                                    Spacer(modifier = Modifier.width(3.dp))
+                                    Text(MtanavStrings.call(language), fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                                }
                             }
 
                             // 2. WHATSAPP
                             Button(
                                 onClick = {
-                                    val activeItemName = displayedProducts.firstOrNull()?.productName
-                                        ?: displayedServices.firstOrNull()?.serviceName ?: "products"
-                                    val msg = "Hello $shopName, I found your shop on MTANAV and would like to inquire about $activeItemName."
-                                    locationNavigator.openWhatsApp(shopPhone, msg)
+                                    if (shopPhone.isNotBlank()) {
+                                        coroutineScope.launch { repository.trackBusinessEvent(businessId, "WHATSAPP_LEAD") }
+                                        val activeItemName = displayedProducts.firstOrNull()?.productName
+                                            ?: displayedServices.firstOrNull()?.serviceName ?: "products"
+                                        val msg = "Hello $shopName, I found your shop on MTANAV and would like to inquire about $activeItemName."
+                                        locationNavigator.openWhatsApp(shopPhone, msg)
+                                    }
                                 },
-                                colors = ButtonDefaults.buttonColors(containerColor = ActionTeal),
+                                enabled = shopPhone.isNotBlank(),
+                                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF25D366)),
                                 shape = RoundedCornerShape(8.dp),
                                 modifier = Modifier.weight(1f),
                                 contentPadding = PaddingValues(vertical = 10.dp, horizontal = 2.dp)
                             ) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Icon(
-                                        imageVector = tz.mtanav.ui.components.MtanavIcons.Phone,
+                                        imageVector = MtanavIcons.Chat,
                                         contentDescription = null,
                                         tint = SurfaceWhite,
                                         modifier = Modifier.size(13.dp)
                                     )
                                     Spacer(modifier = Modifier.width(4.dp))
-                                    Text("WHATSAPP", fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                                    Text("WA", fontSize = 10.sp, fontWeight = FontWeight.Bold)
                                 }
                             }
 
@@ -500,7 +553,11 @@ fun ShopProductsScreen(
                                 modifier = Modifier.weight(1f),
                                 contentPadding = PaddingValues(vertical = 10.dp, horizontal = 2.dp)
                             ) {
-                                Text("MAP NAV", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = PrimaryDeepBlue)
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(MtanavIcons.Navigation, contentDescription = null, tint = PrimaryDeepBlue, modifier = Modifier.size(13.dp))
+                                    Spacer(modifier = Modifier.width(3.dp))
+                                    Text("MAP", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = PrimaryDeepBlue)
+                                }
                             }
 
                             // 4. MESSAGE
@@ -511,7 +568,11 @@ fun ShopProductsScreen(
                                 modifier = Modifier.weight(1f),
                                 contentPadding = PaddingValues(vertical = 10.dp, horizontal = 2.dp)
                             ) {
-                                Text("✉️ MSG", fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(MtanavIcons.Email, contentDescription = null, tint = SurfaceWhite, modifier = Modifier.size(13.dp))
+                                    Spacer(modifier = Modifier.width(3.dp))
+                                    Text("MSG", fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                                }
                             }
 
                             // 5. WEBSITE (IF AVAILABLE)
@@ -523,7 +584,11 @@ fun ShopProductsScreen(
                                     modifier = Modifier.weight(1f),
                                     contentPadding = PaddingValues(vertical = 10.dp, horizontal = 2.dp)
                                 ) {
-                                    Text("🌐 WEB", fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Icon(MtanavIcons.Language, contentDescription = null, tint = SurfaceWhite, modifier = Modifier.size(13.dp))
+                                        Spacer(modifier = Modifier.width(3.dp))
+                                        Text("WEB", fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                                    }
                                 }
                             }
                         }
@@ -592,8 +657,8 @@ private fun ServiceCard(
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
                 AppThumbnail(
-                    imageUrl = null,
-                    fallbackIcon = service.serviceIcon ?: "⚙️",
+                    imageUrl = service.imageUrl ?: service.serviceIcon,
+                    fallbackIcon = "",
                     categoryType = "SERVICE",
                     modifier = Modifier.size(48.dp)
                 )
@@ -601,7 +666,20 @@ private fun ServiceCard(
                 Column {
                     Text(service.serviceName, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
                     service.serviceDescription?.let { Text(it, fontSize = 11.sp, color = TextSecondary) }
-                    Text("Duration: ${service.durationMinutes} mins", fontSize = 11.sp, color = Action)
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text("Duration: ${service.durationMinutes} mins", fontSize = 11.sp, color = Action)
+                        if (service.isNegotiable) {
+                            Surface(shape = RoundedCornerShape(4.dp), color = HighlightGold.copy(alpha = 0.2f)) {
+                                Text(
+                                    text = "Maelewano",
+                                    fontSize = 9.5.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Warning,
+                                    modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
+                                )
+                            }
+                        }
+                    }
                 }
             }
             Column(horizontalAlignment = Alignment.End) {
@@ -609,14 +687,28 @@ private fun ServiceCard(
                 Spacer(modifier = Modifier.height(4.dp))
                 Button(
                     onClick = {
-                        val msg = "Hello $shopName, I would like to book service: ${service.serviceName} (${formatTsh(service.price)}) via MTANAV."
-                        locationNavigator.openWhatsApp(shopPhone, msg)
+                        if (shopPhone.isNotBlank()) {
+                            val msg = if (service.isNegotiable) {
+                                "Hello $shopName, I would like to make an offer for service: ${service.serviceName} (${formatTsh(service.price)}) via MTANAV."
+                            } else {
+                                "Hello $shopName, I would like to book service: ${service.serviceName} (${formatTsh(service.price)}) via MTANAV."
+                            }
+                            locationNavigator.openWhatsApp(shopPhone, msg)
+                        }
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = Action.copy(alpha = 0.15f)),
+                    enabled = shopPhone.isNotBlank(),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = if (service.isNegotiable) HighlightGold.copy(alpha = 0.24f) else Action.copy(alpha = 0.15f)
+                    ),
                     shape = RoundedCornerShape(6.dp),
                     contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
                 ) {
-                    Text("BOOK SERVICE", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Action)
+                    Text(
+                        text = if (service.isNegotiable) MtanavStrings.makeOfferWhatsApp() else MtanavStrings.bookNow(),
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = if (service.isNegotiable) Warning else Action
+                    )
                 }
             }
         }
@@ -704,26 +796,46 @@ private fun ProductWholesaleCard(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text(
-                            text = "From ${formatTsh(basePrice)}",
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = Action
-                        )
+                        Column {
+                            Text(
+                                text = "From ${formatTsh(basePrice)}",
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Action
+                            )
+                            if (product.isNegotiable) {
+                                Surface(shape = RoundedCornerShape(4.dp), color = HighlightGold.copy(alpha = 0.2f)) {
+                                    Text(
+                                        text = "Negotiable (Maelewano)",
+                                        fontSize = 9.5.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = Warning,
+                                        modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
+                                    )
+                                }
+                            }
+                        }
 
                         Button(
                             onClick = { onProductSelected(product) },
-                            colors = ButtonDefaults.buttonColors(containerColor = Primary),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = if (product.isNegotiable) HighlightGold else Primary
+                            ),
                             shape = RoundedCornerShape(8.dp),
                             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
                         ) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text("View Options & Details", fontWeight = FontWeight.Bold, fontSize = 11.5.sp)
+                                Text(
+                                    text = if (product.isNegotiable) "Make Offer" else MtanavStrings.orderNow(),
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 11.5.sp,
+                                    color = if (product.isNegotiable) AuthPrimaryGreen else SurfaceWhite
+                                )
                                 Spacer(modifier = Modifier.width(4.dp))
                                 Icon(
                                     imageVector = MtanavIcons.ArrowForward,
                                     contentDescription = null,
-                                    tint = SurfaceWhite,
+                                    tint = if (product.isNegotiable) AuthPrimaryGreen else SurfaceWhite,
                                     modifier = Modifier.size(13.dp)
                                 )
                             }

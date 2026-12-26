@@ -32,6 +32,14 @@ actual class LocationNavigator {
         onSuccess(-6.8182, 39.2778)
     }
 
+    actual fun reverseGeocode(
+        latitude: Double,
+        longitude: Double,
+        onResult: (areaStreet: String?, city: String?) -> Unit
+    ) {
+        onResult("Kariakoo, Dar es Salaam", "Dar es Salaam")
+    }
+
     private fun encodeUri(s: String): String = s.map { c ->
         if (c.isLetterOrDigit() || c in ".-_~") c.toString()
         else "%" + c.code.toString(16).padStart(2, '0').uppercase()

@@ -20,3 +20,7 @@ jwt:
 
 cors:
   allowed-origins: http://localhost:8080
+
+mtanav:
+  otp:
+    expose-dev-code: true

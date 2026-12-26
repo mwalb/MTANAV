@@ -14,6 +14,7 @@ public class CreateOrderRequest {
     @NotNull(message = "Order type is required (DELIVERY or PICKUP)")
     private OrderType orderType;
 
+    private String paymentMethod;
     private String deliveryAddress;
     private String notes;
 

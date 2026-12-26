@@ -3,21 +3,23 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-    <meta name="theme-color" content="#124E4A">
+    <meta name="theme-color" content="#0F4C3A">
     <title>MTANAV — Location Discovery &amp; Commerce</title>
     <style>
         :root {
-            --primary: #176B65;
-            --dark: #124E4A;
-            --darker: #0E3D3A;
-            --light: #E4F3F0;
-            --accent: #E8AD4A;
+            --primary: #0F4C3A;
+            --dark: #0F4C3A;
+            --darker: #093528;
+            --primary-light: #16614B;
+            --light: #E4F3EE;
+            --accent: #F59E0B;
+            --gold: #D4AF37;
             --wa: #25D366;
-            --bg: #F8FAFC;
+            --bg: #F7F8F5;
             --surface: #FFFFFF;
-            --text: #0F172A;
-            --secondary-text: #64748B;
-            --border: #E2E8F0;
+            --text: #1E2D28;
+            --secondary-text: #61726C;
+            --border: #DDE6E2;
             --nav-h: 60px;
             --safe-bottom: env(safe-area-inset-bottom, 0px);
         }
@@ -184,9 +186,9 @@
         /* ---------- Sidebar: sections & nav rows ---------- */
         .section-label {
             font-size: 10.5px; font-weight: 800; letter-spacing: 1px;
-            color: rgba(255,255,255,0.6); margin: 14px 0 8px;
+            color: rgba(255,255,255,0.65); margin: 10px 0 6px;
         }
-        .section-divider { height: 1px; background: rgba(255,255,255,0.12); margin: 16px 0 4px; }
+        .section-divider { height: 1px; background: rgba(255,255,255,0.12); margin: 8px 0 4px; }
 
         .menu-item {
             display: flex; align-items: center; background: rgba(23,107,101,0.55);
@@ -292,16 +294,47 @@
         }
         .biz-card:hover { background: rgba(255,255,255,0.15); border-color: var(--accent); }
         .biz-card.selected {
-            background: rgba(23,107,101,0.62); border-color: var(--accent);
-            box-shadow: 0 0 0 1px rgba(232,173,74,0.35);
+            background: rgba(22,97,75,0.72); border-color: var(--accent);
+            box-shadow: 0 0 0 1px rgba(245,158,11,0.4);
         }
 
-        /* Subtle map legend pill */
+        /* Sub-category horizontal pills strip */
+        .subcat-pills {
+            display: none; overflow-x: auto; gap: 6px; margin: 0 0 12px; padding: 2px 0 4px;
+            scrollbar-width: none;
+        }
+        .subcat-pills.show { display: flex; }
+        .subcat-pills::-webkit-scrollbar { display: none; }
+        .subcat-pill {
+            flex: 0 0 auto; border-radius: 999px; border: 1px solid rgba(255,255,255,0.25);
+            background: rgba(255,255,255,0.08); color: #E5E7EB;
+            padding: 5px 12px; font-size: 11.5px; font-weight: 700; cursor: pointer; white-space: nowrap;
+        }
+        .subcat-pill.active {
+            background: var(--gold); color: var(--dark); border-color: var(--gold); font-weight: 800;
+        }
+
+        /* Grouped search dropdown headers */
+        .suggest-group-head {
+            padding: 6px 12px; font-size: 10px; font-weight: 900; letter-spacing: .8px;
+            text-transform: uppercase; color: var(--dark); background: var(--light);
+            border-bottom: 1px solid var(--border);
+        }
+
+        /* Empty radius expansion row */
+        .expand-row { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; margin-top: 12px; }
+        .btn-expand {
+            border: 1px solid rgba(245,158,11,0.65); background: rgba(245,158,11,0.14); color: var(--accent);
+            border-radius: 999px; padding: 7px 12px; font-size: 12px; font-weight: 800; cursor: pointer;
+        }
+        .btn-expand:hover { background: var(--accent); color: var(--dark); }
+
+        /* Map legend pill — top-left on desktop so it never overlaps Google watermark */
         #map-legend {
-            position: absolute; bottom: 16px; left: 376px; z-index: 120;
+            position: absolute; top: 16px; left: 376px; z-index: 120;
             display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
-            background: rgba(15, 23, 42, 0.84); backdrop-filter: blur(8px);
-            border: 1px solid rgba(255,255,255,0.14); border-radius: 999px;
+            background: rgba(9, 53, 40, 0.88); backdrop-filter: blur(8px);
+            border: 1px solid rgba(212,175,55,0.35); border-radius: 999px;
             padding: 6px 12px; color: #fff; font-size: 11.5px; font-weight: 700;
             pointer-events: none; box-shadow: 0 4px 16px rgba(0,0,0,0.22);
         }
@@ -314,23 +347,39 @@
         .legend-dot.you { background: #2563EB; }
         .biz-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
         .biz-name { font-size: 14.5px; font-weight: 800; color: #fff; }
+        .biz-verified {
+            display: inline-flex; align-items: center; gap: 3px; font-size: 10px; font-weight: 800;
+            padding: 1px 6px; border-radius: 999px; background: rgba(212,175,55,0.22); color: #FACC15; margin-left: 5px;
+        }
         .biz-dist { font-size: 11.5px; font-weight: 800; color: var(--accent); white-space: nowrap; }
         .biz-meta { font-size: 11.5px; color: rgba(255,255,255,0.78); margin-top: 2px; }
         .biz-item { font-size: 12px; font-weight: 800; color: var(--accent); margin-top: 3px; }
-        .biz-actions { display: flex; gap: 8px; }
+        .biz-actions { display: flex; gap: 6px; }
 
         .btn-wa {
-            flex: 1; min-height: 40px; border: none; border-radius: 10px; cursor: pointer;
-            background: var(--wa); color: #073B1C; font-size: 13px; font-weight: 900;
-            display: flex; align-items: center; justify-content: center; gap: 6px;
+            flex: 1.15; min-height: 38px; border: none; border-radius: 10px; cursor: pointer;
+            background: var(--wa); color: #073B1C; font-size: 12.5px; font-weight: 900;
+            display: flex; align-items: center; justify-content: center; gap: 5px;
         }
         .btn-wa:hover { filter: brightness(1.05); }
         .btn-call {
-            width: 44px; min-height: 40px; border-radius: 10px; cursor: pointer;
+            width: 42px; min-height: 38px; border-radius: 10px; cursor: pointer;
             background: rgba(255,255,255,0.12); border: 1px solid rgba(255,255,255,0.35);
-            display: flex; align-items: center; justify-content: center;
+            display: flex; align-items: center; justify-content: center; flex-shrink: 0;
         }
         .btn-call:hover { background: rgba(255,255,255,0.22); }
+        .btn-nav {
+            flex: 0.9; min-height: 38px; border: none; border-radius: 10px; cursor: pointer;
+            background: var(--accent); color: var(--dark); font-size: 12px; font-weight: 900;
+            display: flex; align-items: center; justify-content: center; gap: 5px; padding: 0 8px;
+        }
+        .btn-nav:hover { filter: brightness(1.05); }
+
+        #account-btn.has-label {
+            width: auto; padding: 0 11px; gap: 5px; border-color: var(--gold);
+            background: rgba(212,175,55,0.16); color: #FDE68A; font-size: 11.5px; font-weight: 800;
+            white-space: nowrap;
+        }
 
         .state-box { padding: 22px 12px; text-align: center; color: rgba(255,255,255,0.85); font-size: 13px; }
         .state-box .btn-gold {
@@ -489,7 +538,7 @@
                 <header id="topbar">
                     <div class="brand-row desktop-only">
                         <span class="brand-title">
-                            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#E8AD4A" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"></path><circle cx="12" cy="10" r="3"></circle></svg>
+                            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#F59E0B" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"></path><circle cx="12" cy="10" r="3"></circle></svg>
                             MTANAV
                         </span>
                         <div class="lang-toggle" role="group" aria-label="Language">
@@ -525,7 +574,8 @@
                                 <button type="button" data-kind="services" data-i18n="services">Services</button>
                             </div>
                             <button type="button" id="account-btn" class="icon-btn" data-i18n-title="signIn" title="Sign in">
-                                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#E8AD4A" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path><circle cx="12" cy="7" r="4"></circle></svg>
+                                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#F59E0B" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path><circle cx="12" cy="7" r="4"></circle></svg>
+                                <span id="account-btn-label" style="display:none;"></span>
                             </button>
                         </div>
                     </div>
@@ -536,43 +586,43 @@
                             <div class="section-label" data-i18n="findBuy">FIND &amp; BUY</div>
 
                             <button type="button" class="menu-item" id="nav-products">
-                                <span class="menu-icon"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#E8AD4A" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 2L3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"></path><line x1="3" y1="6" x2="21" y2="6"></line><path d="M16 10a4 4 0 0 1-8 0"></path></svg></span>
+                                <span class="menu-icon"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#F59E0B" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 2L3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"></path><line x1="3" y1="6" x2="21" y2="6"></line><path d="M16 10a4 4 0 0 1-8 0"></path></svg></span>
                                 <span class="menu-title" data-i18n="products">Products</span>
                                 <span class="menu-arrow"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="rgba(255,255,255,0.6)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"></polyline></svg></span>
                             </button>
 
                             <button type="button" class="menu-item" id="nav-services">
-                                <span class="menu-icon"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#E8AD4A" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"></path></svg></span>
+                                <span class="menu-icon"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#F59E0B" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"></path></svg></span>
                                 <span class="menu-title" data-i18n="services">Services</span>
-                                <span class="menu-arrow"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="rgba(255,255,255,0.6)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"></polyline></svg></span>
-                            </button>
-
-                            <button type="button" class="menu-item" id="nav-promotions">
-                                <span class="menu-icon"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#E8AD4A" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"></path><line x1="7" y1="7" x2="7.01" y2="7"></line></svg></span>
-                                <span class="menu-title" data-i18n="promotions">Promotions</span>
                                 <span class="menu-arrow"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="rgba(255,255,255,0.6)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"></polyline></svg></span>
                             </button>
 
                             <div class="section-divider"></div>
                             <div class="section-label" data-i18n="opportunities">OPPORTUNITIES (FURSA)</div>
 
+                            <button type="button" class="menu-item" id="nav-promotions">
+                                <span class="menu-icon"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#F59E0B" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"></path><line x1="7" y1="7" x2="7.01" y2="7"></line></svg></span>
+                                <span class="menu-title" data-i18n="promotions">Deals &amp; Offers</span>
+                                <span class="menu-arrow"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="rgba(255,255,255,0.6)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"></polyline></svg></span>
+                            </button>
+
                             <button type="button" class="menu-item" id="nav-jobs">
-                                <span class="menu-icon"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#E8AD4A" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="7" width="20" height="14" rx="2" ry="2"></rect><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"></path></svg></span>
+                                <span class="menu-icon"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#F59E0B" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="7" width="20" height="14" rx="2" ry="2"></rect><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"></path></svg></span>
                                 <span class="menu-title" data-i18n="jobs">Local Jobs</span>
                                 <span class="menu-arrow"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="rgba(255,255,255,0.6)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"></polyline></svg></span>
                             </button>
 
                             <button type="button" class="earn-card" id="nav-earn">
-                                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#E8AD4A" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"></circle><path d="M14.5 9.2a2.7 2.7 0 0 0-2.5-1.2c-1.5 0-2.6.8-2.6 2s1 1.7 2.6 2 2.6.8 2.6 2-1.1 2-2.6 2a2.8 2.8 0 0 1-2.6-1.3"></path><line x1="12" y1="6.2" x2="12" y2="8"></line><line x1="12" y1="16" x2="12" y2="17.8"></line></svg>
+                                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#F59E0B" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"></circle><path d="M14.5 9.2a2.7 2.7 0 0 0-2.5-1.2c-1.5 0-2.6.8-2.6 2s1 1.7 2.6 2 2.6.8 2.6 2-1.1 2-2.6 2a2.8 2.8 0 0 1-2.6-1.3"></path><line x1="12" y1="6.2" x2="12" y2="8"></line><line x1="12" y1="16" x2="12" y2="17.8"></line></svg>
                                 <span class="earn-title" data-i18n="earn">Earn Money</span>
-                                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#E8AD4A" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"></polyline></svg>
+                                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#F59E0B" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"></polyline></svg>
                             </button>
                         </div>
 
                         <!-- RESULTS: broad categories + immediate nearby list (desktop & mobile) -->
                         <div id="view-results" class="view">
                             <button type="button" class="back-btn desktop-only" id="results-back">
-                                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#E8AD4A" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="19" y1="12" x2="5" y2="12"></line><polyline points="12 19 5 12 12 5"></polyline></svg>
+                                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#F59E0B" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="19" y1="12" x2="5" y2="12"></line><polyline points="12 19 5 12 12 5"></polyline></svg>
                                 <span data-i18n="back">Back</span>
                             </button>
                             <div class="results-header-row desktop-only">
@@ -585,6 +635,7 @@
                             </div>
 
                             <div id="cat-grid"></div>
+                            <div id="subcat-pills" class="subcat-pills"></div>
 
                             <div class="results-meta">
                                 <span class="results-head" id="results-head" data-i18n="nearby">NEARBY</span>
@@ -603,7 +654,7 @@
                     <!-- Desktop footer: Sign in / Register right below Earn Money -->
                     <div id="panel-footer" class="desktop-only">
                         <button type="button" id="sidebar-auth-btn" class="auth-btn">
-                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#124E4A" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path><circle cx="12" cy="7" r="4"></circle></svg>
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#0F4C3A" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path><circle cx="12" cy="7" r="4"></circle></svg>
                             <span data-i18n="signIn">Sign in / Register</span>
                         </button>
                     </div>
@@ -655,7 +706,7 @@
                     <div class="filter-group-title" data-i18n="fLocation">Location &amp; Distance</div>
 
                     <button type="button" class="geo-location-btn" id="btn-use-my-location">
-                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#124E4A" stroke-width="2.5"><circle cx="12" cy="12" r="10"></circle><polygon points="12 8 8 12 12 16 12 8"></polygon></svg>
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#0F4C3A" stroke-width="2.5"><circle cx="12" cy="12" r="10"></circle><polygon points="12 8 8 12 12 16 12 8"></polygon></svg>
                         <span id="geo-btn-label" data-i18n="useMyLocation">Use My Current Location</span>
                     </button>
                     <div id="geo-status" class="geo-status-text"></div>

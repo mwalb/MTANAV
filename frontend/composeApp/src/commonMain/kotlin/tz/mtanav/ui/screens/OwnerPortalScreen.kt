@@ -57,6 +57,7 @@ enum class GrowSubTab {
 
 enum class ShopProfileSubTab {
     Profile,
+    Verification,
     Payments,
     Settings
 }
@@ -181,7 +182,11 @@ fun OwnerPortalScreen(
 
     fun shareShopViaWhatsApp() {
         val shopLink = buildShopPublicLink(selectedBusiness)
-        val shareText = MtanavStrings.shopWhatsAppShareMessage(shopLink)
+        val shareText = MtanavStrings.shopWhatsAppShareMessage(
+            shopLink = shopLink,
+            shopName = selectedBusiness?.name ?: "",
+            lang = language
+        )
         locationNavigator.openWhatsApp("", shareText)
         hasSharedShopOnWhatsApp = true
         message = if (language == AppLanguage.SW) {
@@ -406,11 +411,6 @@ fun OwnerPortalScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            LanguageTogglePill(
-                                language = language,
-                                onLanguageChange = { MtanavLocale.current = it }
-                            )
-
                             Box {
                                 IconButton(
                                     onClick = { showMobileOverflowMenu = true },
@@ -1033,10 +1033,6 @@ private fun OwnerSidebar(
                         letterSpacing = 1.2.sp
                     )
                 }
-                LanguageTogglePill(
-                    language = language,
-                    onLanguageChange = onLanguageChange
-                )
             }
             Spacer(modifier = Modifier.height(12.dp))
             business?.let { biz ->
@@ -1147,12 +1143,16 @@ private fun OwnerSidebar(
                 border = BorderStroke(1.dp, AuthPrimaryGreen),
                 shape = RoundedCornerShape(10.dp)
             ) {
-                Text(
-                    text = MtanavStrings.backToMapWithArrow(language),
-                    fontSize = 12.5.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = AuthPrimaryGreen
-                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(MtanavIcons.ArrowBack, contentDescription = null, tint = AuthPrimaryGreen, modifier = Modifier.size(15.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = MtanavStrings.backToMapWithArrow(language),
+                        fontSize = 12.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = AuthPrimaryGreen
+                    )
+                }
             }
 
             TextButton(onClick = onLogoutClicked, modifier = Modifier.fillMaxWidth().height(38.dp)) {
@@ -1747,6 +1747,15 @@ private fun OwnerProductsAndServicesContent(
 ) {
     var selectedFilter by remember { mutableStateOf("ALL") }
     var showCreateModal by remember { mutableStateOf(false) }
+    var editingProductId by remember { mutableStateOf<Long?>(null) }
+    var editingServiceId by remember { mutableStateOf<Long?>(null) }
+    var defaultNegotiableSetting by remember { mutableStateOf(false) }
+
+    // Mark as Sold modal state (negotiable items ledger accuracy)
+    var markSoldProduct by remember { mutableStateOf<BusinessProductDto?>(null) }
+    var markSoldService by remember { mutableStateOf<BusinessServiceDto?>(null) }
+    var markSoldFinalPrice by remember { mutableStateOf("") }
+    var markSoldError by remember { mutableStateOf<String?>(null) }
 
     // 10-Second Form Essentials
     var listingType by remember { mutableStateOf("PRODUCT") }
@@ -1768,19 +1777,63 @@ private fun OwnerProductsAndServicesContent(
 
     val coroutineScope = rememberCoroutineScope()
 
+    LaunchedEffect(business?.id) {
+        val bid = business?.id ?: return@LaunchedEffect
+        try {
+            defaultNegotiableSetting = repository.getBusinessSettings(bid).defaultNegotiable
+        } catch (_: Throwable) {}
+    }
+
     fun resetAndOpenCreateModal() {
+        editingProductId = null
+        editingServiceId = null
         listingType = "PRODUCT"
         photoDataUrl = null
         photoSizeKb = null
         nameInput = ""
         priceInput = ""
-        negotiableInput = false
+        negotiableInput = defaultNegotiableSetting
         selectedCategory = MtanavTaxonomy.BroadProductCategories.first().nameEn
         showMoreDetails = false
         stockQtyInput = "50"
         durationMinutesInput = "60"
         descInput = ""
         deliveryFeeInput = ""
+        formError = null
+        showCreateModal = true
+    }
+
+    fun openEditProductModal(p: BusinessProductDto) {
+        editingProductId = p.id
+        editingServiceId = null
+        listingType = "PRODUCT"
+        photoDataUrl = p.imageUrl
+        photoSizeKb = null
+        nameInput = p.productName
+        priceInput = p.price.toLong().toString()
+        negotiableInput = p.isNegotiable
+        selectedCategory = p.category?.takeIf { it.isNotBlank() } ?: MtanavTaxonomy.BroadProductCategories.first().nameEn
+        showMoreDetails = false
+        stockQtyInput = p.availableQuantity.toString()
+        descInput = p.productDescription ?: ""
+        deliveryFeeInput = p.deliveryFee?.toLong()?.toString() ?: ""
+        formError = null
+        showCreateModal = true
+    }
+
+    fun openEditServiceModal(s: BusinessServiceDto) {
+        editingProductId = null
+        editingServiceId = s.id
+        listingType = "SERVICE"
+        photoDataUrl = s.imageUrl ?: s.serviceIcon
+        photoSizeKb = null
+        nameInput = s.serviceName
+        priceInput = s.price.toLong().toString()
+        negotiableInput = s.isNegotiable
+        selectedCategory = s.category?.takeIf { it.isNotBlank() } ?: MtanavTaxonomy.BroadServiceCategories.first().nameEn
+        showMoreDetails = false
+        durationMinutesInput = s.durationMinutes.toString()
+        descInput = s.serviceDescription ?: ""
         formError = null
         showCreateModal = true
     }
@@ -1992,68 +2045,104 @@ private fun OwnerProductsAndServicesContent(
                         }
 
                         Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.End,
+                            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.End),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                OutlinedButton(
-                                    onClick = {
-                                        coroutineScope.launch {
-                                            val newQty = (p.availableQuantity - 1).coerceAtLeast(0)
-                                            repository.updateProduct(
-                                                productId = p.id,
-                                                name = p.productName,
-                                                description = p.productDescription ?: "",
-                                                price = p.price,
-                                                stock = newQty,
-                                                variants = p.variants,
-                                                isNegotiable = p.isNegotiable,
-                                                imageUrl = p.imageUrl
-                                            )
-                                            onRefreshData()
-                                        }
-                                    },
-                                    shape = RoundedCornerShape(8.dp),
-                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                                    modifier = Modifier.height(32.dp)
-                                ) { Text("-1", fontSize = 11.sp, fontWeight = FontWeight.Bold) }
-
-                                OutlinedButton(
-                                    onClick = {
-                                        coroutineScope.launch {
-                                            val newQty = p.availableQuantity + 1
-                                            repository.updateProduct(
-                                                productId = p.id,
-                                                name = p.productName,
-                                                description = p.productDescription ?: "",
-                                                price = p.price,
-                                                stock = newQty,
-                                                variants = p.variants,
-                                                isNegotiable = p.isNegotiable,
-                                                imageUrl = p.imageUrl
-                                            )
-                                            onRefreshData()
-                                        }
-                                    },
-                                    shape = RoundedCornerShape(8.dp),
-                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                                    modifier = Modifier.height(32.dp)
-                                ) { Text("+1", fontSize = 11.sp, fontWeight = FontWeight.Bold) }
-
+                            if (p.isNegotiable) {
                                 Button(
                                     onClick = {
-                                        coroutineScope.launch {
-                                            repository.deleteProduct(p.id)
-                                            onRefreshData()
-                                        }
+                                        markSoldProduct = p
+                                        markSoldService = null
+                                        markSoldFinalPrice = p.price.toLong().toString()
+                                        markSoldError = null
                                     },
-                                    colors = ButtonDefaults.buttonColors(containerColor = ErrorRed),
+                                    colors = ButtonDefaults.buttonColors(containerColor = HighlightGold, contentColor = AuthPrimaryGreen),
                                     shape = RoundedCornerShape(8.dp),
                                     contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
                                     modifier = Modifier.height(32.dp)
-                                ) { Text(if (language == AppLanguage.SW) "Futa" else "Delete", fontSize = 11.sp, fontWeight = FontWeight.Bold) }
+                                ) {
+                                    Text(
+                                        text = if (language == AppLanguage.SW) "Weka Imeuzwa" else "Mark as Sold",
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
                             }
+
+                            OutlinedButton(
+                                onClick = { openEditProductModal(p) },
+                                shape = RoundedCornerShape(8.dp),
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                                modifier = Modifier.height(32.dp)
+                            ) {
+                                Icon(MtanavIcons.Edit, contentDescription = null, modifier = Modifier.size(13.dp))
+                                Spacer(modifier = Modifier.width(3.dp))
+                                Text(if (language == AppLanguage.SW) "Hariri" else "Edit", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                            }
+
+                            OutlinedButton(
+                                onClick = {
+                                    coroutineScope.launch {
+                                        val newQty = (p.availableQuantity - 1).coerceAtLeast(0)
+                                        repository.updateProduct(
+                                            productId = p.id,
+                                            name = p.productName,
+                                            description = p.productDescription ?: "",
+                                            price = p.price,
+                                            stock = newQty,
+                                            variants = p.variants,
+                                            isNegotiable = p.isNegotiable,
+                                            imageUrl = p.imageUrl,
+                                            businessId = business?.id ?: p.businessId,
+                                            category = p.category,
+                                            deliveryFee = p.deliveryFee
+                                        )
+                                        onRefreshData()
+                                    }
+                                },
+                                shape = RoundedCornerShape(8.dp),
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                                modifier = Modifier.height(32.dp)
+                            ) { Text("-1", fontSize = 11.sp, fontWeight = FontWeight.Bold) }
+
+                            OutlinedButton(
+                                onClick = {
+                                    coroutineScope.launch {
+                                        val newQty = p.availableQuantity + 1
+                                        repository.updateProduct(
+                                            productId = p.id,
+                                            name = p.productName,
+                                            description = p.productDescription ?: "",
+                                            price = p.price,
+                                            stock = newQty,
+                                            variants = p.variants,
+                                            isNegotiable = p.isNegotiable,
+                                            imageUrl = p.imageUrl,
+                                            businessId = business?.id ?: p.businessId,
+                                            category = p.category,
+                                            deliveryFee = p.deliveryFee
+                                        )
+                                        onRefreshData()
+                                    }
+                                },
+                                shape = RoundedCornerShape(8.dp),
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                                modifier = Modifier.height(32.dp)
+                            ) { Text("+1", fontSize = 11.sp, fontWeight = FontWeight.Bold) }
+
+                            Button(
+                                onClick = {
+                                    coroutineScope.launch {
+                                        repository.deleteProduct(p.id, business?.id ?: p.businessId)
+                                        onRefreshData()
+                                    }
+                                },
+                                colors = ButtonDefaults.buttonColors(containerColor = ErrorRed),
+                                shape = RoundedCornerShape(8.dp),
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                                modifier = Modifier.height(32.dp)
+                            ) { Text(if (language == AppLanguage.SW) "Futa" else "Delete", fontSize = 11.sp, fontWeight = FontWeight.Bold) }
                         }
                     }
                 }
@@ -2066,42 +2155,176 @@ private fun OwnerProductsAndServicesContent(
                     border = BorderStroke(1.dp, Border),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Row(
-                        modifier = Modifier.padding(14.dp).fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        AppImage(
-                            imageUrl = s.serviceIcon,
-                            fallbackIcon = "🔧",
-                            categoryType = "SERVICE",
-                            modifier = Modifier.size(56.dp),
-                            shape = RoundedCornerShape(10.dp)
-                        )
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(s.serviceName, fontWeight = FontWeight.Bold, fontSize = 15.sp, color = TextPrimary)
-                            Text(FormattingUtils.formatTsh(s.price), fontWeight = FontWeight.Black, color = ActionTeal, fontSize = 14.5.sp)
-                            Text(
-                                text = if (language == AppLanguage.SW) "Huduma • Dakika ${s.durationMinutes}" else "Service • ${s.durationMinutes} mins",
-                                fontSize = 11.5.sp,
-                                color = TextSecondary
+                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            AppImage(
+                                imageUrl = s.imageUrl ?: s.serviceIcon,
+                                fallbackIcon = "",
+                                categoryType = "SERVICE",
+                                modifier = Modifier.size(56.dp),
+                                shape = RoundedCornerShape(10.dp)
                             )
-                        }
-                        Button(
-                            onClick = {
-                                coroutineScope.launch {
-                                    repository.deleteService(s.id)
-                                    onRefreshData()
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(s.serviceName, fontWeight = FontWeight.Bold, fontSize = 15.sp, color = TextPrimary)
+                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Text(FormattingUtils.formatTsh(s.price), fontWeight = FontWeight.Black, color = ActionTeal, fontSize = 14.5.sp)
+                                    if (s.isNegotiable) {
+                                        Surface(shape = RoundedCornerShape(6.dp), color = HighlightGold.copy(alpha = 0.2f)) {
+                                            Text(
+                                                text = if (language == AppLanguage.SW) "Maelewano" else "Negotiable",
+                                                fontSize = 10.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = Warning,
+                                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                            )
+                                        }
+                                    }
                                 }
-                            },
-                            colors = ButtonDefaults.buttonColors(containerColor = ErrorRed),
-                            shape = RoundedCornerShape(8.dp),
-                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                            modifier = Modifier.height(32.dp)
-                        ) { Text(if (language == AppLanguage.SW) "Futa" else "Delete", fontSize = 11.sp, fontWeight = FontWeight.Bold) }
+                                Text(
+                                    text = if (language == AppLanguage.SW) "Huduma • Dakika ${s.durationMinutes}" else "Service • ${s.durationMinutes} mins",
+                                    fontSize = 11.5.sp,
+                                    color = TextSecondary
+                                )
+                            }
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.End)
+                        ) {
+                            if (s.isNegotiable) {
+                                Button(
+                                    onClick = {
+                                        markSoldProduct = null
+                                        markSoldService = s
+                                        markSoldFinalPrice = s.price.toLong().toString()
+                                        markSoldError = null
+                                    },
+                                    colors = ButtonDefaults.buttonColors(containerColor = HighlightGold, contentColor = AuthPrimaryGreen),
+                                    shape = RoundedCornerShape(8.dp),
+                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                                    modifier = Modifier.height(32.dp)
+                                ) {
+                                    Text(
+                                        text = if (language == AppLanguage.SW) "Weka Imeuzwa" else "Mark as Sold",
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                            }
+                            OutlinedButton(
+                                onClick = { openEditServiceModal(s) },
+                                shape = RoundedCornerShape(8.dp),
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                                modifier = Modifier.height(32.dp)
+                            ) {
+                                Icon(MtanavIcons.Edit, contentDescription = null, modifier = Modifier.size(13.dp))
+                                Spacer(modifier = Modifier.width(3.dp))
+                                Text(if (language == AppLanguage.SW) "Hariri" else "Edit", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                            }
+                            Button(
+                                onClick = {
+                                    coroutineScope.launch {
+                                        repository.deleteService(s.id, business?.id ?: s.businessId)
+                                        onRefreshData()
+                                    }
+                                },
+                                colors = ButtonDefaults.buttonColors(containerColor = ErrorRed),
+                                shape = RoundedCornerShape(8.dp),
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                                modifier = Modifier.height(32.dp)
+                            ) { Text(if (language == AppLanguage.SW) "Futa" else "Delete", fontSize = 11.sp, fontWeight = FontWeight.Bold) }
+                        }
                     }
                 }
             }
+        }
+
+        // MARK AS SOLD MODAL (Records negotiated final price into Total Sales ledger)
+        if (markSoldProduct != null || markSoldService != null) {
+            val itemName = markSoldProduct?.productName ?: markSoldService?.serviceName ?: ""
+            AlertDialog(
+                onDismissRequest = {
+                    markSoldProduct = null
+                    markSoldService = null
+                },
+                title = {
+                    Text(
+                        text = MtanavStrings.markAsSoldFinalPrice(language),
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.Black,
+                        color = AuthPrimaryGreen
+                    )
+                },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text(itemName, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
+                        OutlinedTextField(
+                            value = markSoldFinalPrice,
+                            onValueChange = { if (it.isEmpty() || it.all { c -> c.isDigit() || c == ',' }) markSoldFinalPrice = it },
+                            label = { Text(if (language == AppLanguage.SW) "Bei ya Mwisho (TSh)" else "Final Agreed Price (TSh)") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        markSoldError?.let { err ->
+                            Text(err, color = ErrorRed, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                },
+                confirmButton = {
+                    Button(
+                        onClick = {
+                            val finalAmt = markSoldFinalPrice.replace(",", "").toDoubleOrNull()
+                            val bid = business?.id
+                            if (bid == null || finalAmt == null || finalAmt <= 0.0) {
+                                markSoldError = if (language == AppLanguage.SW) "Weka bei sahihi." else "Enter a valid final price."
+                                return@Button
+                            }
+                            coroutineScope.launch {
+                                try {
+                                    repository.recordManualSale(
+                                        ManualSaleRequest(
+                                            businessId = bid,
+                                            businessProductId = markSoldProduct?.id,
+                                            businessServiceId = markSoldService?.id,
+                                            itemName = itemName,
+                                            finalPrice = finalAmt,
+                                            quantity = 1,
+                                            paymentMethod = "Pay on Delivery"
+                                        )
+                                    )
+                                    markSoldProduct = null
+                                    markSoldService = null
+                                    onMessageChanged(
+                                        if (language == AppLanguage.SW) {
+                                            "Mauzo yamerekodiwa: ${FormattingUtils.formatTsh(finalAmt)}"
+                                        } else {
+                                            "Sale recorded: ${FormattingUtils.formatTsh(finalAmt)}"
+                                        }
+                                    )
+                                    onRefreshData()
+                                } catch (e: Throwable) {
+                                    markSoldError = e.message ?: "Could not record sale."
+                                }
+                            }
+                        },
+                        colors = ButtonDefaults.buttonColors(containerColor = AuthPrimaryGreen)
+                    ) {
+                        Text(if (language == AppLanguage.SW) "Rekodi Mauzo" else "Record Sale", fontWeight = FontWeight.Bold)
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = {
+                        markSoldProduct = null
+                        markSoldService = null
+                    }) {
+                        Text(MtanavStrings.cancelAction(language))
+                    }
+                }
+            )
         }
 
         // ULTRA-FAST 10-SECOND ADD PRODUCT / SERVICE MODAL
@@ -2115,8 +2338,13 @@ private fun OwnerProductsAndServicesContent(
             AlertDialog(
                 onDismissRequest = { showCreateModal = false },
                 title = {
+                    val isEditing = editingProductId != null || editingServiceId != null
                     Text(
-                        text = MtanavStrings.addProductOrService(language),
+                        text = if (isEditing) {
+                            if (language == AppLanguage.SW) "Hariri Bidhaa / Huduma" else "Edit Product / Service"
+                        } else {
+                            MtanavStrings.addProductOrService(language)
+                        },
                         fontSize = 17.sp,
                         fontWeight = FontWeight.Black,
                         color = AuthPrimaryGreen
@@ -2127,25 +2355,27 @@ private fun OwnerProductsAndServicesContent(
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                         modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState())
                     ) {
-                        // Product / Service quick switch
-                        OwnerSubTabBar(
-                            tabs = listOf(
-                                MtanavStrings.products(language),
-                                MtanavStrings.services(language)
-                            ),
-                            selectedIndex = if (listingType == "PRODUCT") 0 else 1,
-                            onSelect = { idx ->
-                                val nextType = if (idx == 0) "PRODUCT" else "SERVICE"
-                                if (nextType != listingType) {
-                                    listingType = nextType
-                                    selectedCategory = if (nextType == "PRODUCT") {
-                                        MtanavTaxonomy.BroadProductCategories.first().nameEn
-                                    } else {
-                                        MtanavTaxonomy.BroadServiceCategories.first().nameEn
+                        // Product / Service quick switch (hidden while editing existing item)
+                        if (editingProductId == null && editingServiceId == null) {
+                            OwnerSubTabBar(
+                                tabs = listOf(
+                                    MtanavStrings.products(language),
+                                    MtanavStrings.services(language)
+                                ),
+                                selectedIndex = if (listingType == "PRODUCT") 0 else 1,
+                                onSelect = { idx ->
+                                    val nextType = if (idx == 0) "PRODUCT" else "SERVICE"
+                                    if (nextType != listingType) {
+                                        listingType = nextType
+                                        selectedCategory = if (nextType == "PRODUCT") {
+                                            MtanavTaxonomy.BroadProductCategories.first().nameEn
+                                        } else {
+                                            MtanavTaxonomy.BroadServiceCategories.first().nameEn
+                                        }
                                     }
                                 }
-                            }
-                        )
+                            )
+                        }
 
                         // 1. Photo (Camera / Gallery upload with instant preview & compression)
                         PhotoUploadField(
@@ -2295,11 +2525,11 @@ private fun OwnerProductsAndServicesContent(
                                     fontWeight = FontWeight.Bold,
                                     color = AuthPrimaryGreen
                                 )
-                                Text(
-                                    text = if (showMoreDetails) "▲" else "▼",
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = AuthPrimaryGreen
+                                Icon(
+                                    imageVector = if (showMoreDetails) MtanavIcons.ExpandLess else MtanavIcons.ExpandMore,
+                                    contentDescription = null,
+                                    tint = AuthPrimaryGreen,
+                                    modifier = Modifier.size(18.dp)
                                 )
                             }
                         }
@@ -2366,33 +2596,76 @@ private fun OwnerProductsAndServicesContent(
                             coroutineScope.launch {
                                 business?.let { b ->
                                     if (listingType == "PRODUCT") {
-                                        repository.createProduct(
-                                            businessId = b.id,
-                                            businessName = b.name,
-                                            name = trimmedName,
-                                            description = descInput.trim(),
-                                            price = parsedPrice,
-                                            stock = stockQtyInput.toIntOrNull() ?: 50,
-                                            variants = emptyList(),
-                                            isNegotiable = negotiableInput,
-                                            imageUrl = photoDataUrl,
-                                            category = selectedCategory,
-                                            deliveryFee = deliveryFeeInput.replace(",", "").toDoubleOrNull()
-                                        )
+                                        val editId = editingProductId
+                                        if (editId != null) {
+                                            repository.updateProduct(
+                                                productId = editId,
+                                                name = trimmedName,
+                                                description = descInput.trim(),
+                                                price = parsedPrice,
+                                                stock = stockQtyInput.toIntOrNull() ?: 50,
+                                                variants = emptyList(),
+                                                isNegotiable = negotiableInput,
+                                                imageUrl = photoDataUrl,
+                                                businessId = b.id,
+                                                category = selectedCategory,
+                                                deliveryFee = deliveryFeeInput.replace(",", "").toDoubleOrNull()
+                                            )
+                                        } else {
+                                            repository.createProduct(
+                                                businessId = b.id,
+                                                businessName = b.name,
+                                                name = trimmedName,
+                                                description = descInput.trim(),
+                                                price = parsedPrice,
+                                                stock = stockQtyInput.toIntOrNull() ?: 50,
+                                                variants = emptyList(),
+                                                isNegotiable = negotiableInput,
+                                                imageUrl = photoDataUrl,
+                                                category = selectedCategory,
+                                                deliveryFee = deliveryFeeInput.replace(",", "").toDoubleOrNull()
+                                            )
+                                        }
                                     } else {
-                                        repository.createService(
-                                            businessId = b.id,
-                                            businessName = b.name,
-                                            name = trimmedName,
-                                            description = descInput.trim(),
-                                            price = parsedPrice,
-                                            durationMinutes = durationMinutesInput.toIntOrNull() ?: 60,
-                                            serviceIcon = photoDataUrl
-                                        )
+                                        val editId = editingServiceId
+                                        if (editId != null) {
+                                            repository.updateService(
+                                                serviceId = editId,
+                                                name = trimmedName,
+                                                description = descInput.trim(),
+                                                price = parsedPrice,
+                                                durationMinutes = durationMinutesInput.toIntOrNull() ?: 60,
+                                                serviceIcon = photoDataUrl,
+                                                businessId = b.id,
+                                                isNegotiable = negotiableInput,
+                                                category = selectedCategory,
+                                                imageUrl = photoDataUrl
+                                            )
+                                        } else {
+                                            repository.createService(
+                                                businessId = b.id,
+                                                businessName = b.name,
+                                                name = trimmedName,
+                                                description = descInput.trim(),
+                                                price = parsedPrice,
+                                                durationMinutes = durationMinutesInput.toIntOrNull() ?: 60,
+                                                serviceIcon = photoDataUrl,
+                                                isNegotiable = negotiableInput,
+                                                category = selectedCategory,
+                                                imageUrl = photoDataUrl
+                                            )
+                                        }
                                     }
                                     showCreateModal = false
+                                    val wasEdit = editingProductId != null || editingServiceId != null
+                                    editingProductId = null
+                                    editingServiceId = null
                                     onMessageChanged(
-                                        if (language == AppLanguage.SW) "\"$trimmedName\" imeongezwa dukani!" else "\"$trimmedName\" added to your shop!"
+                                        if (wasEdit) {
+                                            if (language == AppLanguage.SW) "\"$trimmedName\" imesasishwa!" else "\"$trimmedName\" updated!"
+                                        } else {
+                                            if (language == AppLanguage.SW) "\"$trimmedName\" imeongezwa dukani!" else "\"$trimmedName\" added to your shop!"
+                                        }
                                     )
                                     onRefreshData()
                                 }
@@ -2462,7 +2735,8 @@ private fun OwnerOrdersAndBookingsContent(
                 }
             } else {
                 orders.forEach { ord ->
-                    val customerPhone = MtanavStrings.normalizeTzPhone(ord.customerPhone ?: "+255712345678")
+                    val rawCustomerPhone = ord.customerPhone?.takeIf { it.isNotBlank() }
+                    val customerPhone = rawCustomerPhone?.let { MtanavStrings.normalizeTzPhone(it) } ?: ""
                     val statusUpper = ord.orderStatus.uppercase()
                     val isFinal = statusUpper == "COMPLETED" || statusUpper == "DELIVERED" || statusUpper == "CANCELLED"
                     val isPending = statusUpper == "PENDING"
@@ -2514,14 +2788,17 @@ private fun OwnerOrdersAndBookingsContent(
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                                 Button(
                                     onClick = {
-                                        val msg = MtanavStrings.ownerOrderWhatsAppMessage(
-                                            customerName = ord.customerName,
-                                            orderId = ord.id,
-                                            shopName = ord.businessName,
-                                            lang = language
-                                        )
-                                        locationNavigator.openWhatsApp(customerPhone, msg)
+                                        if (customerPhone.isNotBlank()) {
+                                            val msg = MtanavStrings.ownerOrderWhatsAppMessage(
+                                                customerName = ord.customerName,
+                                                orderId = ord.id,
+                                                shopName = ord.businessName,
+                                                lang = language
+                                            )
+                                            locationNavigator.openWhatsApp(customerPhone, msg)
+                                        }
                                     },
+                                    enabled = customerPhone.isNotBlank(),
                                     colors = ButtonDefaults.buttonColors(containerColor = OwnerWhatsAppGreen),
                                     shape = RoundedCornerShape(10.dp),
                                     contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
@@ -2540,7 +2817,8 @@ private fun OwnerOrdersAndBookingsContent(
                                 }
 
                                 OutlinedButton(
-                                    onClick = { locationNavigator.openPhoneCall(customerPhone) },
+                                    onClick = { if (customerPhone.isNotBlank()) locationNavigator.openPhoneCall(customerPhone) },
+                                    enabled = customerPhone.isNotBlank(),
                                     border = BorderStroke(1.dp, AuthPrimaryGreen),
                                     shape = RoundedCornerShape(10.dp),
                                     contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
@@ -2559,42 +2837,60 @@ private fun OwnerOrdersAndBookingsContent(
                                 }
                             }
 
-                            // Simple Status Buttons: Accept | Ready / Completed | Cancel
+                            // Status Buttons: Accept | Ready | Complete | Cancel
                             if (!isFinal) {
                                 HorizontalDivider(color = Border)
-                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
                                     if (isPending) {
                                         Button(
                                             onClick = {
                                                 coroutineScope.launch {
-                                                    repository.updateOrderStatus(ord.id, "PROCESSING")
+                                                    repository.updateOrderStatus(ord.id, "CONFIRMED")
                                                     onMessageChanged(if (language == AppLanguage.SW) "Oda #${ord.id} imekubaliwa." else "Order #${ord.id} accepted.")
                                                     onStatusChanged()
                                                 }
                                             },
                                             colors = ButtonDefaults.buttonColors(containerColor = AuthPrimaryGreen),
                                             shape = RoundedCornerShape(8.dp),
-                                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                                            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
                                             modifier = Modifier.weight(1f).height(36.dp)
                                         ) {
-                                            Text(MtanavStrings.acceptAction(language), fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                                            Text(MtanavStrings.acceptAction(language), fontSize = 11.5.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                                         }
                                     }
 
-                                    Button(
-                                        onClick = {
-                                            coroutineScope.launch {
-                                                repository.updateOrderStatus(ord.id, "COMPLETED")
-                                                onMessageChanged(if (language == AppLanguage.SW) "Oda #${ord.id} iko tayari!" else "Order #${ord.id} marked ready / completed.")
-                                                onStatusChanged()
-                                            }
-                                        },
-                                        colors = ButtonDefaults.buttonColors(containerColor = ActionTeal),
-                                        shape = RoundedCornerShape(8.dp),
-                                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
-                                        modifier = Modifier.weight(1.2f).height(36.dp)
-                                    ) {
-                                        Text(MtanavStrings.readyCompletedAction(language), fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                                    if (statusUpper != "READY_FOR_PICKUP") {
+                                        Button(
+                                            onClick = {
+                                                coroutineScope.launch {
+                                                    repository.updateOrderStatus(ord.id, "READY_FOR_PICKUP")
+                                                    onMessageChanged(if (language == AppLanguage.SW) "Oda #${ord.id} iko tayari!" else "Order #${ord.id} marked ready.")
+                                                    onStatusChanged()
+                                                }
+                                            },
+                                            colors = ButtonDefaults.buttonColors(containerColor = ActionTeal),
+                                            shape = RoundedCornerShape(8.dp),
+                                            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
+                                            modifier = Modifier.weight(1f).height(36.dp)
+                                        ) {
+                                            Text(MtanavStrings.readyAction(language), fontSize = 11.5.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                                        }
+                                    } else {
+                                        Button(
+                                            onClick = {
+                                                coroutineScope.launch {
+                                                    repository.updateOrderStatus(ord.id, "COMPLETED")
+                                                    onMessageChanged(if (language == AppLanguage.SW) "Oda #${ord.id} imekamilika!" else "Order #${ord.id} completed.")
+                                                    onStatusChanged()
+                                                }
+                                            },
+                                            colors = ButtonDefaults.buttonColors(containerColor = SuccessGreen),
+                                            shape = RoundedCornerShape(8.dp),
+                                            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
+                                            modifier = Modifier.weight(1f).height(36.dp)
+                                        ) {
+                                            Text(MtanavStrings.completeAction(language), fontSize = 11.5.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                                        }
                                     }
 
                                     OutlinedButton(
@@ -2607,10 +2903,10 @@ private fun OwnerOrdersAndBookingsContent(
                                         },
                                         border = BorderStroke(1.dp, ErrorRed),
                                         shape = RoundedCornerShape(8.dp),
-                                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
                                         modifier = Modifier.weight(0.9f).height(36.dp)
                                     ) {
-                                        Text(MtanavStrings.cancelAction(language), fontSize = 12.sp, fontWeight = FontWeight.Bold, color = ErrorRed, maxLines = 1)
+                                        Text(MtanavStrings.cancelAction(language), fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = ErrorRed, maxLines = 1)
                                     }
                                 }
                             }
@@ -2636,7 +2932,8 @@ private fun OwnerOrdersAndBookingsContent(
                 }
             } else {
                 bookings.forEach { b ->
-                    val customerPhone = MtanavStrings.normalizeTzPhone(b.customerPhone ?: "+255712345678")
+                    val rawCustomerPhone = b.customerPhone?.takeIf { it.isNotBlank() }
+                    val customerPhone = rawCustomerPhone?.let { MtanavStrings.normalizeTzPhone(it) } ?: ""
                     val statusUpper = b.bookingStatus.uppercase()
                     val isFinal = statusUpper == "COMPLETED" || statusUpper == "CANCELLED"
                     val isPending = statusUpper == "PENDING" || statusUpper == "UPCOMING"
@@ -2672,16 +2969,19 @@ private fun OwnerOrdersAndBookingsContent(
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                                 Button(
                                     onClick = {
-                                        val msg = MtanavStrings.ownerBookingWhatsAppMessage(
-                                            customerName = b.customerName,
-                                            serviceName = b.serviceName,
-                                            date = b.bookingDate,
-                                            time = b.bookingTime,
-                                            shopName = b.businessName,
-                                            lang = language
-                                        )
-                                        locationNavigator.openWhatsApp(customerPhone, msg)
+                                        if (customerPhone.isNotBlank()) {
+                                            val msg = MtanavStrings.ownerBookingWhatsAppMessage(
+                                                customerName = b.customerName,
+                                                serviceName = b.serviceName,
+                                                date = b.bookingDate,
+                                                time = b.bookingTime,
+                                                shopName = b.businessName,
+                                                lang = language
+                                            )
+                                            locationNavigator.openWhatsApp(customerPhone, msg)
+                                        }
                                     },
+                                    enabled = customerPhone.isNotBlank(),
                                     colors = ButtonDefaults.buttonColors(containerColor = OwnerWhatsAppGreen),
                                     shape = RoundedCornerShape(10.dp),
                                     contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
@@ -2700,7 +3000,8 @@ private fun OwnerOrdersAndBookingsContent(
                                 }
 
                                 OutlinedButton(
-                                    onClick = { locationNavigator.openPhoneCall(customerPhone) },
+                                    onClick = { if (customerPhone.isNotBlank()) locationNavigator.openPhoneCall(customerPhone) },
+                                    enabled = customerPhone.isNotBlank(),
                                     border = BorderStroke(1.dp, AuthPrimaryGreen),
                                     shape = RoundedCornerShape(10.dp),
                                     contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
@@ -2753,7 +3054,7 @@ private fun OwnerOrdersAndBookingsContent(
                                         contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
                                         modifier = Modifier.weight(1.2f).height(36.dp)
                                     ) {
-                                        Text(MtanavStrings.readyCompletedAction(language), fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                                        Text(MtanavStrings.completeAction(language), fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                                     }
 
                                     OutlinedButton(
@@ -3274,10 +3575,18 @@ private fun OwnerJobsSubContent(
     var showCreateDialog by remember { mutableStateOf(false) }
 
     var titleInput by remember { mutableStateOf("") }
-    var categoryInput by remember { mutableStateOf("Delivery & Shop Assistant") }
+    var categoryInput by remember { mutableStateOf("Delivery") }
+    var employmentTypeInput by remember { mutableStateOf("FULL_TIME") }
+    var payFrequencyInput by remember { mutableStateOf("MONTHLY") }
     var descInput by remember { mutableStateOf("") }
     var locationInput by remember { mutableStateOf(business?.address ?: "Dar es Salaam") }
-    var salaryInput by remember { mutableStateOf("350000") }
+    var salaryMinInput by remember { mutableStateOf("300000") }
+    var salaryMaxInput by remember { mutableStateOf("450000") }
+    var deadlineDaysInput by remember { mutableStateOf(14L) }
+    var allowDirectContact by remember { mutableStateOf(true) }
+    var contactPhoneInput by remember { mutableStateOf(business?.phone ?: "") }
+    var isUrgent by remember { mutableStateOf(false) }
+    var startsToday by remember { mutableStateOf(false) }
     var qualificationsInput by remember { mutableStateOf("") }
     var jobGeoStatus by remember { mutableStateOf<String?>(null) }
     var isLocatingJob by remember { mutableStateOf(false) }
@@ -3355,6 +3664,7 @@ private fun OwnerJobsSubContent(
             }
         } else {
             ownerJobs.forEach { job ->
+                val statusInfo = FormattingUtils.getJobStatusInfo(job)
                 Card(
                     shape = RoundedCornerShape(12.dp),
                     colors = CardDefaults.cardColors(containerColor = SurfaceWhite),
@@ -3362,34 +3672,132 @@ private fun OwnerJobsSubContent(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                             Text(job.title, fontWeight = FontWeight.Bold, fontSize = 15.sp, color = TextPrimary, modifier = Modifier.weight(1f))
-                            Text(FormattingUtils.formatTsh(job.budgetAmount), fontWeight = FontWeight.Black, color = ActionTeal, fontSize = 14.sp)
+                            Text(FormattingUtils.formatJobCompensation(job), fontWeight = FontWeight.Black, color = ActionTeal, fontSize = 12.5.sp)
                         }
                         Text("${if (language == AppLanguage.SW) "Eneo" else "Location"}: ${job.location}", fontSize = 12.sp, color = TextSecondary)
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                            if (statusInfo.isExpired) {
+                                Surface(shape = RoundedCornerShape(4.dp), color = ErrorRed.copy(alpha = 0.14f)) {
+                                    Text("CLOSED", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = ErrorRed, modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp))
+                                }
+                            } else if (job.startsToday || job.isUrgent) {
+                                Surface(shape = RoundedCornerShape(4.dp), color = HighlightGold.copy(alpha = 0.25f)) {
+                                    Text(if (job.startsToday) "STARTS TODAY" else "URGENT", fontSize = 10.sp, fontWeight = FontWeight.Black, color = Warning, modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp))
+                                }
+                            }
+                            if (job.allowDirectContact) {
+                                Surface(shape = RoundedCornerShape(4.dp), color = SuccessGreen.copy(alpha = 0.14f)) {
+                                    Text("WhatsApp / Call ON", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = SuccessGreen, modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp))
+                                }
+                            }
+                        }
                     }
                 }
             }
         }
 
         if (showCreateDialog) {
+            val jobCategories = listOf(
+                "Delivery",
+                "Shop Assistant",
+                "Casual / Vibarua",
+                "Repairs & Fundi",
+                "Hospitality",
+                "Tech",
+                "Office"
+            )
+            val jobTypes = listOf(
+                "Full-time" to "FULL_TIME",
+                "Part-time" to "PART_TIME",
+                "Casual" to "CASUAL",
+                "Contract" to "CONTRACT"
+            )
+
             AlertDialog(
                 onDismissRequest = { showCreateDialog = false },
+                containerColor = SurfaceWhite,
                 title = { Text(if (language == AppLanguage.SW) "Tangaza Kazi Mpya" else "Post Local Job", fontSize = 16.sp, fontWeight = FontWeight.Black, color = AuthPrimaryGreen) },
                 text = {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
-                        OutlinedTextField(value = titleInput, onValueChange = { titleInput = it }, label = { Text(if (language == AppLanguage.SW) "Jina la Kazi" else "Job Title") }, modifier = Modifier.fillMaxWidth())
-                        OutlinedTextField(value = categoryInput, onValueChange = { categoryInput = it }, label = { Text(if (language == AppLanguage.SW) "Kundi" else "Category") }, modifier = Modifier.fillMaxWidth())
+                        OutlinedTextField(value = titleInput, onValueChange = { titleInput = it }, label = { Text(if (language == AppLanguage.SW) "Jina la Kazi *" else "Job Title *") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+
+                        Text(if (language == AppLanguage.SW) "Kundi la Kazi" else "Category", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
+                        ) {
+                            jobCategories.forEach { cat ->
+                                val selected = categoryInput == cat
+                                Surface(
+                                    shape = RoundedCornerShape(999.dp),
+                                    color = if (selected) AuthPrimaryGreen else AppBackground,
+                                    border = BorderStroke(1.dp, if (selected) AuthPrimaryGreen else Border),
+                                    modifier = Modifier.clip(RoundedCornerShape(999.dp)).clickable { categoryInput = cat }
+                                ) {
+                                    Text(cat, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = if (selected) SurfaceWhite else TextPrimary, modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp))
+                                }
+                            }
+                        }
+
+                        Text(if (language == AppLanguage.SW) "Aina ya Kazi" else "Job Type", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
+                        ) {
+                            jobTypes.forEach { (label, code) ->
+                                val selected = employmentTypeInput == code
+                                Surface(
+                                    shape = RoundedCornerShape(8.dp),
+                                    color = if (selected) AuthPrimaryGreen else SurfaceWhite,
+                                    border = BorderStroke(1.dp, if (selected) AuthPrimaryGreen else AuthInputBorder),
+                                    modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable {
+                                        employmentTypeInput = code
+                                        if (code == "CASUAL") payFrequencyInput = "DAILY"
+                                    }
+                                ) {
+                                    Text(label, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = if (selected) SurfaceWhite else TextPrimary, modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp))
+                                }
+                            }
+                        }
+
+                        Text(if (language == AppLanguage.SW) "Muda wa Malipo" else "Pay Frequency", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                            listOf("Daily Pay" to "DAILY", "Monthly Pay" to "MONTHLY").forEach { (label, freq) ->
+                                val selected = payFrequencyInput == freq
+                                Surface(
+                                    shape = RoundedCornerShape(8.dp),
+                                    color = if (selected) PrimaryLight else SurfaceWhite,
+                                    border = BorderStroke(if (selected) 1.5.dp else 1.dp, if (selected) AuthPrimaryGreen else AuthInputBorder),
+                                    modifier = Modifier.weight(1f).clip(RoundedCornerShape(8.dp)).clickable { payFrequencyInput = freq }
+                                ) {
+                                    Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(vertical = 8.dp)) {
+                                        Text(label, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = if (selected) AuthPrimaryGreen else TextPrimary)
+                                    }
+                                }
+                            }
+                        }
+
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                            OutlinedTextField(value = salaryMinInput, onValueChange = { salaryMinInput = it }, label = { Text(if (language == AppLanguage.SW) "Chini (TSh)" else "Min Pay (TSh)") }, singleLine = true, modifier = Modifier.weight(1f))
+                            OutlinedTextField(value = salaryMaxInput, onValueChange = { salaryMaxInput = it }, label = { Text(if (language == AppLanguage.SW) "Juu (TSh)" else "Max Pay (TSh)") }, singleLine = true, modifier = Modifier.weight(1f))
+                        }
+
                         OutlinedTextField(value = descInput, onValueChange = { descInput = it }, label = { Text(if (language == AppLanguage.SW) "Maelezo ya Kazi" else "Description") }, minLines = 2, modifier = Modifier.fillMaxWidth())
+
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                            OutlinedTextField(value = locationInput, onValueChange = { locationInput = it }, label = { Text(if (language == AppLanguage.SW) "Eneo" else "Location") }, modifier = Modifier.weight(1f))
+                            OutlinedTextField(value = locationInput, onValueChange = { locationInput = it }, label = { Text(if (language == AppLanguage.SW) "Eneo" else "Location") }, singleLine = true, modifier = Modifier.weight(1f))
                             OutlinedButton(
                                 onClick = {
                                     isLocatingJob = true
                                     locationNavigator.getCurrentLocation(
                                         onSuccess = { lat, lng ->
-                                            isLocatingJob = false
-                                            jobGeoStatus = "GPS: $lat, $lng"
+                                            locationNavigator.reverseGeocode(lat, lng) { area, _ ->
+                                                isLocatingJob = false
+                                                if (!area.isNullOrBlank()) locationInput = area
+                                                jobGeoStatus = if (language == AppLanguage.SW) "GPS imehifadhiwa" else "GPS pinned"
+                                            }
                                         },
                                         onError = { err ->
                                             isLocatingJob = false
@@ -3401,7 +3809,61 @@ private fun OwnerJobsSubContent(
                             ) { Text(if (isLocatingJob) "..." else "GPS", fontSize = 11.sp, fontWeight = FontWeight.Bold) }
                         }
                         jobGeoStatus?.let { Text(it, fontSize = 11.sp, color = SuccessGreen, fontWeight = FontWeight.Bold) }
-                        OutlinedTextField(value = salaryInput, onValueChange = { salaryInput = it }, label = { Text(if (language == AppLanguage.SW) "Mshahara / Malipo (TSh)" else "Salary / Pay (TSh)") }, modifier = Modifier.fillMaxWidth())
+
+                        Text(if (language == AppLanguage.SW) "Mwisho wa Maombi" else "Application Deadline", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                            listOf(3L to "3d", 7L to "7d", 14L to "14d", 30L to "30d").forEach { (days, lbl) ->
+                                val selected = deadlineDaysInput == days
+                                Surface(
+                                    shape = RoundedCornerShape(8.dp),
+                                    color = if (selected) AuthPrimaryGreen else SurfaceWhite,
+                                    border = BorderStroke(1.dp, if (selected) AuthPrimaryGreen else AuthInputBorder),
+                                    modifier = Modifier.weight(1f).clip(RoundedCornerShape(8.dp)).clickable { deadlineDaysInput = days }
+                                ) {
+                                    Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(vertical = 7.dp)) {
+                                        Text(lbl, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = if (selected) SurfaceWhite else TextPrimary)
+                                    }
+                                }
+                            }
+                        }
+
+                        // Employer Contact Toggle: Allow Direct WhatsApp / Call
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = PrimaryLight.copy(alpha = 0.55f),
+                            border = BorderStroke(1.dp, AuthPrimaryGreen.copy(alpha = 0.2f)),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                SettingsToggleRow(
+                                    title = if (language == AppLanguage.SW) "Ruhusu WhatsApp / Kupigiwa Simu Moja kwa Moja" else "Allow Direct WhatsApp / Call",
+                                    subtitle = if (language == AppLanguage.SW) "Waombaji wanaweza kuwasiliana nawe moja kwa moja." else "Show green WhatsApp & Call buttons on this job.",
+                                    checked = allowDirectContact,
+                                    onCheckedChange = { allowDirectContact = it }
+                                )
+                                if (allowDirectContact) {
+                                    OutlinedTextField(
+                                        value = contactPhoneInput,
+                                        onValueChange = { contactPhoneInput = it },
+                                        label = { Text(if (language == AppLanguage.SW) "Namba ya WhatsApp / Simu" else "Contact Phone / WhatsApp") },
+                                        singleLine = true,
+                                        modifier = Modifier.fillMaxWidth()
+                                    )
+                                }
+                            }
+                        }
+
+                        // Urgent / Starts Today toggle
+                        SettingsToggleRow(
+                            title = if (language == AppLanguage.SW) "Haraka / Inaanza Leo" else "Urgent / Starts Today",
+                            subtitle = if (language == AppLanguage.SW) "Onyesha beji ya dhahabu na weka tangazo juu." else "Highlight with gold badge and pin near top.",
+                            checked = isUrgent || startsToday,
+                            onCheckedChange = { checked ->
+                                isUrgent = checked
+                                startsToday = checked
+                            }
+                        )
+
                         OutlinedTextField(value = qualificationsInput, onValueChange = { qualificationsInput = it }, label = { Text(if (language == AppLanguage.SW) "Sifa (Si Lazima)" else "Requirements (Optional)") }, modifier = Modifier.fillMaxWidth())
                     }
                 },
@@ -3409,15 +3871,29 @@ private fun OwnerJobsSubContent(
                     Button(
                         onClick = {
                             coroutineScope.launch {
+                                val minAmt = salaryMinInput.replace(",", "").toDoubleOrNull()
+                                val maxAmt = salaryMaxInput.replace(",", "").toDoubleOrNull()
+                                val budget = minAmt ?: maxAmt ?: 350000.0
+                                val deadlineIso = "${FormattingUtils.formatIsoDateDaysFromNow(deadlineDaysInput)}T23:59:59Z"
                                 repository.createJob(
                                     CreateJobRequest(
                                         title = titleInput.trim(),
                                         category = categoryInput.trim(),
-                                        description = descInput.trim(),
-                                        location = locationInput.trim(),
-                                        budgetAmount = salaryInput.replace(",", "").toDoubleOrNull() ?: 350000.0,
+                                        description = descInput.trim().ifBlank { titleInput.trim() },
+                                        location = locationInput.trim().ifBlank { business?.address ?: "Dar es Salaam" },
+                                        budgetAmount = budget,
                                         businessId = business?.id,
-                                        qualifications = qualificationsInput.trim()
+                                        employmentType = employmentTypeInput,
+                                        payType = payFrequencyInput,
+                                        payAmountMin = minAmt,
+                                        payAmountMax = maxAmt,
+                                        payFrequency = payFrequencyInput,
+                                        applicationDeadline = deadlineIso,
+                                        qualifications = qualificationsInput.trim().ifBlank { null },
+                                        allowDirectContact = allowDirectContact,
+                                        isUrgent = isUrgent,
+                                        startsToday = startsToday,
+                                        contactPhone = contactPhoneInput.trim().ifBlank { null }
                                     )
                                 )
                                 onMessageChanged(if (language == AppLanguage.SW) "Kazi imechapishwa!" else "Job posted successfully!")
@@ -3459,7 +3935,8 @@ private fun OwnerShopProfileAndSettingsContent(
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         OwnerSubTabBar(
             tabs = listOf(
-                if (language == AppLanguage.SW) "Wasifu" else "Shop Profile",
+                if (language == AppLanguage.SW) "Wasifu" else "Profile",
+                MtanavStrings.subTabVerification(language),
                 if (language == AppLanguage.SW) "Malipo" else "Payments",
                 if (language == AppLanguage.SW) "Mipangilio" else "Settings"
             ),
@@ -3478,6 +3955,14 @@ private fun OwnerShopProfileAndSettingsContent(
                 onMessageChanged = onMessageChanged
             )
 
+            ShopProfileSubTab.Verification -> OwnerShopVerificationSubContent(
+                business = business,
+                language = language,
+                repository = repository,
+                onRefreshData = onRefreshData,
+                onMessageChanged = onMessageChanged
+            )
+
             ShopProfileSubTab.Payments -> OwnerSalesAndPaymentsSubContent(
                 orders = orders,
                 bookings = bookings,
@@ -3491,6 +3976,187 @@ private fun OwnerShopProfileAndSettingsContent(
                 onMessageChanged = onMessageChanged,
                 onLogoutClicked = onLogoutClicked
             )
+        }
+    }
+}
+
+@Composable
+private fun OwnerShopVerificationSubContent(
+    business: BusinessDto?,
+    language: AppLanguage,
+    repository: MtanavRepository,
+    onRefreshData: () -> Unit,
+    onMessageChanged: (String?) -> Unit
+) {
+    if (business == null) {
+        Text(if (language == AppLanguage.SW) "Chagua duka kwanza." else "Select a shop first.")
+        return
+    }
+
+    var idType by remember(business.id) { mutableStateOf(business.verificationIdType ?: "NIDA") }
+    var idNumber by remember(business.id) { mutableStateOf(business.verificationIdNumber ?: "") }
+    var evidencePhotoUrl by remember(business.id) { mutableStateOf(business.verificationPhotoUrl) }
+    var evidencePhotoSizeKb by remember { mutableStateOf<Int?>(null) }
+    var isSubmitting by remember { mutableStateOf(false) }
+    var formError by remember { mutableStateOf<String?>(null) }
+    val coroutineScope = rememberCoroutineScope()
+
+    val statusColor = when (business.verificationStatus.uppercase()) {
+        "VERIFIED" -> SuccessGreen
+        "PENDING" -> Warning
+        "REJECTED" -> ErrorRed
+        else -> TextSecondary
+    }
+
+    Card(
+        shape = RoundedCornerShape(14.dp),
+        colors = CardDefaults.cardColors(containerColor = SurfaceWhite),
+        border = BorderStroke(1.dp, Border),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Icon(MtanavIcons.VerifiedShield, contentDescription = null, tint = statusColor, modifier = Modifier.size(22.dp))
+                    Text(
+                        text = if (language == AppLanguage.SW) "Uthibitisho wa Duka" else "Shop Verification",
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Black,
+                        color = AuthPrimaryGreen
+                    )
+                }
+                Surface(shape = RoundedCornerShape(8.dp), color = statusColor.copy(alpha = 0.14f)) {
+                    Text(
+                        text = business.verificationStatus,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = statusColor,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                    )
+                }
+            }
+
+            Text(
+                text = if (language == AppLanguage.SW) {
+                    "Maduka yaliyothibitishwa yanapata kipaumbele kwenye utafutaji na alama ya Uthibitisho. Tuma NIDA, TIN, au picha ya mbele ya duka lako."
+                } else {
+                    "Verified shops get a trust badge and a ranking boost on the map. Submit NIDA, TIN, or a shop-front photo with GPS."
+                },
+                fontSize = 12.5.sp,
+                color = TextSecondary
+            )
+
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                listOf(
+                    "NIDA" to "NIDA",
+                    "TIN" to "TIN",
+                    "SHOP_FRONT_PHOTO" to (if (language == AppLanguage.SW) "Picha ya Duka" else "Shop Photo")
+                ).forEach { (key, label) ->
+                    val selected = idType == key
+                    Button(
+                        onClick = { idType = key },
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = if (selected) AuthPrimaryGreen else AppBackground,
+                            contentColor = if (selected) SurfaceWhite else TextPrimary
+                        ),
+                        shape = RoundedCornerShape(8.dp),
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text(label, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                    }
+                }
+            }
+
+            if (idType == "NIDA" || idType == "TIN") {
+                OutlinedTextField(
+                    value = idNumber,
+                    onValueChange = { idNumber = it; formError = null },
+                    label = { Text(if (idType == "NIDA") "NIDA Number" else "TIN Number") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(10.dp)
+                )
+            }
+
+            PhotoUploadField(
+                photoUrl = evidencePhotoUrl,
+                onPhotoPicked = { picked ->
+                    evidencePhotoUrl = picked.dataUrl
+                    evidencePhotoSizeKb = picked.sizeKb
+                    formError = null
+                },
+                onRemovePhoto = if (!evidencePhotoUrl.isNullOrBlank()) {
+                    { evidencePhotoUrl = null; evidencePhotoSizeKb = null }
+                } else null,
+                label = if (language == AppLanguage.SW) {
+                    "Picha ya Uthibitisho (Duka / Kitambulisho)"
+                } else {
+                    "Verification Photo (Shop Front / ID)"
+                },
+                sizeKb = evidencePhotoSizeKb,
+                language = language
+            )
+
+            Text(
+                text = "GPS: ${business.latitude}, ${business.longitude}",
+                fontSize = 11.5.sp,
+                color = TextSecondary
+            )
+
+            formError?.let { err ->
+                Text(err, color = ErrorRed, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            }
+
+            Button(
+                onClick = {
+                    val needsId = idType == "NIDA" || idType == "TIN"
+                    if (needsId && idNumber.isBlank() && evidencePhotoUrl.isNullOrBlank()) {
+                        formError = if (language == AppLanguage.SW) "Weka namba au pakia picha." else "Enter your ID number or upload a photo."
+                        return@Button
+                    }
+                    if (!needsId && evidencePhotoUrl.isNullOrBlank()) {
+                        formError = if (language == AppLanguage.SW) "Tafadhali pakia picha ya mbele ya duka." else "Please upload a shop-front photo."
+                        return@Button
+                    }
+                    coroutineScope.launch {
+                        isSubmitting = true
+                        formError = null
+                        try {
+                            repository.submitBusinessVerification(
+                                businessId = business.id,
+                                idType = idType,
+                                idNumber = idNumber.trim().ifBlank { null },
+                                photoUrl = evidencePhotoUrl,
+                                latitude = business.latitude,
+                                longitude = business.longitude
+                            )
+                            onMessageChanged(
+                                if (language == AppLanguage.SW) "Maombi ya uthibitisho yametumwa!" else "Verification submitted for review!"
+                            )
+                            onRefreshData()
+                        } catch (e: Throwable) {
+                            formError = e.message ?: "Failed to submit verification."
+                        } finally {
+                            isSubmitting = false
+                        }
+                    }
+                },
+                enabled = !isSubmitting,
+                colors = ButtonDefaults.buttonColors(containerColor = AuthPrimaryGreen),
+                shape = RoundedCornerShape(10.dp),
+                modifier = Modifier.fillMaxWidth().height(46.dp)
+            ) {
+                Text(
+                    text = if (isSubmitting) "..." else if (language == AppLanguage.SW) "Tuma Maombi ya Uthibitisho" else "Submit for Verification",
+                    fontWeight = FontWeight.Bold,
+                    color = SurfaceWhite
+                )
+            }
         }
     }
 }
@@ -4257,23 +4923,32 @@ private fun OwnerSettingsSubContent(
                     onCheckedChange = { dataSaverMode = it }
                 )
 
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                    listOf("English" to AppLanguage.EN, "Kiswahili" to AppLanguage.SW).forEach { (label, langEnum) ->
-                        val isSelected = selectedLanguage == label
-                        Button(
-                            onClick = {
-                                selectedLanguage = label
-                                MtanavLocale.current = langEnum
-                            },
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = if (isSelected) AuthPrimaryGreen else SurfaceWhite,
-                                contentColor = if (isSelected) SurfaceWhite else TextPrimary
-                            ),
-                            border = if (!isSelected) BorderStroke(1.dp, Border) else null,
-                            shape = RoundedCornerShape(8.dp),
-                            modifier = Modifier.weight(1f)
-                        ) { Text(label, fontSize = 12.5.sp, fontWeight = FontWeight.Bold) }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = MtanavStrings.languagePreference(language),
+                            fontSize = 13.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = TextPrimary
+                        )
+                        Text(
+                            text = if (language == AppLanguage.SW) "Chagua Kiswahili au Kiingereza kwa jukwaa zima." else "Switch between Swahili and English across MTANAV.",
+                            fontSize = 11.5.sp,
+                            color = TextSecondary
+                        )
                     }
+                    Spacer(modifier = Modifier.width(12.dp))
+                    LanguageTogglePill(
+                        language = language,
+                        onLanguageChange = { langEnum ->
+                            selectedLanguage = if (langEnum == AppLanguage.SW) "Kiswahili" else "English"
+                            MtanavLocale.current = langEnum
+                        }
+                    )
                 }
             }
         }
@@ -4314,6 +4989,24 @@ private fun OwnerSettingsSubContent(
                             dataSaverMode = dataSaverMode
                         )
                         repository.updateBusinessSettings(businessId, newSettings)
+                        if (whatsappNumberInput.isNotBlank() && whatsappNumberInput.trim() != (business.phone ?: "").trim()) {
+                            try {
+                                repository.updateBusinessProfile(
+                                    businessId = businessId,
+                                    name = business.name,
+                                    description = business.description,
+                                    address = business.address,
+                                    phone = MtanavStrings.normalizeTzPhone(whatsappNumberInput.trim()),
+                                    logoUrl = business.logoUrl,
+                                    websiteUrl = business.websiteUrl,
+                                    city = business.city,
+                                    supportsDelivery = business.supportsDelivery,
+                                    supportsPickup = business.supportsPickup,
+                                    latitude = business.latitude,
+                                    longitude = business.longitude
+                                )
+                            } catch (_: Throwable) {}
+                        }
                         onMessageChanged(if (language == AppLanguage.SW) "Mipangilio ya duka imehifadhiwa!" else "Shop settings saved!")
                     } catch (_: Exception) {
                         saveError = if (language == AppLanguage.SW) "Imeshindwa kuhifadhi mipangilio." else "Failed to save settings."

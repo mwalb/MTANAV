@@ -6,6 +6,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import tz.mtanav.model.BusinessProductDto
 import tz.mtanav.model.CartItem
+import tz.mtanav.model.JobDto
 import tz.mtanav.network.MtanavRepository
 import tz.mtanav.theme.MtanavTheme
 import tz.mtanav.ui.map.LocationNavigator
@@ -33,12 +34,13 @@ sealed class Screen {
         val initialSection: CustomerSection = CustomerSection.OrdersAndBookings,
         val initialOrdersSubTab: OrdersSubTab = OrdersSubTab.Orders,
         val initialSavedSubTab: SavedSubTab = SavedSubTab.Shops,
+        val initialEarnSubTab: EarnPaymentsSubTab = EarnPaymentsSubTab.ReferralsAndWallet,
         val targetConversationId: Long? = null,
         val targetBusinessIdForMessage: Long? = null
     ) : Screen()
     data object AdminDashboard : Screen()
     data object LocalJobs : Screen()
-    data class JobDetails(val jobId: Long) : Screen()
+    data class JobDetails(val jobId: Long, val initialJob: JobDto? = null) : Screen()
     data object Promotions : Screen()
     data class PromotionDetails(val promotionId: Long) : Screen()
 }
@@ -49,6 +51,7 @@ fun App(locationNavigator: LocationNavigator) {
 
     var currentScreen by remember { mutableStateOf<Screen>(Screen.HomeMap) }
     var cartItems by remember { mutableStateOf<List<CartItem>>(emptyList()) }
+    var pendingMapFocusBusinessId by remember { mutableStateOf<Long?>(null) }
 
     fun routeAfterAuth(target: Screen? = null) {
         val user = repository.currentUser
@@ -66,7 +69,8 @@ fun App(locationNavigator: LocationNavigator) {
                     }
                 }
                 is Screen.CustomerPortal -> {
-                    if (!isOwner || isAdmin) {
+                    val isOwnerOnly = isOwner && !roles.contains("ROLE_CUSTOMER") && !isAdmin
+                    if (!isOwnerOnly) {
                         currentScreen = target
                     } else {
                         currentScreen = Screen.OwnerPortal()
@@ -124,6 +128,8 @@ fun App(locationNavigator: LocationNavigator) {
                     HomeMapScreen(
                         repository = repository,
                         locationNavigator = locationNavigator,
+                        initialFocusBusinessId = pendingMapFocusBusinessId,
+                        onInitialFocusConsumed = { pendingMapFocusBusinessId = null },
                         onViewShopClicked = { businessId, selectedProductId, selectedServiceId ->
                             currentScreen = Screen.ShopProducts(
                                 businessId = businessId,
@@ -166,10 +172,14 @@ fun App(locationNavigator: LocationNavigator) {
                             currentScreen = Screen.Promotions
                         },
                         onOpenEarnRequested = {
+                            val earnTarget = Screen.CustomerPortal(
+                                initialSection = CustomerSection.EarnAndPayments,
+                                initialEarnSubTab = EarnPaymentsSubTab.ReferralsAndWallet
+                            )
                             if (repository.currentUser == null) {
-                                currentScreen = Screen.Login(targetScreenAfterAuth = Screen.CustomerPortal(CustomerSection.Payments))
+                                currentScreen = Screen.Login(targetScreenAfterAuth = earnTarget)
                             } else {
-                                routeAfterAuth(Screen.CustomerPortal(CustomerSection.Payments))
+                                routeAfterAuth(earnTarget)
                             }
                         },
                         onRegisterBusinessRequested = {
@@ -234,9 +244,10 @@ fun App(locationNavigator: LocationNavigator) {
                 is Screen.LocalJobs -> {
                     LocalJobsScreen(
                         repository = repository,
+                        locationNavigator = locationNavigator,
                         onBackClicked = { currentScreen = Screen.HomeMap },
-                        onJobSelected = { jobId ->
-                            currentScreen = Screen.JobDetails(jobId)
+                        onJobSelected = { selectedJob ->
+                            currentScreen = Screen.JobDetails(jobId = selectedJob.id, initialJob = selectedJob)
                         }
                     )
                 }
@@ -244,15 +255,24 @@ fun App(locationNavigator: LocationNavigator) {
                 is Screen.JobDetails -> {
                     JobDetailsScreen(
                         jobId = screen.jobId,
+                        initialJob = screen.initialJob,
                         repository = repository,
+                        locationNavigator = locationNavigator,
                         onBackClicked = { currentScreen = Screen.LocalJobs },
-                        onAuthRequested = { currentScreen = Screen.Login() },
+                        onAuthRequested = { currentScreen = Screen.Login(targetScreenAfterAuth = Screen.JobDetails(screen.jobId, screen.initialJob)) },
                         onApplicationSubmitted = {
                             if (repository.currentUser == null) {
                                 currentScreen = Screen.Login(targetScreenAfterAuth = Screen.CustomerPortal(CustomerSection.MyJobs))
                             } else {
                                 routeAfterAuth(Screen.CustomerPortal(CustomerSection.MyJobs))
                             }
+                        },
+                        onViewShopClicked = { businessId ->
+                            currentScreen = Screen.ShopProducts(businessId = businessId)
+                        },
+                        onViewShopOnMap = { businessId, _, _ ->
+                            pendingMapFocusBusinessId = businessId
+                            currentScreen = Screen.HomeMap
                         }
                     )
                 }
@@ -301,13 +321,49 @@ fun App(locationNavigator: LocationNavigator) {
                             }
                         },
                         onRegisterClicked = {
-                            currentScreen = Screen.Register(targetScreenAfterAuth = screen.targetScreenAfterAuth)
+                            val target = screen.targetScreenAfterAuth
+                            val roleHint = if (
+                                target is Screen.OwnerPortal ||
+                                target is Screen.RegisterProduct ||
+                                target is Screen.RegisterService ||
+                                target is Screen.BusinessRegistration
+                            ) {
+                                "BUSINESS_OWNER"
+                            } else {
+                                "CUSTOMER"
+                            }
+                            currentScreen = Screen.Register(
+                                targetScreenAfterAuth = target,
+                                initialRole = roleHint
+                            )
                         },
                         onBackClicked = {
                             currentScreen = Screen.HomeMap
                         },
-                        onLoginSubmit = { email, password ->
-                            repository.login(mapOf("email" to email, "password" to password))
+                        onLoginSubmit = { emailOrPhone, password ->
+                            repository.login(mapOf("email" to emailOrPhone, "password" to password))
+                            Unit
+                        },
+                        onRequestOtp = { phoneE164, purpose ->
+                            repository.requestOtp(phoneE164, purpose)
+                        },
+                        onVerifyOtpLogin = { phoneE164, code ->
+                            repository.verifyOtpLogin(phoneE164, code)
+                            Unit
+                        },
+                        onResetPassword = { phoneE164, code, newPassword ->
+                            repository.resetPasswordWithOtp(phoneE164, code, newPassword)
+                            Unit
+                        },
+                        onGoogleSignIn = { cred ->
+                            repository.authenticateWithGoogle(
+                                idToken = cred.idToken,
+                                accessToken = cred.accessToken,
+                                email = cred.email,
+                                fullName = cred.fullName,
+                                googleSub = cred.googleSub,
+                                role = "CUSTOMER"
+                            )
                             Unit
                         }
                     )
@@ -315,6 +371,7 @@ fun App(locationNavigator: LocationNavigator) {
 
                 is Screen.Register -> {
                     RegisterScreen(
+                        locationNavigator = locationNavigator,
                         initialRole = screen.initialRole,
                         onCustomerRegistered = {
                             if (screen.targetScreenAfterAuth != null) {
@@ -338,28 +395,36 @@ fun App(locationNavigator: LocationNavigator) {
                         onBackClicked = {
                             currentScreen = Screen.HomeMap
                         },
-                        onRegisterSubmit = { email, password, fullName, phone, role, shopName, areaStreet ->
-                            repository.register(
-                                mapOf(
-                                    "email" to email,
-                                    "password" to password,
-                                    "fullName" to fullName,
-                                    "phoneNumber" to phone,
-                                    "role" to role
-                                )
+                        onRequestOtp = { phoneE164, purpose ->
+                            repository.requestOtp(phoneE164, purpose)
+                        },
+                        onVerifyOtpRegister = { phoneE164, code, fullName, role, shopName, areaStreet, latitude, longitude ->
+                            repository.verifyOtpRegister(
+                                phoneNumber = phoneE164,
+                                code = code,
+                                fullName = fullName,
+                                role = role,
+                                shopName = shopName,
+                                areaStreet = areaStreet,
+                                latitude = latitude,
+                                longitude = longitude
                             )
-                            if (role == "OWNER" || role == "BUSINESS_OWNER" || shopName.isNotBlank()) {
-                                repository.createBusiness(
-                                    tz.mtanav.model.CreateBusinessRequest(
-                                        name = if (shopName.isNotBlank()) shopName else "My Shop / Service Yard",
-                                        address = if (areaStreet.isNotBlank()) areaStreet else "Kariakoo, Dar es Salaam",
-                                        city = "Dar es Salaam",
-                                        phone = phone,
-                                        latitude = -6.8182,
-                                        longitude = 39.2778
-                                    )
-                                )
-                            }
+                            Unit
+                        },
+                        onGoogleSignIn = { cred, role, shopName, areaStreet, latitude, longitude ->
+                            repository.authenticateWithGoogle(
+                                idToken = cred.idToken,
+                                accessToken = cred.accessToken,
+                                email = cred.email,
+                                fullName = cred.fullName,
+                                googleSub = cred.googleSub,
+                                role = role,
+                                shopName = shopName,
+                                areaStreet = areaStreet,
+                                latitude = latitude,
+                                longitude = longitude
+                            )
+                            Unit
                         }
                     )
                 }
@@ -371,6 +436,7 @@ fun App(locationNavigator: LocationNavigator) {
                     } else {
                         BusinessRegistrationScreen(
                             repository = repository,
+                            locationNavigator = locationNavigator,
                             initialBusinessType = screen.initialBusinessType,
                             onSubmittedSuccess = {
                                 val roles = user.roles.toMutableList()
@@ -419,8 +485,20 @@ fun App(locationNavigator: LocationNavigator) {
                 is Screen.ProductDetails -> {
                     ProductDetailsScreen(
                         product = screen.product,
+                        repository = repository,
                         locationNavigator = locationNavigator,
                         onBackClicked = { currentScreen = Screen.HomeMap },
+                        onMessageShopClicked = { bId, _ ->
+                            val msgTarget = Screen.CustomerPortal(
+                                initialSection = CustomerSection.Messages,
+                                targetBusinessIdForMessage = bId
+                            )
+                            if (repository.currentUser == null) {
+                                currentScreen = Screen.Login(targetScreenAfterAuth = msgTarget)
+                            } else {
+                                routeAfterAuth(msgTarget)
+                            }
+                        },
                         onAddToCartClicked = { cartItem ->
                             cartItems = cartItems + cartItem
                             val cartTarget = Screen.CustomerPortal(
@@ -438,6 +516,7 @@ fun App(locationNavigator: LocationNavigator) {
 
                 is Screen.CartCheckout -> {
                     CartAndCheckoutScreen(
+                        repository = repository,
                         cartItems = screen.items,
                         onBackClicked = {
                             val cartTarget = Screen.CustomerPortal(
@@ -509,6 +588,7 @@ fun App(locationNavigator: LocationNavigator) {
                                 initialSection = screen.initialSection,
                                 initialOrdersSubTab = screen.initialOrdersSubTab,
                                 initialSavedSubTab = screen.initialSavedSubTab,
+                                initialEarnSubTab = screen.initialEarnSubTab,
                                 targetConversationId = screen.targetConversationId,
                                 targetBusinessIdForMessage = screen.targetBusinessIdForMessage,
                                 onNavigateToPublicMap = { currentScreen = Screen.HomeMap },

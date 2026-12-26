@@ -2,6 +2,7 @@ package tz.mtanav.ui.components
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
@@ -32,6 +33,8 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import tz.mtanav.model.AppLanguage
+import tz.mtanav.model.MtanavStrings
 import tz.mtanav.theme.*
 
 /**
@@ -39,7 +42,9 @@ import tz.mtanav.theme.*
  * removes any leading '0' (so pasting 0712... or 0655... never fails), and caps at 9 local digits.
  */
 fun sanitizeTzLocalDigits(raw: String): String {
-    var digits = raw.filter { it.isDigit() }
+    val trimmed = raw.trimStart()
+    val withoutPlus255 = if (trimmed.startsWith("+255")) trimmed.drop(4) else trimmed
+    var digits = withoutPlus255.filter { it.isDigit() }
     if (digits.startsWith("00255")) {
         digits = digits.drop(5)
     } else if (digits.startsWith("255") && digits.length > 9) {
@@ -174,7 +179,7 @@ fun TzPhoneNumberField(
     val borderColor = when {
         isError -> ErrorRed
         isFocused -> AuthPrimaryGreen
-        else -> Border
+        else -> AuthInputBorder
     }
     val borderWidth = if (isFocused || isError) 1.5.dp else 1.dp
     val shape = RoundedCornerShape(10.dp)
@@ -296,7 +301,7 @@ fun AuthCompactTextField(
     val borderColor = when {
         isError -> ErrorRed
         isFocused -> AuthPrimaryGreen
-        else -> Border
+        else -> AuthInputBorder
     }
     val borderWidth = if (isFocused || isError) 1.5.dp else 1.dp
 
@@ -410,4 +415,196 @@ fun AuthPrimaryButton(
             }
         }
     }
+}
+
+/**
+ * Thin horizontal "— or —" divider separating Phone OTP from Google Sign-In.
+ */
+@Composable
+fun AuthOrDivider(
+    language: AppLanguage,
+    modifier: Modifier = Modifier
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = modifier.fillMaxWidth()
+    ) {
+        HorizontalDivider(modifier = Modifier.weight(1f), thickness = 1.dp, color = Color(0xFFE5E7EB))
+        Text(
+            text = MtanavStrings.orDivider(language),
+            fontSize = 12.sp,
+            fontWeight = FontWeight.Medium,
+            color = TextSecondary,
+            modifier = Modifier.padding(horizontal = 12.dp)
+        )
+        HorizontalDivider(modifier = Modifier.weight(1f), thickness = 1.dp, color = Color(0xFFE5E7EB))
+    }
+}
+
+/**
+ * Clean "Continue with Google" button with official 4-color Google 'G' mark.
+ */
+@Composable
+fun GoogleSignInButton(
+    language: AppLanguage,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    isLoading: Boolean = false
+) {
+    OutlinedButton(
+        onClick = onClick,
+        enabled = enabled && !isLoading,
+        shape = RoundedCornerShape(10.dp),
+        border = BorderStroke(1.dp, AuthInputBorder),
+        colors = ButtonDefaults.outlinedButtonColors(
+            containerColor = SurfaceWhite,
+            contentColor = TextPrimary,
+            disabledContainerColor = SurfaceWhite.copy(alpha = 0.7f),
+            disabledContentColor = TextSecondary
+        ),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 0.dp),
+        modifier = modifier
+            .fillMaxWidth()
+            .height(48.dp)
+    ) {
+        if (isLoading) {
+            CircularProgressIndicator(
+                modifier = Modifier.size(18.dp),
+                color = AuthPrimaryGreen,
+                strokeWidth = 2.dp
+            )
+        } else {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center
+            ) {
+                Image(
+                    imageVector = MtanavIcons.GoogleG,
+                    contentDescription = "Google",
+                    modifier = Modifier.size(18.dp)
+                )
+                Spacer(modifier = Modifier.width(10.dp))
+                Text(
+                    text = MtanavStrings.continueWithGoogle(language),
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = TextPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Clean fallback dialog when Google OAuth Web Client ID is not provisioned in the environment.
+ * Allows seamless Google Sign-In flow testing/onboarding via /api/auth/google.
+ */
+@Composable
+fun GoogleAccountFallbackDialog(
+    language: AppLanguage,
+    onDismiss: () -> Unit,
+    onConfirm: (email: String, fullName: String) -> Unit
+) {
+    var email by remember { mutableStateOf("") }
+    var fullName by remember { mutableStateOf("") }
+    var localError by remember { mutableStateOf<String?>(null) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = SurfaceWhite,
+        title = {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Image(
+                    imageVector = MtanavIcons.GoogleG,
+                    contentDescription = "Google",
+                    modifier = Modifier.size(20.dp)
+                )
+                Text(
+                    text = MtanavStrings.continueWithGoogle(language),
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = TextPrimary
+                )
+            }
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                Text(
+                    text = if (language == AppLanguage.SW) {
+                        "Weka barua pepe ya Google ili kuendelea na akaunti yako."
+                    } else {
+                        "Enter your Google email and name to continue."
+                    },
+                    fontSize = 12.5.sp,
+                    color = TextSecondary
+                )
+                localError?.let {
+                    Text(it, color = ErrorRed, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                }
+                Column {
+                    Text(
+                        text = if (language == AppLanguage.SW) "Barua Pepe ya Google *" else "Google Email *",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = TextPrimary,
+                        modifier = Modifier.padding(bottom = 4.dp)
+                    )
+                    AuthCompactTextField(
+                        value = email,
+                        onValueChange = { email = it; localError = null },
+                        placeholder = "jina@gmail.com",
+                        keyboardType = KeyboardType.Email,
+                        imeAction = ImeAction.Next
+                    )
+                }
+                Column {
+                    Text(
+                        text = if (language == AppLanguage.SW) "Jina Kamili" else "Full Name",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = TextPrimary,
+                        modifier = Modifier.padding(bottom = 4.dp)
+                    )
+                    AuthCompactTextField(
+                        value = fullName,
+                        onValueChange = { fullName = it },
+                        placeholder = if (language == AppLanguage.SW) "Mf. Juma Hamisi" else "e.g., Juma Hamisi",
+                        imeAction = ImeAction.Done,
+                        onImeAction = {
+                            val trimmed = email.trim()
+                            if (trimmed.contains("@")) {
+                                onConfirm(trimmed, fullName.trim().ifBlank { trimmed.substringBefore("@") })
+                            } else {
+                                localError = if (language == AppLanguage.SW) "Weka barua pepe sahihi." else "Enter a valid email address."
+                            }
+                        }
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    val trimmed = email.trim()
+                    if (!trimmed.contains("@") || trimmed.length < 5) {
+                        localError = if (language == AppLanguage.SW) "Weka barua pepe sahihi." else "Enter a valid email address."
+                    } else {
+                        onConfirm(trimmed, fullName.trim().ifBlank { trimmed.substringBefore("@") })
+                    }
+                },
+                colors = ButtonDefaults.buttonColors(containerColor = AuthPrimaryGreen),
+                shape = RoundedCornerShape(8.dp)
+            ) {
+                Text(if (language == AppLanguage.SW) "Endelea" else "Continue", fontWeight = FontWeight.Bold)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(if (language == AppLanguage.SW) "Ghairi" else "Cancel", color = TextSecondary)
+            }
+        }
+    )
 }

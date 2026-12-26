@@ -1,6 +1,7 @@
 package tz.mtanav.util
 
 import tz.mtanav.model.JobDto
+import kotlin.math.*
 
 enum class UrgencyLevel {
     URGENT,
@@ -13,7 +14,51 @@ data class UrgencyTag(
     val level: UrgencyLevel
 )
 
+data class JobStatusInfo(
+    val isExpired: Boolean,
+    val urgencyTag: UrgencyTag?,
+    val isUrgent: Boolean,
+    val startsToday: Boolean
+)
+
 object FormattingUtils {
+
+    private const val EAT_OFFSET_MILLIS = 3L * 3_600_000L
+    private const val MILLIS_PER_DAY = 86_400_000L
+
+    /**
+     * Current civil day number in East Africa Time (UTC+3).
+     */
+    private fun currentEatEpochDay(): Long {
+        return (currentEpochMillis() + EAT_OFFSET_MILLIS) / MILLIS_PER_DAY
+    }
+
+    /**
+     * Converts a civil epoch day back to (year, month, day) using Howard Hinnant's algorithm.
+     */
+    private fun civilFromDays(days: Long): ParsedDate {
+        val z = days + 719468L
+        val era = (if (z >= 0) z else z - 146096L) / 146097L
+        val doe = (z - era * 146097L).toInt()
+        val yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365
+        var y = yoe + (era * 400L).toInt()
+        val doy = doe - (365 * yoe + yoe / 4 - yoe / 100)
+        val mp = (5 * doy + 2) / 153
+        val d = doy - (153 * mp + 2) / 5 + 1
+        val m = if (mp < 10) mp + 3 else mp - 9
+        if (m <= 2) y += 1
+        return ParsedDate(y, m, d)
+    }
+
+    /**
+     * Returns an ISO date string (YYYY-MM-DD) relative to today in EAT.
+     */
+    fun formatIsoDateDaysFromNow(daysFromNow: Long): String {
+        val date = civilFromDays(currentEatEpochDay() + daysFromNow)
+        val mm = date.month.toString().padStart(2, '0')
+        val dd = date.day.toString().padStart(2, '0')
+        return "${date.year}-$mm-$dd"
+    }
 
     /**
      * Formats a number with comma separators (e.g. 350000 -> "350,000").
@@ -21,7 +66,7 @@ object FormattingUtils {
     fun formatAmount(amount: Double?): String {
         if (amount == null) return "0"
         val isNegative = amount < 0
-        val absAmount = kotlin.math.abs(amount)
+        val absAmount = abs(amount)
         val longPart = absAmount.toLong()
         val doubleStr = absAmount.toString()
         val decimalPart = if (doubleStr.contains(".") && !doubleStr.endsWith(".0")) {
@@ -51,16 +96,31 @@ object FormattingUtils {
     }
 
     /**
-     * Formats job compensation display cleanly.
+     * Formats job compensation display cleanly (e.g., "TSh 20,000 - 30,000 / DAILY").
      */
     fun formatJobCompensation(job: JobDto): String {
-        val freq = (job.payFrequency ?: "month").lowercase()
+        val rawFreq = (job.payFrequency ?: job.payType ?: "MONTHLY").trim().uppercase()
+        val freq = when (rawFreq) {
+            "ONE_TIME", "FIXED" -> "FIXED"
+            "DAY", "DAILY" -> "DAILY"
+            "MONTH", "MONTHLY" -> "MONTHLY"
+            "WEEK", "WEEKLY" -> "WEEKLY"
+            "HOUR", "HOURLY" -> "HOURLY"
+            else -> rawFreq
+        }
         return when {
-            job.payAmountMin != null && job.payAmountMax != null ->
-                "TSh ${formatAmount(job.payAmountMin)} - ${formatAmount(job.payAmountMax)} / ${freq.uppercase()}"
+            job.payAmountMin != null && job.payAmountMax != null && job.payAmountMin > 0 && job.payAmountMax > 0 -> {
+                if (job.payAmountMin == job.payAmountMax) {
+                    "TSh ${formatAmount(job.payAmountMin)} / $freq"
+                } else {
+                    "TSh ${formatAmount(job.payAmountMin)} - ${formatAmount(job.payAmountMax)} / $freq"
+                }
+            }
+            job.payAmountMin != null && job.payAmountMin > 0 ->
+                "From TSh ${formatAmount(job.payAmountMin)} / $freq"
             job.budgetAmount > 0 ->
-                "TSh ${formatAmount(job.budgetAmount)} (${(job.payFrequency ?: "fixed").uppercase()})"
-            else -> "Not specified"
+                "TSh ${formatAmount(job.budgetAmount)} / $freq"
+            else -> "Negotiable"
         }
     }
 
@@ -82,7 +142,7 @@ object FormattingUtils {
      * to human-readable date format (e.g., "Dec 4, 2026").
      */
     fun formatDateReadable(dateStr: String?, fallback: String = "Open until filled"): String {
-        val parsed = parseIsoDate(dateStr) ?: return dateStr ?: fallback
+        val parsed = parseIsoDate(dateStr) ?: return dateStr?.takeIf { it.isNotBlank() } ?: fallback
         if (parsed.month !in 1..12) return dateStr ?: fallback
         val monthName = MONTH_NAMES[parsed.month - 1]
         return "$monthName ${parsed.day}, ${parsed.year}"
@@ -106,15 +166,12 @@ object FormattingUtils {
     }
 
     /**
-     * Computes an urgency tag for deadlines or offer expiry dates.
-     * Uses current date in system/app (e.g., 2026-11-16 or relative to year 2026).
+     * Computes an urgency tag for deadlines or offer expiry dates using the real device clock (EAT).
      */
     fun getUrgencyTag(dateStr: String?, isDeadline: Boolean = true): UrgencyTag? {
         val parsed = parseIsoDate(dateStr) ?: return null
         val targetDays = daysFromCivil(parsed.year, parsed.month, parsed.day)
-
-        // Base current date for calculations (2026-11-29)
-        val currentDays = daysFromCivil(2026, 11, 29)
+        val currentDays = currentEatEpochDay()
         val diffDays = targetDays - currentDays
 
         val verb = if (isDeadline) "Closes" else "Ends"
@@ -125,6 +182,67 @@ object FormattingUtils {
             diffDays in 2..3 -> UrgencyTag("$verb in $diffDays days", UrgencyLevel.URGENT)
             diffDays in 4..60 -> UrgencyTag("$verb in $diffDays days", UrgencyLevel.NORMAL)
             else -> UrgencyTag(formatDateReadable(dateStr), UrgencyLevel.NORMAL)
+        }
+    }
+
+    /**
+     * Single source of truth for job status (expired vs active, urgent, starts today).
+     * Never emits a conflicting "Closes in X days" tag when a job is expired/closed.
+     */
+    fun getJobStatusInfo(job: JobDto): JobStatusInfo {
+        val statusClosed = job.status.equals("CLOSED", ignoreCase = true) ||
+            job.publicationStatus.equals("CLOSED", ignoreCase = true)
+        val rawTag = getUrgencyTag(job.applicationDeadline, isDeadline = true)
+        val deadlineExpired = rawTag?.level == UrgencyLevel.EXPIRED
+        val isExpired = job.expired || statusClosed || deadlineExpired
+
+        if (isExpired) {
+            return JobStatusInfo(
+                isExpired = true,
+                urgencyTag = UrgencyTag(if (statusClosed && !deadlineExpired) "Closed" else "Expired", UrgencyLevel.EXPIRED),
+                isUrgent = false,
+                startsToday = false
+            )
+        }
+
+        val startsToday = job.startsToday
+        val isUrgent = job.isUrgent || startsToday || rawTag?.level == UrgencyLevel.URGENT
+        return JobStatusInfo(
+            isExpired = false,
+            urgencyTag = rawTag,
+            isUrgent = isUrgent,
+            startsToday = startsToday
+        )
+    }
+
+    /**
+     * Haversine distance in kilometers between two GPS coordinates.
+     */
+    fun calculateDistanceKm(lat1: Double, lon1: Double, lat2: Double, lon2: Double): Double {
+        val r = 6371.0
+        val dLat = (lat2 - lat1) * (PI / 180.0)
+        val dLon = (lon2 - lon1) * (PI / 180.0)
+        val a = sin(dLat / 2).pow(2.0) +
+            cos(lat1 * (PI / 180.0)) * cos(lat2 * (PI / 180.0)) * sin(dLon / 2).pow(2.0)
+        val c = 2 * atan2(sqrt(a), sqrt(1 - a))
+        return r * c
+    }
+
+    /**
+     * Formats distance cleanly for local commute estimation (e.g., "2.4 km away", "450 m away").
+     */
+    fun formatDistanceAway(distanceKm: Double, isSwahili: Boolean = false): String {
+        return if (distanceKm < 1.0) {
+            val meters = (distanceKm * 1000.0).roundToInt().coerceAtLeast(50)
+            if (isSwahili) "m $meters kutoka hapa" else "$meters m away"
+        } else {
+            val roundedTenths = (distanceKm * 10.0).roundToInt() / 10.0
+            val str = if (roundedTenths % 1.0 == 0.0) {
+                "${roundedTenths.toInt()}.0"
+            } else {
+                roundedTenths.toString()
+            }
+            if (isSwahili) "km $str kutoka hapa" else "$str km away"
         }
     }
 }

@@ -175,7 +175,28 @@ object MtanavIcons {
         close()
     }
 
-    val ShoppingBag: ImageVector = ShoppingCart
+    val ShoppingBag: ImageVector = buildOutlineSvgIcon(
+        "ShoppingBag",
+        "M6 2L3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z",
+        "M3 6h18",
+        "M16 10a4 4 0 0 1-8 0"
+    )
+
+    val ExpandMore: ImageVector = buildOutlineSvgIcon(
+        "ExpandMore",
+        "M6 9l6 6 6-6"
+    )
+
+    val ExpandLess: ImageVector = buildOutlineSvgIcon(
+        "ExpandLess",
+        "M18 15l-6-6-6 6"
+    )
+
+    val VerifiedShield: ImageVector = buildOutlineSvgIcon(
+        "VerifiedShield",
+        "M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z",
+        "M9 12l2 2 4-4"
+    )
 
     val Storefront: ImageVector = buildSvgIcon("Storefront") {
         moveTo(10f, 20f)
@@ -1141,16 +1162,43 @@ object MtanavIcons {
         "M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 0.5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7z",
         "M3.22 12H9.5l0.5-1 2 4.5 2-7 1.5 3.5h5.27"
     )
+    val CatFurniture: ImageVector = buildOutlineSvgIcon(
+        "CatFurniture",
+        "M4 11V7a3 3 0 0 1 3-3h10a3 3 0 0 1 3 3v4",
+        "M2 13a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v4H2z",
+        "M4 17v3",
+        "M20 17v3"
+    )
+    val CatStationery: ImageVector = buildOutlineSvgIcon(
+        "CatStationery",
+        "M4 19.5A2.5 2.5 0 0 1 6.5 17H20",
+        "M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z",
+        "M8 7h8",
+        "M8 11h6"
+    )
+    val CatFundi: ImageVector = buildOutlineSvgIcon(
+        "CatFundi",
+        "M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z",
+        "M3 3l5 5"
+    )
+    val CatEducation: ImageVector = buildOutlineSvgIcon(
+        "CatEducation",
+        "M22 10l-10-5L2 10l10 5 10-5z",
+        "M6 12v5c3 3 9 3 12 0v-5",
+        "M22 10v6"
+    )
 
     fun categoryIcon(categoryId: String): ImageVector = when (categoryId.lowercase()) {
         "electronics" -> CatLaptop
         "phones" -> CatSmartphone
         "fashion" -> CatShirt
         "home" -> CatHome
+        "furniture" -> CatFurniture
         "food" -> CatShoppingBasket
         "beauty" -> CatSparkles
         "hardware" -> CatHammer
         "auto" -> CatCar
+        "stationery" -> CatStationery
         "financial" -> CatLandmark
         "garage" -> CatWrench
         "salon" -> CatScissors
@@ -1159,6 +1207,87 @@ object MtanavIcons {
         "homelaundry" -> CatDroplets
         "printing" -> CatPrinter
         "health" -> CatHeartPulse
+        "fundi" -> CatFundi
+        "education" -> CatEducation
         else -> ShoppingBag
+    }
+
+    // Clean outline UI icons (Lucide-style, strokeWidth = 1.75) for Job Details, Filters & Location Picker
+    val MapPin: ImageVector = buildOutlineSvgIcon(
+        "MapPin",
+        "M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z",
+        "M15 10a3 3 0 1 1-6 0a3 3 0 0 1 6 0z"
+    )
+
+    val Calendar: ImageVector = buildOutlineSvgIcon(
+        "Calendar",
+        "M5 4h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z",
+        "M16 2v4",
+        "M8 2v4",
+        "M3 10h18"
+    )
+
+    val MapOutline: ImageVector = buildOutlineSvgIcon(
+        "MapOutline",
+        "M1 6v16l7-4 8 4 7-4V2l-7 4-8-4-7 4z",
+        "M8 2v16",
+        "M16 6v16"
+    )
+
+    val ZapOutline: ImageVector = buildOutlineSvgIcon(
+        "ZapOutline",
+        "M13 2L3 14h9l-1 8 10-12h-9l1-8z"
+    )
+
+    val SlidersOutline: ImageVector = buildOutlineSvgIcon(
+        "SlidersOutline",
+        "M4 6h16",
+        "M7 12h10",
+        "M10 18h4"
+    )
+
+    val PhoneOutline: ImageVector = buildOutlineSvgIcon(
+        "PhoneOutline",
+        "M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 0.7 2.81 2 2 0 0 1-0.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-0.45 12.84 12.84 0 0 0 2.81 0.7A2 2 0 0 1 22 16.92z"
+    )
+
+    val WhatsAppOutline: ImageVector = buildOutlineSvgIcon(
+        "WhatsAppOutline",
+        "M21 11.5a8.38 8.38 0 0 1-0.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-0.9L3 21l1.9-5.7a8.38 8.38 0 0 1-0.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-0.9h0.5a8.48 8.48 0 0 1 8 8v0.5z"
+    )
+
+    val PaperclipOutline: ImageVector = buildOutlineSvgIcon(
+        "PaperclipOutline",
+        "M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"
+    )
+
+    /**
+     * Official 4-color Google 'G' mark. Render with Image(...) rather than Icon(...) to preserve brand colors.
+     */
+    val GoogleG: ImageVector by lazy {
+        ImageVector.Builder(
+            name = "GoogleG",
+            defaultWidth = 24.dp,
+            defaultHeight = 24.dp,
+            viewportWidth = 24f,
+            viewportHeight = 24f
+        ).apply {
+            addPath(
+                pathData = addPathNodes("M22.56 12.25c0-0.78-0.07-1.53-0.2-2.25H12v4.26h5.92c-0.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"),
+                fill = SolidColor(Color(0xFF4285F4))
+            )
+            addPath(
+                pathData = addPathNodes("M12 23c2.97 0 5.46-0.98 7.28-2.66l-3.57-2.77c-0.98 0.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"),
+                fill = SolidColor(Color(0xFF34A853))
+            )
+            addPath(
+                pathData = addPathNodes("M5.84 14.09c-0.22-0.66-0.35-1.36-0.35-2.09s0.13-1.43 0.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s0.43 3.45 1.18 4.93l2.85-2.22 0.81-0.62z"),
+                fill = SolidColor(Color(0xFFFBBC05))
+            )
+            addPath(
+                pathData = addPathNodes("M12 5.38c1.62 0 3.06 0.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c0.87-2.6 3.3-4.53 6.16-4.53z"),
+                fill = SolidColor(Color(0xFFEA4335))
+            )
+        }.build()
     }
 }

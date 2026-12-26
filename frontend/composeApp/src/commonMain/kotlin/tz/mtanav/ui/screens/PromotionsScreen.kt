@@ -111,7 +111,7 @@ fun PromotionsScreen(
                 }
                 Spacer(modifier = Modifier.width(12.dp))
                 Column(modifier = Modifier.weight(1f)) {
-                    Text("PROMOTIONS & DISCOUNTS", fontSize = 18.sp, fontWeight = FontWeight.Black, color = Surface)
+                    Text("DEALS & OFFERS", fontSize = 18.sp, fontWeight = FontWeight.Black, color = Surface)
                     Text("Genuine deals and verified offers from local businesses", fontSize = 12.sp, color = Surface.copy(alpha = 0.85f))
                 }
             }

@@ -29,10 +29,10 @@ import tz.mtanav.network.MtanavRepository
 import tz.mtanav.theme.*
 import tz.mtanav.util.FormattingUtils
 
-private val SidebarPrimary = Color(0xFF176B65)
-private val SidebarDark = Color(0xFF124E4A)
-private val SidebarLight = Color(0xFFE4F3F0)
-private val SidebarAccent = Color(0xFFE8AD4A)
+private val SidebarPrimary = Color(0xFF16614B)
+private val SidebarDark = Color(0xFF0F4C3A)
+private val SidebarLight = Color(0xFFE4F3EE)
+private val SidebarAccent = Color(0xFFF59E0B)
 
 @Composable
 fun Sidebar(
@@ -55,6 +55,7 @@ fun Sidebar(
     onBusinessClicked: (MapBusiness) -> Unit,
     onWhatsAppClicked: (MapBusiness) -> Unit,
     onCallClicked: (MapBusiness) -> Unit,
+    onNavigateClicked: (MapBusiness) -> Unit = {},
     onClearFilters: () -> Unit,
     onRetry: () -> Unit,
     onBackClicked: () -> Unit,
@@ -67,6 +68,8 @@ fun Sidebar(
     onOpenPromotionsRequested: () -> Unit = {},
     onOpenEarnRequested: () -> Unit = {},
     distanceKmFor: (MapBusiness) -> Double? = { null },
+    activeRadiusKm: Int? = null,
+    onExpandRadius: (Int?) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     var suggestions by remember { mutableStateOf<List<SearchSuggestionDto>>(emptyList()) }
@@ -248,15 +251,40 @@ fun Sidebar(
                                 modifier = Modifier.padding(vertical = 8.dp, horizontal = 4.dp)
                             )
                         } else {
-                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                suggestions.take(6).forEach { item ->
-                                    SuggestionTile(
-                                        suggestion = item,
-                                        onClick = {
-                                            showSuggestions = false
-                                            onSuggestionSelected(item)
+                            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                val grouped = listOf(
+                                    "PRODUCT" to MtanavStrings.groupProducts(language),
+                                    "SERVICE" to MtanavStrings.groupServices(language),
+                                    "BUSINESS" to MtanavStrings.groupShops(language),
+                                    "CATEGORY" to MtanavStrings.groupCategories(language)
+                                )
+                                grouped.forEach { (typeKey, headerLabel) ->
+                                    val groupItems = suggestions.filter {
+                                        it.type.equals(typeKey, ignoreCase = true) ||
+                                            (typeKey == "BUSINESS" && it.type.equals("SHOP", ignoreCase = true))
+                                    }.take(4)
+                                    if (groupItems.isNotEmpty()) {
+                                        Text(
+                                            text = headerLabel.uppercase(),
+                                            fontSize = 9.5.sp,
+                                            fontWeight = FontWeight.Black,
+                                            color = SidebarDark,
+                                            letterSpacing = 0.6.sp,
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .background(SidebarLight)
+                                                .padding(horizontal = 6.dp, vertical = 3.dp)
+                                        )
+                                        groupItems.forEach { item ->
+                                            SuggestionTile(
+                                                suggestion = item,
+                                                onClick = {
+                                                    showSuggestions = false
+                                                    onSuggestionSelected(item)
+                                                }
+                                            )
                                         }
-                                    )
+                                    }
                                 }
                             }
                         }
@@ -319,19 +347,14 @@ fun Sidebar(
                             icon = MtanavIcons.Build,
                             onClick = { onModeChange(SidebarMode.AllServices()) }
                         )
-                        MenuNavRow(
-                            title = MtanavStrings.promotions(language),
-                            icon = MtanavIcons.LocalOffer,
-                            onClick = onOpenPromotionsRequested
-                        )
                     }
 
                     HorizontalDivider(
                         color = SurfaceWhite.copy(alpha = 0.14f),
-                        modifier = Modifier.padding(top = 16.dp, bottom = 10.dp)
+                        modifier = Modifier.padding(top = 12.dp, bottom = 6.dp)
                     )
 
-                    // Section 2: Opportunities (Fursa) with compact gold-bordered Earn Money card right above Sign In
+                    // Section 2: Opportunities (Fursa) — Deals & Offers, Local Jobs & Earn Money
                     Text(
                         text = MtanavStrings.opportunities(language),
                         fontSize = 10.5.sp,
@@ -341,11 +364,18 @@ fun Sidebar(
                         modifier = Modifier.padding(bottom = 8.dp)
                     )
 
-                    MenuNavRow(
-                        title = MtanavStrings.localJobs(language),
-                        icon = MtanavIcons.Work,
-                        onClick = onOpenJobsRequested
-                    )
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        MenuNavRow(
+                            title = MtanavStrings.promotions(language),
+                            icon = MtanavIcons.LocalOffer,
+                            onClick = onOpenPromotionsRequested
+                        )
+                        MenuNavRow(
+                            title = MtanavStrings.localJobs(language),
+                            icon = MtanavIcons.Work,
+                            onClick = onOpenJobsRequested
+                        )
+                    }
 
                     Spacer(modifier = Modifier.height(8.dp))
 
@@ -492,10 +522,21 @@ fun Sidebar(
                                 language = language,
                                 onCategoryClick = { cat ->
                                     val next = if (sidebarMode.selectedCategory?.id == cat.id) null else cat
-                                    onModeChange(SidebarMode.AllProducts(next))
+                                    onModeChange(SidebarMode.AllProducts(next, null))
                                 }
                             )
-                            Spacer(modifier = Modifier.height(14.dp))
+                            sidebarMode.selectedCategory?.let { selCat ->
+                                Spacer(modifier = Modifier.height(8.dp))
+                                SubCategoryPillsRow(
+                                    category = selCat,
+                                    selectedSubcategory = sidebarMode.selectedSubcategory,
+                                    language = language,
+                                    onSubcategorySelected = { subId ->
+                                        onModeChange(SidebarMode.AllProducts(selCat, subId))
+                                    }
+                                )
+                            }
+                            Spacer(modifier = Modifier.height(12.dp))
                         }
                         is SidebarMode.AllServices -> {
                             BroadCategoryGrid(
@@ -504,10 +545,21 @@ fun Sidebar(
                                 language = language,
                                 onCategoryClick = { cat ->
                                     val next = if (sidebarMode.selectedCategory?.id == cat.id) null else cat
-                                    onModeChange(SidebarMode.AllServices(next))
+                                    onModeChange(SidebarMode.AllServices(next, null))
                                 }
                             )
-                            Spacer(modifier = Modifier.height(14.dp))
+                            sidebarMode.selectedCategory?.let { selCat ->
+                                Spacer(modifier = Modifier.height(8.dp))
+                                SubCategoryPillsRow(
+                                    category = selCat,
+                                    selectedSubcategory = sidebarMode.selectedSubcategory,
+                                    language = language,
+                                    onSubcategorySelected = { subId ->
+                                        onModeChange(SidebarMode.AllServices(selCat, subId))
+                                    }
+                                )
+                            }
+                            Spacer(modifier = Modifier.height(12.dp))
                         }
                         else -> Unit
                     }
@@ -596,28 +648,19 @@ fun Sidebar(
                             }
                         }
                         businesses.isEmpty() -> {
-                            Column(
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                modifier = Modifier.fillMaxWidth().padding(vertical = 20.dp)
-                            ) {
-                                Text(MtanavStrings.noResults(language), fontSize = 13.sp, fontWeight = FontWeight.Bold, color = SurfaceWhite, textAlign = TextAlign.Center)
-                                Spacer(modifier = Modifier.height(4.dp))
-                                Text(MtanavStrings.noResultsHint(language), fontSize = 11.5.sp, color = SurfaceWhite.copy(alpha = 0.75f), textAlign = TextAlign.Center)
-                                if (isFiltered) {
-                                    Spacer(modifier = Modifier.height(10.dp))
-                                    Button(
-                                        onClick = {
-                                            onClearFilters()
-                                            if (sidebarMode is SidebarMode.AllProducts) onModeChange(SidebarMode.AllProducts(null))
-                                            else if (sidebarMode is SidebarMode.AllServices) onModeChange(SidebarMode.AllServices(null))
-                                        },
-                                        colors = ButtonDefaults.buttonColors(containerColor = SidebarAccent),
-                                        shape = RoundedCornerShape(8.dp)
-                                    ) {
-                                        Text(MtanavStrings.showAll(language), color = SidebarDark, fontWeight = FontWeight.Bold, fontSize = 12.sp)
-                                    }
-                                }
-                            }
+                            RadiusEmptyStateBox(
+                                activeRadiusKm = activeRadiusKm,
+                                isServices = isServicesMode,
+                                language = language,
+                                onExpandToKm = { km -> onExpandRadius(km) },
+                                onShowAll = {
+                                    onExpandRadius(null)
+                                    onClearFilters()
+                                    if (sidebarMode is SidebarMode.AllProducts) onModeChange(SidebarMode.AllProducts(null))
+                                    else if (sidebarMode is SidebarMode.AllServices) onModeChange(SidebarMode.AllServices(null))
+                                },
+                                showClearHint = isFiltered
+                            )
                         }
                         else -> {
                             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -629,7 +672,8 @@ fun Sidebar(
                                         distanceKm = distanceKmFor(biz),
                                         onClick = { onBusinessClicked(biz) },
                                         onWhatsAppClicked = { onWhatsAppClicked(biz) },
-                                        onCallClicked = { onCallClicked(biz) }
+                                        onCallClicked = { onCallClicked(biz) },
+                                        onNavigateClicked = { onNavigateClicked(biz) }
                                     )
                                 }
                             }
@@ -813,9 +857,9 @@ private fun AccountFooter(
                             color = SidebarAccent.copy(alpha = 0.2f)
                         ) {
                             Text(
-                                text = if (currentUser.roles.contains("ROLE_SUPER_ADMIN")) "ADMIN"
-                                else if (currentUser.roles.contains("ROLE_BUSINESS_OWNER")) "OWNER"
-                                else "CLIENT",
+                                text = if (currentUser.roles.contains("ROLE_SUPER_ADMIN") || currentUser.roles.contains("ROLE_ADMIN")) "ADMIN"
+                                else if (currentUser.roles.contains("ROLE_BUSINESS_OWNER") || currentUser.roles.contains("ROLE_OWNER")) "OWNER"
+                                else if (language == AppLanguage.SW) "MTEJA" else "CUSTOMER",
                                 fontSize = 9.sp,
                                 fontWeight = FontWeight.Black,
                                 color = SidebarAccent,
@@ -824,7 +868,7 @@ private fun AccountFooter(
                         }
                     }
 
-                    if (currentUser.roles.contains("ROLE_BUSINESS_OWNER")) {
+                    if (currentUser.roles.contains("ROLE_BUSINESS_OWNER") || currentUser.roles.contains("ROLE_OWNER")) {
                         Button(
                             onClick = onOwnerDashboardRequested,
                             colors = ButtonDefaults.buttonColors(containerColor = SidebarPrimary),

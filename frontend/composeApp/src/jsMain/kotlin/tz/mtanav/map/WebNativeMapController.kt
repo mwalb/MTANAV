@@ -23,13 +23,21 @@ class WebNativeMapController(
     private val onJobsClicked: () -> Unit = {},
     private val onEarnClicked: () -> Unit = {},
     private val onAuthClicked: () -> Unit = {},
-    private val initialAuthState: String = "guest"
+    private val initialAuthState: String = "guest",
+    private val initialFocusBusinessId: Long? = null
 ) : NativeMapController {
 
     fun updateAuthState(authState: String) {
         val ui: dynamic = js("window.MtanavUI")
         if (ui != null && ui.setAuthState != null) {
             ui.setAuthState(authState)
+        }
+    }
+
+    fun focusBusinessOnMap(businessId: Long) {
+        val ui: dynamic = js("window.MtanavUI")
+        if (ui != null && ui.focusBusinessOnMap != null) {
+            ui.focusBusinessOnMap(businessId.toDouble())
         }
     }
 
@@ -43,7 +51,7 @@ class WebNativeMapController(
     private var lastUserLng: Double? = null
     private var lastUserTitle: String = "You are here"
 
-    fun updateNativeMapMarkersFromJs(rawList: Array<dynamic>) {
+    fun updateNativeMapMarkersFromJs(rawList: Array<dynamic>, autoFit: Boolean = true) {
         val list = rawList.map { item ->
             val rawType = item.type?.toString()?.lowercase() ?: "product"
             val rawItemName = item.matchingItemName?.toString()
@@ -58,6 +66,8 @@ class WebNativeMapController(
             } catch (_: Throwable) {
                 emptyList()
             }
+            val rawStatus = item.verificationStatus?.toString() ?: "UNVERIFIED"
+            val isVer = (item.verified as? Boolean) ?: rawStatus.equals("VERIFIED", ignoreCase = true)
             MapBusiness(
                 id = (item.id as Number).toLong(),
                 name = item.name.toString(),
@@ -77,10 +87,12 @@ class WebNativeMapController(
                 categories = rawCategories,
                 imageUrl = item.logoUrl?.toString(),
                 phone = item.phone?.toString(),
-                whatsapp = item.phone?.toString()
+                whatsapp = item.phone?.toString(),
+                verified = isVer,
+                verificationStatus = rawStatus
             )
         }
-        showBusinesses(list)
+        showBusinessesInternal(list, autoFit)
     }
 
     fun focusBusinessById(id: dynamic) {
@@ -221,28 +233,33 @@ class WebNativeMapController(
                         stylers: [{ visibility: "off" }]
                     },
                     {
+                        featureType: "poi.medical",
+                        stylers: [{ visibility: "off" }]
+                    },
+                    {
+                        featureType: "poi.school",
+                        stylers: [{ visibility: "off" }]
+                    },
+                    {
                         featureType: "poi.attraction",
                         stylers: [{ visibility: "off" }]
                     },
                     {
+                        featureType: "poi.sports_complex",
+                        stylers: [{ visibility: "off" }]
+                    },
+                    {
+                        featureType: "poi.park",
+                        elementType: "labels.icon",
+                        stylers: [{ visibility: "off" }]
+                    },
+                    {
                         featureType: "poi.place_of_worship",
-                        stylers: [{ visibility: "on" }, { saturation: -100 }, { lightness: 15 }]
-                    },
-                    {
-                        featureType: "poi.medical",
-                        stylers: [{ visibility: "on" }, { saturation: -100 }, { lightness: 15 }]
-                    },
-                    {
-                        featureType: "poi.school",
-                        stylers: [{ visibility: "on" }, { saturation: -100 }, { lightness: 15 }]
-                    },
-                    {
-                        featureType: "poi.government",
-                        stylers: [{ visibility: "on" }, { saturation: -100 }, { lightness: 15 }]
+                        stylers: [{ visibility: "on" }, { saturation: -100 }, { lightness: 20 }]
                     },
                     {
                         featureType: "transit.station",
-                        stylers: [{ visibility: "on" }, { saturation: -80 }, { lightness: 10 }]
+                        stylers: [{ visibility: "on" }, { saturation: -90 }, { lightness: 15 }]
                     },
                     {
                         featureType: "landscape",
@@ -280,9 +297,25 @@ class WebNativeMapController(
             setUserLocation(cachedLat, cachedLng, lastUserTitle)
         }
 
-        // Bridge used by the HTML/JS UI (mtanav-ui.js) to drive the Kotlin marker layer.
-        val updateFn: (dynamic) -> Unit = { list -> updateNativeMapMarkersFromJs(list.unsafeCast<Array<dynamic>>()) }
+        // Bridge used by the HTML/JS UI (mtanav-ui.js) to drive the Kotlin marker layer & camera.
+        val updateFn: (dynamic, dynamic, dynamic) -> Unit = { list, _, autoFit ->
+            val shouldFit = if (autoFit == undefined || autoFit == null) true else autoFit as Boolean
+            updateNativeMapMarkersFromJs(list.unsafeCast<Array<dynamic>>(), shouldFit)
+        }
         val focusFn: (dynamic) -> Unit = { id -> focusBusinessById(id) }
+        val moveCamFn: (dynamic, dynamic, dynamic) -> Unit = { cLat, cLng, cZoom ->
+            moveCamera((cLat as Number).toDouble(), (cLng as Number).toDouble(), (cZoom as Number).toFloat())
+        }
+        val fitAllFn: () -> Unit = {
+            val mapI = jsMap
+            if (mapI != null && markersMap.isNotEmpty()) {
+                val bounds = js("new google.maps.LatLngBounds()")
+                markersMap.values.forEach { mk ->
+                    js("bounds.extend(mk.getPosition())")
+                }
+                js("mapI.fitBounds(bounds)")
+            }
+        }
         val setUserLocFn: (dynamic, dynamic, dynamic) -> Unit = { uLat, uLng, uTitle ->
             setUserLocation((uLat as Number).toDouble(), (uLng as Number).toDouble(), uTitle?.toString() ?: "You are here")
         }
@@ -290,6 +323,8 @@ class WebNativeMapController(
         js("""
             window.mtanavUpdateMapMarkers = updateFn;
             window.mtanavFocusBusiness = focusFn;
+            window.mtanavMoveCamera = moveCamFn;
+            window.mtanavFitBounds = fitAllFn;
             window.mtanavSetUserLocation = setUserLocFn;
             window.mtanavClearUserLocation = clearUserLocFn;
         """)
@@ -304,6 +339,9 @@ class WebNativeMapController(
         opts.onEarn = onEarnClicked
         opts.lang = if (MtanavLocale.current == AppLanguage.SW) "sw" else "en"
         opts.authState = initialAuthState
+        if (initialFocusBusinessId != null) {
+            opts.focusBusinessId = initialFocusBusinessId.toDouble()
+        }
         opts.onLangChange = { l: dynamic ->
             MtanavLocale.current = if (l?.toString() == "sw") AppLanguage.SW else AppLanguage.EN
         }
@@ -332,6 +370,10 @@ class WebNativeMapController(
     }
 
     override fun showBusinesses(businesses: List<MapBusiness>) {
+        showBusinessesInternal(businesses, autoFit = true)
+    }
+
+    private fun showBusinessesInternal(businesses: List<MapBusiness>, autoFit: Boolean) {
         clearMarkers()
 
         val validBusinesses = businesses.filter { it.hasValidCoordinates() }
@@ -364,6 +406,7 @@ class WebNativeMapController(
             bizData.phone = business.phone ?: business.whatsapp
             bizData.type = business.type
             bizData.category = business.category
+            bizData.verified = business.verified
             val infoHtml = ui.buildInfoHtml(bizData) as String
 
             val pinKind = (ui.resolvePinKind(bizData) as? String) ?: "product"
@@ -431,15 +474,17 @@ class WebNativeMapController(
 
         ApiConfig.log("MAP_WEB", "MAP MARKERS ADDED: ${validBusinesses.size}")
 
-        if (validBusinesses.size == 1) {
-            val first = validBusinesses.first()
-            val fLat = first.latitude
-            val fLng = first.longitude
-            js("mapInstance.setCenter({ lat: fLat, lng: fLng })")
-            js("mapInstance.setZoom(15)")
-        } else if (validBusinesses.size > 1) {
-            js("mapInstance.fitBounds(bounds)")
-            ApiConfig.log("MAP_WEB", "MAP FIT BOUNDS")
+        if (autoFit) {
+            if (validBusinesses.size == 1) {
+                val first = validBusinesses.first()
+                val fLat = first.latitude
+                val fLng = first.longitude
+                js("mapInstance.setCenter({ lat: fLat, lng: fLng })")
+                js("mapInstance.setZoom(15)")
+            } else if (validBusinesses.size > 1) {
+                js("mapInstance.fitBounds(bounds)")
+                ApiConfig.log("MAP_WEB", "MAP FIT BOUNDS")
+            }
         }
     }
 

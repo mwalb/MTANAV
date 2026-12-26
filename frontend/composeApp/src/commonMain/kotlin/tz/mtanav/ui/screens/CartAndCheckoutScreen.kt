@@ -17,26 +17,59 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.launch
+import tz.mtanav.model.AppLanguage
 import tz.mtanav.model.CartItem
+import tz.mtanav.model.MtanavLocale
+import tz.mtanav.network.MtanavRepository
 import tz.mtanav.theme.*
 import tz.mtanav.ui.components.MtanavIcons
 import tz.mtanav.util.FormattingUtils
 
 @Composable
 fun CartAndCheckoutScreen(
+    repository: MtanavRepository,
     cartItems: List<CartItem>,
     onBackClicked: () -> Unit,
     onOrderPlaced: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val language = MtanavLocale.current
     var deliveryOption by remember { mutableStateOf("DELIVERY") }
     var deliveryAddress by remember { mutableStateOf("") }
-    var paymentMethod by remember { mutableStateOf("M-PESA") }
+    var paymentMethod by remember { mutableStateOf("M-Pesa") }
     var isPlacingOrder by remember { mutableStateOf(false) }
+    var errorMessage by remember { mutableStateOf<String?>(null) }
+    val coroutineScope = rememberCoroutineScope()
 
     val subtotalAmount = cartItems.sumOf { it.unitPrice * it.quantity }
     val deliveryFee = if (deliveryOption == "DELIVERY") 3500.0 else 0.0
     val totalAmount = subtotalAmount + deliveryFee
+
+    fun submitOrder() {
+        if (isPlacingOrder || cartItems.isEmpty()) return
+        coroutineScope.launch {
+            isPlacingOrder = true
+            errorMessage = null
+            try {
+                repository.placeOrder(
+                    items = cartItems,
+                    deliveryAddress = deliveryAddress.trim(),
+                    deliveryOption = deliveryOption,
+                    paymentMethod = paymentMethod
+                )
+                onOrderPlaced()
+            } catch (e: Throwable) {
+                errorMessage = e.message ?: if (language == AppLanguage.SW) {
+                    "Imeshindwa kutuma oda. Jaribu tena."
+                } else {
+                    "Could not place order. Please try again."
+                }
+            } finally {
+                isPlacingOrder = false
+            }
+        }
+    }
 
     Column(
         modifier = modifier
@@ -49,29 +82,48 @@ fun CartAndCheckoutScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp, vertical = 14.dp),
-                verticalAlignment = Alignment.CenterVertically
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                IconButton(onClick = onBackClicked, modifier = Modifier.size(36.dp)) {
-                    Icon(
-                        imageVector = MtanavIcons.ArrowBack,
-                        contentDescription = "Back",
-                        tint = SurfaceWhite
-                    )
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                    IconButton(onClick = onBackClicked, modifier = Modifier.size(36.dp)) {
+                        Icon(
+                            imageVector = MtanavIcons.ArrowBack,
+                            contentDescription = "Back",
+                            tint = SurfaceWhite
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(12.dp))
+                    Column {
+                        Text(
+                            text = if (language == AppLanguage.SW) "Kikapu & Malipo" else "Cart & Checkout",
+                            fontSize = 18.sp,
+                            fontWeight = FontWeight.Black,
+                            color = SurfaceWhite
+                        )
+                        Text(
+                            text = if (language == AppLanguage.SW) "Kamilisha oda yako" else "Complete your order",
+                            fontSize = 11.sp,
+                            color = HighlightGold
+                        )
+                    }
                 }
-                Spacer(modifier = Modifier.width(12.dp))
-                Column {
-                    Text(
-                        text = "Cart & Checkout",
-                        fontSize = 18.sp,
-                        fontWeight = FontWeight.Black,
-                        color = SurfaceWhite
-                    )
-                    Text(
-                        text = "Complete your order with local merchant delivery",
-                        fontSize = 11.sp,
-                        color = HighlightGold
-                    )
-                }
+            }
+        }
+
+        errorMessage?.let { err ->
+            Surface(
+                color = ErrorRed.copy(alpha = 0.1f),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                shape = RoundedCornerShape(10.dp)
+            ) {
+                Text(
+                    text = err,
+                    color = ErrorRed,
+                    fontSize = 12.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.padding(12.dp)
+                )
             }
         }
 
@@ -179,10 +231,7 @@ fun CartAndCheckoutScreen(
                             deliveryFee = deliveryFee,
                             totalAmount = totalAmount,
                             isPlacingOrder = isPlacingOrder,
-                            onConfirmOrder = {
-                                isPlacingOrder = true
-                                onOrderPlaced()
-                            }
+                            onConfirmOrder = { submitOrder() }
                         )
                     }
                 }
@@ -217,10 +266,7 @@ fun CartAndCheckoutScreen(
                         deliveryFee = deliveryFee,
                         totalAmount = totalAmount,
                         isPlacingOrder = isPlacingOrder,
-                        onConfirmOrder = {
-                            isPlacingOrder = true
-                            onOrderPlaced()
-                        }
+                        onConfirmOrder = { submitOrder() }
                     )
                 }
             }
@@ -412,25 +458,22 @@ private fun PaymentMethodsCard(
             Spacer(modifier = Modifier.height(14.dp))
 
             val methods = listOf(
-                "M-Pesa" to "#E11D48",
-                "Tigo Pesa" to "#2563EB",
-                "Airtel" to "#DC2626",
-                "Cash" to "#059669"
+                "M-Pesa" to "#1B8E4A",
+                "Mixx by Yas" to "#1565C0",
+                "Airtel Money" to "#DC2626",
+                "HaloPesa" to "#D97706",
+                "Pay on Delivery" to "#0F4C3A"
             )
 
             if (isMobileView) {
-                // CLEAN 2X2 GRID FOR MOBILE VIEWPORTS (< 768px)
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    for (row in 0 until 2) {
+                    methods.chunked(2).forEach { pair ->
                         Row(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            for (col in 0 until 2) {
-                                val idx = row * 2 + col
-                                val (mName, _) = methods[idx]
+                            pair.forEach { (mName, _) ->
                                 val isSelected = paymentMethod.equals(mName, ignoreCase = true)
-
                                 Surface(
                                     shape = RoundedCornerShape(8.dp),
                                     color = if (isSelected) ActionTeal else AppBackground,
@@ -446,12 +489,13 @@ private fun PaymentMethodsCard(
                                         Text(
                                             text = mName,
                                             fontWeight = FontWeight.Bold,
-                                            fontSize = 13.sp,
+                                            fontSize = 12.5.sp,
                                             color = if (isSelected) SurfaceWhite else TextPrimary
                                         )
                                     }
                                 }
                             }
+                            if (pair.size == 1) Spacer(modifier = Modifier.weight(1f))
                         }
                     }
                 }

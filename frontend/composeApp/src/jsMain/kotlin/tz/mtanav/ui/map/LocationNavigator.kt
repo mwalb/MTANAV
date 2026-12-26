@@ -50,6 +50,77 @@ actual class LocationNavigator {
         """)
     }
 
+    actual fun reverseGeocode(
+        latitude: Double,
+        longitude: Double,
+        onResult: (areaStreet: String?, city: String?) -> Unit
+    ) {
+        val deliver: (String?, String?) -> Unit = { area, city -> onResult(area, city) }
+        js("""
+            (function() {
+                function pickParts(components) {
+                    var route = '', sub = '', city = '';
+                    for (var i = 0; i < components.length; i++) {
+                        var c = components[i];
+                        var types = c.types || [];
+                        if (!route && types.indexOf('route') !== -1) route = c.long_name;
+                        if (!sub && (types.indexOf('sublocality_level_1') !== -1 || types.indexOf('neighborhood') !== -1 || types.indexOf('sublocality') !== -1)) sub = c.long_name;
+                        if (!city && (types.indexOf('locality') !== -1 || types.indexOf('administrative_area_level_1') !== -1)) city = c.long_name;
+                    }
+                    var parts = [];
+                    if (route) parts.push(route);
+                    if (sub && sub !== route) parts.push(sub);
+                    return { area: parts.join(', '), city: city || null };
+                }
+
+                function fallbackNominatim() {
+                    var url = 'https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=' + encodeURIComponent(latitude) + '&lon=' + encodeURIComponent(longitude) + '&accept-language=en';
+                    fetch(url)
+                        .then(function(r) { return r.json(); })
+                        .then(function(data) {
+                            var addr = (data && data.address) ? data.address : {};
+                            var road = addr.road || addr.pedestrian || addr.residential || '';
+                            var area = addr.suburb || addr.neighbourhood || addr.quarter || addr.city_district || '';
+                            var city = addr.city || addr.town || addr.state || 'Dar es Salaam';
+                            var parts = [];
+                            if (road) parts.push(road);
+                            if (area && area !== road) parts.push(area);
+                            var combined = parts.join(', ');
+                            if (!combined && data && data.display_name) {
+                                combined = data.display_name.split(',').slice(0, 2).join(',').trim();
+                            }
+                            deliver(combined || null, city);
+                        })
+                        .catch(function() {
+                            deliver(null, null);
+                        });
+                }
+
+                try {
+                    if (typeof google !== 'undefined' && google.maps && google.maps.Geocoder) {
+                        var geocoder = new google.maps.Geocoder();
+                        geocoder.geocode({ location: { lat: latitude, lng: longitude } }, function(results, status) {
+                            if (status === 'OK' && results && results.length > 0) {
+                                var parsed = pickParts(results[0].address_components || []);
+                                var areaStr = parsed.area;
+                                if (!areaStr && results[0].formatted_address) {
+                                    areaStr = results[0].formatted_address.split(',').slice(0, 2).join(',').trim();
+                                }
+                                deliver(areaStr || null, parsed.city || 'Dar es Salaam');
+                            } else {
+                                fallbackNominatim();
+                            }
+                        });
+                    } else {
+                        fallbackNominatim();
+                    }
+                } catch (e) {
+                    fallbackNominatim();
+                }
+            })();
+        """)
+    }
+
     private fun encodeUri(s: String): String = s.map { c ->
         if (c.isLetterOrDigit() || c in ".-_~") c.toString()
         else "%" + c.code.toString(16).padStart(2, '0').uppercase()

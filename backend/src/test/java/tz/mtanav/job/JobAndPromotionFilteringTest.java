@@ -157,4 +157,76 @@ public class JobAndPromotionFilteringTest {
         assertFalse(promos.isEmpty());
         assertEquals("Express Delivery 20% Discount", promos.get(0).getTitle());
     }
+
+    @Test
+    void testExpiredJobsHiddenAndUrgentSortedFirst() {
+        LocalJob expiredJob = new LocalJob();
+        expiredJob.setTitle("Expired Loading Gig");
+        expiredJob.setCategory("Temporary and casual work");
+        expiredJob.setDescription("Past deadline job");
+        expiredJob.setLocation("Kariakoo, Dar es Salaam");
+        expiredJob.setBudgetAmount(new BigDecimal("25000.00"));
+        expiredJob.setEmploymentType("CASUAL");
+        expiredJob.setPayFrequency("DAILY");
+        expiredJob.setPublicationStatus("PUBLISHED");
+        expiredJob.setStatus("OPEN");
+        expiredJob.setPosterId(poster.getId());
+        expiredJob.setBusinessId(business.getId());
+        expiredJob.setApplicationDeadline(OffsetDateTime.now().minusDays(2));
+        LocalJob savedExpired = jobRepository.save(expiredJob);
+
+        LocalJob urgentDailyJob = new LocalJob();
+        urgentDailyJob.setTitle("Urgent Casual Loader");
+        urgentDailyJob.setCategory("Temporary and casual work");
+        urgentDailyJob.setDescription("Starts today at Kariakoo");
+        urgentDailyJob.setLocation("Kariakoo, Dar es Salaam");
+        urgentDailyJob.setBudgetAmount(new BigDecimal("25000.00"));
+        urgentDailyJob.setEmploymentType("CASUAL");
+        urgentDailyJob.setPayFrequency("DAILY");
+        urgentDailyJob.setUrgent(true);
+        urgentDailyJob.setStartsToday(true);
+        urgentDailyJob.setAllowDirectContact(true);
+        urgentDailyJob.setPublicationStatus("PUBLISHED");
+        urgentDailyJob.setStatus("OPEN");
+        urgentDailyJob.setPosterId(poster.getId());
+        urgentDailyJob.setBusinessId(business.getId());
+        urgentDailyJob.setApplicationDeadline(OffsetDateTime.now().plusDays(3));
+        jobRepository.save(urgentDailyJob);
+
+        // Default feed hides expired jobs and sorts Starts Today / Urgent first
+        List<JobDto> activeFeed = jobService.getPublishedJobs(null, null, null, null);
+        assertTrue(activeFeed.stream().noneMatch(j -> j.getId().equals(savedExpired.getId())));
+        assertEquals("Urgent Casual Loader", activeFeed.get(0).getTitle());
+        assertEquals("Test Cargo & Logistics", activeFeed.get(0).getBusinessName());
+        assertEquals(Boolean.TRUE, activeFeed.get(0).getBusinessVerified());
+        assertEquals(-6.8182, activeFeed.get(0).getBusinessLatitude());
+        assertEquals(39.2778, activeFeed.get(0).getBusinessLongitude());
+        assertEquals(Boolean.TRUE, activeFeed.get(0).getAllowDirectContact());
+        assertEquals(Boolean.TRUE, activeFeed.get(0).getStartsToday());
+
+        // Pay frequency filter returns daily pay jobs
+        List<JobDto> dailyJobs = jobService.getPublishedJobs(null, "Casual / Vibarua", null, null, "DAILY", false);
+        assertEquals(1, dailyJobs.size());
+        assertEquals("Urgent Casual Loader", dailyJobs.get(0).getTitle());
+
+        // Expired job cannot be applied to
+        assertThrows(RuntimeException.class, () ->
+                jobService.applyForJob(poster.getId(), savedExpired.getId(), null, "Ready", "Juma", "+255712345678", "Sinza", null));
+
+        // 1-tap quick apply persists applicant area & optional note without mandatory rate or CV
+        JobApplicationDto app = jobService.applyForJob(
+                poster.getId(),
+                activeFeed.get(0).getId(),
+                null,
+                "Nina uzoefu miaka 2",
+                "Juma Hamisi",
+                "+255712345678",
+                "Sinza",
+                null
+        );
+        assertEquals("Juma Hamisi", app.getApplicantName());
+        assertEquals("+255712345678", app.getApplicantPhone());
+        assertEquals("Sinza", app.getApplicantArea());
+        assertNull(app.getCvUrl());
+    }
 }

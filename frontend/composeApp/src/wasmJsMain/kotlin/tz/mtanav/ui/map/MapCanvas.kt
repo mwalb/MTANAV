@@ -30,6 +30,12 @@ actual fun MapCanvas(
     userLocation: Pair<Double, Double>?,
     activeListingMode: String,
     focusRequestTick: Int,
+    cameraTarget: Triple<Double, Double, Float>?,
+    cameraTargetTick: Int,
+    autoFitBusinesses: Boolean,
+    fitBoundsTick: Int,
+    onLocationPermissionGranted: () -> Unit,
+    initialFocusBusinessId: Long?,
     modifier: Modifier
 ) {
     Box(modifier = modifier.fillMaxSize())

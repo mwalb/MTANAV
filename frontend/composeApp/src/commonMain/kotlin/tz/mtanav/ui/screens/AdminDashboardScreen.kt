@@ -17,6 +17,9 @@ import kotlinx.coroutines.launch
 import tz.mtanav.model.*
 import tz.mtanav.network.MtanavRepository
 import tz.mtanav.theme.*
+import tz.mtanav.ui.components.AppImage
+import tz.mtanav.ui.components.LanguageTogglePill
+import tz.mtanav.ui.components.MtanavIcons
 
 @Composable
 fun AdminDashboardScreen(
@@ -43,15 +46,16 @@ fun AdminDashboardScreen(
             try {
                 val statusFilter = when (selectedTab) {
                     0 -> "PENDING"
-                    1 -> "VERIFIED"
-                    2 -> "REJECTED"
-                    3 -> "SUSPENDED"
+                    1 -> "UNVERIFIED"
+                    2 -> "VERIFIED"
+                    3 -> "REJECTED"
+                    4 -> "SUSPENDED"
                     else -> null
                 }
 
-                if (selectedTab in 0..3) {
+                if (selectedTab in 0..4) {
                     businesses = repository.getAdminBusinesses(statusFilter)
-                } else if (selectedTab == 4) {
+                } else if (selectedTab == 5) {
                     auditLogs = repository.getAuditLogs()
                 }
             } catch (e: Exception) {
@@ -81,19 +85,25 @@ fun AdminDashboardScreen(
         ) {
             Column {
                 TextButton(onClick = onBackClicked, contentPadding = PaddingValues(0.dp)) {
-                    Text("← Back to Map", color = PrimaryDeepBlue, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(MtanavIcons.ArrowBack, contentDescription = null, tint = PrimaryDeepBlue, modifier = Modifier.size(15.dp))
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text("Back to Map", color = PrimaryDeepBlue, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                    }
                 }
                 Text("ADMINISTRATION PANEL", fontSize = 22.sp, fontWeight = FontWeight.Black, color = TextPrimary)
             }
 
-            Surface(shape = RoundedCornerShape(8.dp), color = PrimaryDeepBlue) {
-                Text(
-                    text = if (isSuperAdmin) "SUPER ADMIN" else "ADMIN",
-                    color = SurfaceWhite,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
-                )
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Surface(shape = RoundedCornerShape(8.dp), color = PrimaryDeepBlue) {
+                    Text(
+                        text = if (isSuperAdmin) "SUPER ADMIN" else "ADMIN",
+                        color = SurfaceWhite,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                    )
+                }
             }
         }
 
@@ -108,19 +118,22 @@ fun AdminDashboardScreen(
                 Text("Pending Verification", modifier = Modifier.padding(12.dp), fontWeight = FontWeight.Bold, fontSize = 12.sp)
             }
             Tab(selected = selectedTab == 1, onClick = { selectedTab = 1 }) {
-                Text("Verified Businesses", modifier = Modifier.padding(12.dp), fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                Text("Unverified", modifier = Modifier.padding(12.dp), fontWeight = FontWeight.Bold, fontSize = 12.sp)
             }
             Tab(selected = selectedTab == 2, onClick = { selectedTab = 2 }) {
-                Text("Rejected", modifier = Modifier.padding(12.dp), fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                Text("Verified Businesses", modifier = Modifier.padding(12.dp), fontWeight = FontWeight.Bold, fontSize = 12.sp)
             }
             Tab(selected = selectedTab == 3, onClick = { selectedTab = 3 }) {
-                Text("Suspended", modifier = Modifier.padding(12.dp), fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                Text("Rejected", modifier = Modifier.padding(12.dp), fontWeight = FontWeight.Bold, fontSize = 12.sp)
             }
             Tab(selected = selectedTab == 4, onClick = { selectedTab = 4 }) {
+                Text("Suspended", modifier = Modifier.padding(12.dp), fontWeight = FontWeight.Bold, fontSize = 12.sp)
+            }
+            Tab(selected = selectedTab == 5, onClick = { selectedTab = 5 }) {
                 Text("Audit Logs", modifier = Modifier.padding(12.dp), fontWeight = FontWeight.Bold, fontSize = 12.sp)
             }
             if (isSuperAdmin) {
-                Tab(selected = selectedTab == 5, onClick = { selectedTab = 5 }) {
+                Tab(selected = selectedTab == 6, onClick = { selectedTab = 6 }) {
                     Text("Super Admin", modifier = Modifier.padding(12.dp), fontWeight = FontWeight.Bold, fontSize = 12.sp, color = ActionTeal)
                 }
             }
@@ -138,7 +151,7 @@ fun AdminDashboardScreen(
             }
         }
 
-        if (selectedTab in 0..3) {
+        if (selectedTab in 0..4) {
             if (businesses.isEmpty() && !isLoading) {
                 Card(shape = RoundedCornerShape(12.dp), colors = CardDefaults.cardColors(containerColor = SurfaceWhite), modifier = Modifier.fillMaxWidth()) {
                     Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(32.dp).fillMaxWidth()) {
@@ -155,15 +168,33 @@ fun AdminDashboardScreen(
                     ) {
                         Column(modifier = Modifier.padding(16.dp)) {
                             Row(
-                                verticalAlignment = Alignment.CenterVertically,
+                                verticalAlignment = Alignment.Top,
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 modifier = Modifier.fillMaxWidth()
                             ) {
-                                Column {
+                                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                                     Text(business.name, fontSize = 18.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
-                                    Text("📍 ${business.address}, ${business.city}", fontSize = 13.sp, color = TextSecondary)
-                                    business.buildingName?.let { Text("🏢 Building: $it", fontSize = 12.sp, color = PrimaryBlue) }
-                                    business.phone?.let { Text("📞 $it • ✉️ ${business.email ?: "N/A"}", fontSize = 12.sp, color = TextSecondary) }
+                                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                        Icon(MtanavIcons.LocationOn, contentDescription = null, tint = TextSecondary, modifier = Modifier.size(14.dp))
+                                        Text("${business.address}, ${business.city}", fontSize = 13.sp, color = TextSecondary)
+                                    }
+                                    business.buildingName?.let {
+                                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                            Icon(MtanavIcons.Store, contentDescription = null, tint = PrimaryBlue, modifier = Modifier.size(14.dp))
+                                            Text("Building: $it", fontSize = 12.sp, color = PrimaryBlue)
+                                        }
+                                    }
+                                    business.phone?.let {
+                                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                            Icon(MtanavIcons.Phone, contentDescription = null, tint = TextSecondary, modifier = Modifier.size(13.dp))
+                                            Text(it, fontSize = 12.sp, color = TextSecondary)
+                                            if (!business.email.isNullOrBlank()) {
+                                                Spacer(modifier = Modifier.width(6.dp))
+                                                Icon(MtanavIcons.Email, contentDescription = null, tint = TextSecondary, modifier = Modifier.size(13.dp))
+                                                Text(business.email, fontSize = 12.sp, color = TextSecondary)
+                                            }
+                                        }
+                                    }
                                 }
 
                                 Surface(shape = RoundedCornerShape(6.dp), color = PrimaryDeepBlue.copy(alpha = 0.08f)) {
@@ -174,6 +205,36 @@ fun AdminDashboardScreen(
                                         color = PrimaryDeepBlue,
                                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                                     )
+                                }
+                            }
+
+                            if (!business.verificationIdType.isNullOrBlank() || !business.verificationPhotoUrl.isNullOrBlank()) {
+                                Spacer(modifier = Modifier.height(10.dp))
+                                Surface(shape = RoundedCornerShape(8.dp), color = AppBackground, modifier = Modifier.fillMaxWidth()) {
+                                    Row(
+                                        modifier = Modifier.padding(10.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        if (!business.verificationPhotoUrl.isNullOrBlank()) {
+                                            AppImage(
+                                                imageUrl = business.verificationPhotoUrl,
+                                                fallbackIcon = "",
+                                                categoryType = "BUSINESS",
+                                                modifier = Modifier.size(72.dp),
+                                                shape = RoundedCornerShape(8.dp)
+                                            )
+                                        }
+                                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                            Text("Verification Evidence", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = PrimaryDeepBlue)
+                                            business.verificationIdType?.let { Text("Type: $it", fontSize = 12.sp, color = TextPrimary) }
+                                            business.verificationIdNumber?.takeIf { it.isNotBlank() }?.let { Text("ID #: $it", fontSize = 12.sp, color = TextPrimary) }
+                                            if (business.verificationLatitude != null && business.verificationLongitude != null) {
+                                                Text("GPS: ${business.verificationLatitude}, ${business.verificationLongitude}", fontSize = 11.sp, color = TextSecondary)
+                                            }
+                                            business.verificationSubmittedAt?.let { Text("Submitted: $it", fontSize = 11.sp, color = TextSecondary) }
+                                        }
+                                    }
                                 }
                             }
 
@@ -250,7 +311,7 @@ fun AdminDashboardScreen(
                     }
                 }
             }
-        } else if (selectedTab == 4) {
+        } else if (selectedTab == 5) {
             // AUDIT LOGS
             Card(shape = RoundedCornerShape(12.dp), colors = CardDefaults.cardColors(containerColor = SurfaceWhite), modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(16.dp)) {
@@ -277,7 +338,7 @@ fun AdminDashboardScreen(
                     }
                 }
             }
-        } else if (selectedTab == 5 && isSuperAdmin) {
+        } else if (selectedTab == 6 && isSuperAdmin) {
             // SUPER ADMIN CONTROL PANEL
             Card(shape = RoundedCornerShape(12.dp), colors = CardDefaults.cardColors(containerColor = SurfaceWhite), modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(16.dp)) {

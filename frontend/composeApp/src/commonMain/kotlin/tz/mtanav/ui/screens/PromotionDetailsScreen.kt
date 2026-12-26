@@ -35,6 +35,7 @@ fun PromotionDetailsScreen(
     modifier: Modifier = Modifier
 ) {
     var promo by remember { mutableStateOf<PromotionDto?>(null) }
+    var shopPhone by remember { mutableStateOf("") }
     var isLoading by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
     var isSavedState by remember { mutableStateOf(false) }
@@ -49,6 +50,9 @@ fun PromotionDetailsScreen(
                 val fetched = repository.getPromotionDetails(promotionId)
                 promo = fetched
                 isSavedState = fetched.isSaved
+                shopPhone = repository.getBusiness(fetched.businessId)?.phone?.takeIf { it.isNotBlank() }
+                    ?: repository.getBusinessPhone(fetched.businessId)?.takeIf { it.isNotBlank() }
+                    ?: ""
             } catch (e: Exception) {
                 errorMessage = "Failed to load promotion details."
             } finally {
@@ -103,7 +107,7 @@ fun PromotionDetailsScreen(
                         }
                     }
                     Spacer(modifier = Modifier.width(12.dp))
-                    Text("OFFER DETAILS", fontSize = 18.sp, fontWeight = FontWeight.Black, color = Surface)
+                    Text("OFFER DETAILS", fontSize = 18.sp, fontWeight = FontWeight.Black, color = Surface, modifier = Modifier.weight(1f))
                 }
             }
 
@@ -327,11 +331,14 @@ fun PromotionDetailsScreen(
 
                                         OutlinedButton(
                                             onClick = {
-                                                locationNavigator.openWhatsApp(
-                                                    phoneNumber = "+255700000000",
-                                                    message = "Hello, I want to claim or inquire about your offer: ${p.title} (ID: ${p.id})"
-                                                )
+                                                if (shopPhone.isNotBlank()) {
+                                                    locationNavigator.openWhatsApp(
+                                                        phoneNumber = shopPhone,
+                                                        message = "Hello, I want to claim or inquire about your offer: ${p.title} (ID: ${p.id})"
+                                                    )
+                                                }
                                             },
+                                            enabled = shopPhone.isNotBlank(),
                                             shape = RoundedCornerShape(8.dp),
                                             modifier = Modifier.fillMaxWidth().height(46.dp)
                                         ) {
@@ -524,11 +531,14 @@ fun PromotionDetailsScreen(
 
                                         OutlinedButton(
                                             onClick = {
-                                                locationNavigator.openWhatsApp(
-                                                    phoneNumber = "+255700000000",
-                                                    message = "Hello, I want to claim or inquire about your offer: ${p.title} (ID: ${p.id})"
-                                                )
+                                                if (shopPhone.isNotBlank()) {
+                                                    locationNavigator.openWhatsApp(
+                                                        phoneNumber = shopPhone,
+                                                        message = "Hello, I want to claim or inquire about your offer: ${p.title} (ID: ${p.id})"
+                                                    )
+                                                }
                                             },
+                                            enabled = shopPhone.isNotBlank(),
                                             shape = RoundedCornerShape(8.dp),
                                             modifier = Modifier.fillMaxWidth().height(44.dp)
                                         ) {

@@ -8,6 +8,12 @@ object ApiConfig {
     const val GOOGLE_MAPS_API_KEY = "AIzaSyCDIXncEWLHfnmOoLBO8_P5ldPqk-GJCf4"
 
     /**
+     * Optional Google OAuth 2.0 Web Client ID for "Continue with Google".
+     * Can also be supplied at runtime via window.MTANAV_GOOGLE_CLIENT_ID or meta tag.
+     */
+    const val GOOGLE_CLIENT_ID = ""
+
+    /**
      * Default initial camera position (Dar es Salaam, Tanzania).
      */
     const val DEFAULT_LATITUDE = -6.7924

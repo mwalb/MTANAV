@@ -10,6 +10,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import com.google.android.gms.maps.MapView
+import tz.mtanav.AndroidLocationEvents
 import tz.mtanav.map.AndroidNativeMapController
 import tz.mtanav.model.MapBusiness
 import tz.mtanav.model.MapLoadState
@@ -38,6 +39,12 @@ actual fun MapCanvas(
     userLocation: Pair<Double, Double>?,
     activeListingMode: String,
     focusRequestTick: Int,
+    cameraTarget: Triple<Double, Double, Float>?,
+    cameraTargetTick: Int,
+    autoFitBusinesses: Boolean,
+    fitBoundsTick: Int,
+    onLocationPermissionGranted: () -> Unit,
+    initialFocusBusinessId: Long?,
     modifier: Modifier
 ) {
     val context = LocalContext.current
@@ -46,6 +53,13 @@ actual fun MapCanvas(
     var loadState by remember { mutableStateOf<MapLoadState>(MapLoadState.Loading) }
     var mapView by remember { mutableStateOf<MapView?>(null) }
     var mapController by remember { mutableStateOf<AndroidNativeMapController?>(null) }
+    val permTick by AndroidLocationEvents.permissionGrantedTick
+
+    LaunchedEffect(permTick) {
+        if (permTick > 0) {
+            onLocationPermissionGranted()
+        }
+    }
 
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
@@ -95,10 +109,22 @@ actual fun MapCanvas(
         }
     }
 
-    LaunchedEffect(businesses, activeListingMode, loadState) {
+    LaunchedEffect(businesses, activeListingMode, autoFitBusinesses, loadState) {
         if (loadState is MapLoadState.Success) {
             mapController?.setActiveListingMode(activeListingMode)
-            mapController?.showBusinesses(businesses)
+            mapController?.showBusinesses(businesses, autoFit = autoFitBusinesses)
+        }
+    }
+
+    LaunchedEffect(cameraTarget, cameraTargetTick, loadState) {
+        if (loadState is MapLoadState.Success && cameraTarget != null) {
+            mapController?.moveCamera(cameraTarget.first, cameraTarget.second, cameraTarget.third)
+        }
+    }
+
+    LaunchedEffect(fitBoundsTick, loadState) {
+        if (loadState is MapLoadState.Success && fitBoundsTick > 0) {
+            mapController?.fitBusinesses(businesses)
         }
     }
 

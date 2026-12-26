@@ -21,21 +21,23 @@ public class WithdrawalController {
     }
 
     private Long getUserId(Authentication auth) {
-        if (auth != null && auth.getPrincipal() instanceof UserPrincipal) {
-            return ((UserPrincipal) auth.getPrincipal()).getId();
+        if (auth != null && auth.getPrincipal() instanceof UserPrincipal principal) {
+            return principal.getId();
         }
-        return 1L;
+        return null;
     }
 
     @GetMapping("/destinations")
     public ResponseEntity<ApiResponse<List<WithdrawalDestination>>> getDestinations(Authentication authentication) {
         Long userId = getUserId(authentication);
+        if (userId == null) return ResponseEntity.status(401).body(ApiResponse.error("Authentication required"));
         return ResponseEntity.ok(ApiResponse.success(withdrawalService.getDestinations(userId), "Destinations retrieved"));
     }
 
     @PostMapping("/destinations")
     public ResponseEntity<ApiResponse<WithdrawalDestination>> addDestination(@RequestBody Map<String, String> payload, Authentication authentication) {
         Long userId = getUserId(authentication);
+        if (userId == null) return ResponseEntity.status(401).body(ApiResponse.error("Authentication required"));
         WithdrawalDestination d = withdrawalService.addDestination(
                 userId,
                 payload.getOrDefault("providerName", "M_PESA"),
@@ -48,14 +50,16 @@ public class WithdrawalController {
     @GetMapping
     public ResponseEntity<ApiResponse<List<WithdrawalRequest>>> getRequests(Authentication authentication) {
         Long userId = getUserId(authentication);
+        if (userId == null) return ResponseEntity.status(401).body(ApiResponse.error("Authentication required"));
         return ResponseEntity.ok(ApiResponse.success(withdrawalService.getRequests(userId), "Withdrawal requests retrieved"));
     }
 
     @PostMapping
     public ResponseEntity<ApiResponse<WithdrawalRequest>> requestWithdrawal(@RequestBody Map<String, Object> payload, Authentication authentication) {
         Long userId = getUserId(authentication);
-        Long destinationId = Long.valueOf(payload.getOrDefault("destinationId", 1).toString());
-        BigDecimal amount = new BigDecimal(payload.getOrDefault("amount", "10000").toString());
+        if (userId == null) return ResponseEntity.status(401).body(ApiResponse.error("Authentication required"));
+        Long destinationId = Long.valueOf(payload.get("destinationId").toString());
+        BigDecimal amount = new BigDecimal(payload.get("amount").toString());
         WithdrawalRequest req = withdrawalService.requestWithdrawal(userId, destinationId, amount);
         return ResponseEntity.ok(ApiResponse.success(req, "Withdrawal requested successfully"));
     }

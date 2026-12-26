@@ -22,5 +22,6 @@ public class CreateBookingRequest {
     @NotBlank(message = "Booking time is required")
     private String bookingTime;
 
+    private String paymentMethod;
     private String notes;
 }

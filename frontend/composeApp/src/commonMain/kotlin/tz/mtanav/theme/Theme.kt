@@ -6,30 +6,34 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 
-val Primary = Color(0xFF114B3F)
-val PrimaryDark = Color(0xFF0A332B)
-val PrimaryLight = Color(0xFFE4F3F0)
-val Action = Color(0xFF2D8A68)
-val Accent = Color(0xFFF5A623)
+val Primary = Color(0xFF0F4C3A)
+val PrimaryDark = Color(0xFF093528)
+val PrimaryLight = Color(0xFFE4F3EE)
+val Action = Color(0xFF1F7A5D)
+val Accent = Color(0xFFD4AF37)
+val AccentAmber = Color(0xFFF59E0B)
 val Background = Color(0xFFF7F8F5)
 val Surface = Color(0xFFFFFFFF)
-val TextPrimary = Color(0xFF24332F)
-val TextSecondary = Color(0xFF687773)
-val Border = Color(0xFFE1E8E4)
-val Success = Color(0xFF247A50)
-val Warning = Color(0xFF946313)
+val TextPrimary = Color(0xFF1E2D28)
+val TextSecondary = Color(0xFF61726C)
+val Border = Color(0xFFDDE6E2)
+val AuthInputBorder = Color(0xFFD1D5DB)
+val WhatsAppActionGreen = Color(0xFF1FAF52)
+val Success = Color(0xFF1E7B4F)
+val Warning = Color(0xFFB45309)
 val Error = Color(0xFFB83C42)
 
 val AuthPrimaryGreen = Color(0xFF0F4C3A)
 val AuthPrimaryGreenDisabled = Color(0xFF0F4C3A).copy(alpha = 0.72f)
 val PrimaryDeepBlue = Primary
-val PrimaryBlue = Color(0xFF1A6052)
+val PrimaryBlue = Color(0xFF16614B)
 val CampnavDeepBlue = Primary
-val CampnavBlue = Color(0xFF1A6052)
+val CampnavBlue = Color(0xFF16614B)
 val AppBackground = Background
 val SurfaceWhite = Surface
 val ActionTeal = Action
-val HighlightGold = Accent
+val HighlightGold = AccentAmber
+val BrandGold = Accent
 val SuccessGreen = Success
 val ErrorRed = Error
 
@@ -40,7 +44,7 @@ private val LightColorScheme = lightColorScheme(
     onPrimaryContainer = PrimaryDark,
     secondary = Action,
     onSecondary = Surface,
-    tertiary = Accent,
+    tertiary = AccentAmber,
     onTertiary = TextPrimary,
     background = Background,
     onBackground = TextPrimary,
@@ -59,10 +63,10 @@ private val DarkColorScheme = darkColorScheme(
     onSecondary = Surface,
     tertiary = Accent,
     onTertiary = TextPrimary,
-    background = Color(0xFF121B19),
-    onBackground = Color(0xFFE4F3F0),
-    surface = Color(0xFF1A2624),
-    onSurface = Color(0xFFE4F3F0),
+    background = Color(0xFF0D1814),
+    onBackground = Color(0xFFE4F3EE),
+    surface = Color(0xFF152520),
+    onSurface = Color(0xFFE4F3EE),
     error = Error,
     onError = Surface
 )
@@ -75,4 +79,3 @@ fun MtanavTheme(darkTheme: Boolean = false, content: @Composable () -> Unit) {
         content = content
     )
 }
-

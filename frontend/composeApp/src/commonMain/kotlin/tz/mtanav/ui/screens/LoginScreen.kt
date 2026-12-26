@@ -11,6 +11,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -18,8 +19,13 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
+import tz.mtanav.auth.GoogleAuthCredential
+import tz.mtanav.auth.hasNativeGoogleOAuthConfig
+import tz.mtanav.auth.launchGoogleSignIn
+import tz.mtanav.model.AppLanguage
 import tz.mtanav.model.MtanavLocale
 import tz.mtanav.model.MtanavStrings
+import tz.mtanav.model.OtpRequestResponse
 import tz.mtanav.theme.*
 import tz.mtanav.ui.components.*
 
@@ -42,6 +48,10 @@ fun LoginScreen(
     onRegisterClicked: () -> Unit,
     onBackClicked: () -> Unit,
     onLoginSubmit: suspend (String, String) -> Unit,
+    onRequestOtp: suspend (phoneE164: String, purpose: String) -> OtpRequestResponse,
+    onVerifyOtpLogin: suspend (phoneE164: String, code: String) -> Unit,
+    onResetPassword: suspend (phoneE164: String, code: String, newPassword: String) -> Unit,
+    onGoogleSignIn: suspend (GoogleAuthCredential) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val language = MtanavLocale.current
@@ -51,29 +61,69 @@ fun LoginScreen(
     var otpCode by remember { mutableStateOf("") }
     var otpSent by remember { mutableStateOf(false) }
     var codeResent by remember { mutableStateOf(false) }
+    var devCodeHint by remember { mutableStateOf<String?>(null) }
 
     var emailOrPhone by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
+
     var resetSent by remember { mutableStateOf(false) }
+    var resetCode by remember { mutableStateOf("") }
+    var newPassword by remember { mutableStateOf("") }
 
     var isLoading by remember { mutableStateOf(false) }
+    var isGoogleLoading by remember { mutableStateOf(false) }
+    var showGoogleFallbackDialog by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
     val coroutineScope = rememberCoroutineScope()
 
-    fun submitPasswordLogin() {
-        if (emailOrPhone.isBlank() || password.isBlank() || isLoading) return
+    fun completeGoogleSignIn(cred: GoogleAuthCredential) {
+        coroutineScope.launch {
+            isGoogleLoading = true
+            errorMessage = null
+            try {
+                onGoogleSignIn(cred)
+                onLoginSuccess()
+            } catch (e: Throwable) {
+                errorMessage = e.message ?: MtanavStrings.invalidCredentialsError(language)
+            } finally {
+                isGoogleLoading = false
+            }
+        }
+    }
+
+    fun triggerGoogleSignIn() {
+        if (isLoading || isGoogleLoading) return
+        errorMessage = null
+        if (!hasNativeGoogleOAuthConfig()) {
+            showGoogleFallbackDialog = true
+            return
+        }
+        isGoogleLoading = true
+        launchGoogleSignIn(
+            onSuccess = { cred -> completeGoogleSignIn(cred) },
+            onError = { err ->
+                isGoogleLoading = false
+                if (err == "GOOGLE_CONFIG_MISSING") {
+                    showGoogleFallbackDialog = true
+                } else {
+                    errorMessage = err
+                }
+            }
+        )
+    }
+
+    fun sendLoginOtp(isResend: Boolean) {
+        if (!isTzPhoneValid(phoneDigits) || isLoading) return
         coroutineScope.launch {
             isLoading = true
             errorMessage = null
             try {
-                val identifier = if (looksLikePhoneNumber(emailOrPhone)) {
-                    toPhoneDerivedEmail(emailOrPhone)
-                } else {
-                    emailOrPhone.trim()
-                }
-                onLoginSubmit(identifier, password)
-                onLoginSuccess()
-            } catch (e: Exception) {
+                val resp = onRequestOtp(toE164TzPhone(phoneDigits), "LOGIN")
+                otpSent = true
+                otpCode = ""
+                codeResent = isResend
+                devCodeHint = resp.devCode
+            } catch (e: Throwable) {
                 errorMessage = e.message ?: MtanavStrings.invalidCredentialsError(language)
             } finally {
                 isLoading = false
@@ -82,15 +132,74 @@ fun LoginScreen(
     }
 
     fun submitOtpVerification() {
-        if (!isTzPhoneValid(phoneDigits) || otpCode.length < 4 || isLoading) return
+        if (!isTzPhoneValid(phoneDigits) || otpCode.length != 6 || isLoading) return
         coroutineScope.launch {
             isLoading = true
             errorMessage = null
             try {
-                onLoginSubmit(toPhoneDerivedEmail(phoneDigits), "otp-pass-123456")
+                onVerifyOtpLogin(toE164TzPhone(phoneDigits), otpCode)
                 onLoginSuccess()
-            } catch (e: Exception) {
+            } catch (e: Throwable) {
                 errorMessage = e.message ?: MtanavStrings.invalidCredentialsError(language)
+            } finally {
+                isLoading = false
+            }
+        }
+    }
+
+    fun submitPasswordLogin() {
+        if (emailOrPhone.isBlank() || password.isBlank() || isLoading) return
+        coroutineScope.launch {
+            isLoading = true
+            errorMessage = null
+            try {
+                onLoginSubmit(emailOrPhone.trim(), password)
+                onLoginSuccess()
+            } catch (e: Throwable) {
+                errorMessage = e.message ?: MtanavStrings.invalidCredentialsError(language)
+            } finally {
+                isLoading = false
+            }
+        }
+    }
+
+    fun sendResetOtp(isResend: Boolean) {
+        if (!isTzPhoneValid(phoneDigits) || isLoading) return
+        coroutineScope.launch {
+            isLoading = true
+            errorMessage = null
+            try {
+                val resp = onRequestOtp(toE164TzPhone(phoneDigits), "RESET_PASSWORD")
+                resetSent = true
+                resetCode = ""
+                codeResent = isResend
+                devCodeHint = resp.devCode
+            } catch (e: Throwable) {
+                errorMessage = e.message ?: if (language == AppLanguage.SW) {
+                    "Imeshindwa kutuma msimbo."
+                } else {
+                    "Could not send reset code."
+                }
+            } finally {
+                isLoading = false
+            }
+        }
+    }
+
+    fun submitPasswordReset() {
+        if (!isTzPhoneValid(phoneDigits) || resetCode.length != 6 || newPassword.length < 6 || isLoading) return
+        coroutineScope.launch {
+            isLoading = true
+            errorMessage = null
+            try {
+                onResetPassword(toE164TzPhone(phoneDigits), resetCode, newPassword)
+                onLoginSuccess()
+            } catch (e: Throwable) {
+                errorMessage = e.message ?: if (language == AppLanguage.SW) {
+                    "Imeshindwa kuweka upya nenosiri."
+                } else {
+                    "Could not reset password."
+                }
             } finally {
                 isLoading = false
             }
@@ -109,8 +218,8 @@ fun LoginScreen(
     ) {
         val isMobile = maxWidth < 600.dp
         val outerPadding = if (isMobile) 14.dp else 24.dp
-        val cardHorizontalPadding = if (isMobile) 20.dp else 32.dp
-        val cardVerticalPadding = if (isMobile) 18.dp else 32.dp
+        val cardHorizontalPadding = if (isMobile) 20.dp else 36.dp
+        val cardVerticalPadding = if (isMobile) 20.dp else 32.dp
 
         Box(
             modifier = Modifier
@@ -123,7 +232,7 @@ fun LoginScreen(
                 colors = CardDefaults.cardColors(containerColor = SurfaceWhite),
                 elevation = CardDefaults.cardElevation(defaultElevation = 12.dp),
                 modifier = Modifier
-                    .widthIn(max = 460.dp)
+                    .widthIn(max = 512.dp)
                     .fillMaxWidth()
             ) {
                 Column(
@@ -132,10 +241,10 @@ fun LoginScreen(
                         .verticalScroll(rememberScrollState()),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    // Compact Top Bar: Back to Map + SW | EN Toggle
+                    // Compact Top Bar: Back to Map (no SW | EN toggle on auth inner screen)
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
+                        horizontalArrangement = Arrangement.Start,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         TextButton(
@@ -158,16 +267,10 @@ fun LoginScreen(
                                 )
                             }
                         }
-
-                        LanguageTogglePill(
-                            language = language,
-                            onLanguageChange = { MtanavLocale.current = it }
-                        )
                     }
 
                     Spacer(modifier = Modifier.height(10.dp))
 
-                    // Compact Brand Header
                     Text(
                         text = "MTANAV",
                         fontSize = 28.sp,
@@ -217,7 +320,6 @@ fun LoginScreen(
                     when (mode) {
                         LoginMode.PHONE_OTP -> {
                             if (!otpSent) {
-                                // Default View: Single Phone Number input + primary WhatsApp/SMS button
                                 Column(modifier = Modifier.fillMaxWidth()) {
                                     Text(
                                         text = MtanavStrings.phoneNumber(language),
@@ -233,14 +335,7 @@ fun LoginScreen(
                                             errorMessage = null
                                         },
                                         imeAction = ImeAction.Send,
-                                        onImeAction = {
-                                            if (isTzPhoneValid(phoneDigits)) {
-                                                otpSent = true
-                                                otpCode = ""
-                                                codeResent = false
-                                                errorMessage = null
-                                            }
-                                        }
+                                        onImeAction = { sendLoginOtp(false) }
                                     )
                                 }
 
@@ -248,16 +343,23 @@ fun LoginScreen(
 
                                 AuthPrimaryButton(
                                     text = MtanavStrings.sendCodeViaWhatsAppSms(language),
-                                    enabled = isTzPhoneValid(phoneDigits),
-                                    onClick = {
-                                        otpSent = true
-                                        otpCode = ""
-                                        codeResent = false
-                                        errorMessage = null
-                                    }
+                                    enabled = isTzPhoneValid(phoneDigits) && !isGoogleLoading,
+                                    isLoading = isLoading,
+                                    onClick = { sendLoginOtp(false) }
                                 )
 
-                                Spacer(modifier = Modifier.height(6.dp))
+                                Spacer(modifier = Modifier.height(14.dp))
+                                AuthOrDivider(language = language)
+                                Spacer(modifier = Modifier.height(14.dp))
+
+                                GoogleSignInButton(
+                                    language = language,
+                                    enabled = !isLoading,
+                                    isLoading = isGoogleLoading,
+                                    onClick = { triggerGoogleSignIn() }
+                                )
+
+                                Spacer(modifier = Modifier.height(8.dp))
 
                                 TextButton(
                                     onClick = {
@@ -274,7 +376,6 @@ fun LoginScreen(
                                     )
                                 }
                             } else {
-                                // OTP Sent Confirmation Banner
                                 Surface(
                                     shape = RoundedCornerShape(10.dp),
                                     color = PrimaryLight,
@@ -303,6 +404,7 @@ fun LoginScreen(
                                                 otpSent = false
                                                 otpCode = ""
                                                 codeResent = false
+                                                devCodeHint = null
                                                 errorMessage = null
                                             },
                                             contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp),
@@ -315,6 +417,28 @@ fun LoginScreen(
                                                 fontWeight = FontWeight.Bold
                                             )
                                         }
+                                    }
+                                }
+
+                                devCodeHint?.takeIf { it.isNotBlank() }?.let { code ->
+                                    Spacer(modifier = Modifier.height(8.dp))
+                                    Surface(
+                                        shape = RoundedCornerShape(8.dp),
+                                        color = HighlightGold.copy(alpha = 0.14f),
+                                        border = BorderStroke(1.dp, HighlightGold.copy(alpha = 0.45f)),
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Text(
+                                            text = if (language == AppLanguage.SW) {
+                                                "Msimbo wa majaribio: $code"
+                                            } else {
+                                                "Test code: $code"
+                                            },
+                                            color = Color(0xFF78350F),
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                                        )
                                     }
                                 }
 
@@ -345,7 +469,7 @@ fun LoginScreen(
 
                                 AuthPrimaryButton(
                                     text = MtanavStrings.verifyAndSignIn(language),
-                                    enabled = otpCode.length >= 4,
+                                    enabled = otpCode.length == 6,
                                     isLoading = isLoading,
                                     onClick = { submitOtpVerification() }
                                 )
@@ -358,10 +482,8 @@ fun LoginScreen(
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     TextButton(
-                                        onClick = {
-                                            codeResent = true
-                                            otpCode = ""
-                                        },
+                                        onClick = { sendLoginOtp(true) },
+                                        enabled = !isLoading,
                                         contentPadding = PaddingValues(horizontal = 4.dp, vertical = 2.dp)
                                     ) {
                                         Text(
@@ -442,6 +564,9 @@ fun LoginScreen(
                                                 phoneDigits = sanitizeTzLocalDigits(emailOrPhone)
                                             }
                                             resetSent = false
+                                            resetCode = ""
+                                            newPassword = ""
+                                            devCodeHint = null
                                             errorMessage = null
                                             mode = LoginMode.FORGOT_PASSWORD
                                         },
@@ -462,12 +587,23 @@ fun LoginScreen(
 
                             AuthPrimaryButton(
                                 text = MtanavStrings.signIn(language),
-                                enabled = emailOrPhone.isNotBlank() && password.isNotBlank(),
+                                enabled = emailOrPhone.isNotBlank() && password.isNotBlank() && !isGoogleLoading,
                                 isLoading = isLoading,
                                 onClick = { submitPasswordLogin() }
                             )
 
-                            Spacer(modifier = Modifier.height(6.dp))
+                            Spacer(modifier = Modifier.height(14.dp))
+                            AuthOrDivider(language = language)
+                            Spacer(modifier = Modifier.height(14.dp))
+
+                            GoogleSignInButton(
+                                language = language,
+                                enabled = !isLoading,
+                                isLoading = isGoogleLoading,
+                                onClick = { triggerGoogleSignIn() }
+                            )
+
+                            Spacer(modifier = Modifier.height(8.dp))
 
                             TextButton(
                                 onClick = {
@@ -509,9 +645,7 @@ fun LoginScreen(
                                             errorMessage = null
                                         },
                                         imeAction = ImeAction.Send,
-                                        onImeAction = {
-                                            if (isTzPhoneValid(phoneDigits)) resetSent = true
-                                        }
+                                        onImeAction = { sendResetOtp(false) }
                                     )
                                 }
 
@@ -520,7 +654,8 @@ fun LoginScreen(
                                 AuthPrimaryButton(
                                     text = MtanavStrings.sendResetCode(language),
                                     enabled = isTzPhoneValid(phoneDigits),
-                                    onClick = { resetSent = true }
+                                    isLoading = isLoading,
+                                    onClick = { sendResetOtp(false) }
                                 )
                             } else {
                                 Surface(
@@ -530,7 +665,11 @@ fun LoginScreen(
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
                                     Text(
-                                        text = MtanavStrings.resetCodeSent(formatTzDisplayPhone(phoneDigits), language),
+                                        text = if (codeResent) {
+                                            MtanavStrings.codeResent(language)
+                                        } else {
+                                            MtanavStrings.resetCodeSent(formatTzDisplayPhone(phoneDigits), language)
+                                        },
                                         color = AuthPrimaryGreen,
                                         fontSize = 12.5.sp,
                                         fontWeight = FontWeight.Medium,
@@ -538,18 +677,117 @@ fun LoginScreen(
                                     )
                                 }
 
-                                Spacer(modifier = Modifier.height(16.dp))
+                                devCodeHint?.takeIf { it.isNotBlank() }?.let { code ->
+                                    Spacer(modifier = Modifier.height(8.dp))
+                                    Surface(
+                                        shape = RoundedCornerShape(8.dp),
+                                        color = HighlightGold.copy(alpha = 0.14f),
+                                        border = BorderStroke(1.dp, HighlightGold.copy(alpha = 0.45f)),
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Text(
+                                            text = if (language == AppLanguage.SW) {
+                                                "Msimbo wa majaribio: $code"
+                                            } else {
+                                                "Test code: $code"
+                                            },
+                                            color = Color(0xFF78350F),
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                                        )
+                                    }
+                                }
+
+                                Spacer(modifier = Modifier.height(12.dp))
+
+                                Column(modifier = Modifier.fillMaxWidth()) {
+                                    Text(
+                                        text = MtanavStrings.verificationCode(language),
+                                        fontSize = 12.5.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = TextPrimary,
+                                        modifier = Modifier.padding(bottom = 5.dp)
+                                    )
+                                    AuthCompactTextField(
+                                        value = resetCode,
+                                        onValueChange = { raw ->
+                                            resetCode = raw.filter { it.isDigit() }.take(6)
+                                            errorMessage = null
+                                        },
+                                        placeholder = MtanavStrings.otpPlaceholder(language),
+                                        keyboardType = KeyboardType.Number,
+                                        imeAction = ImeAction.Next
+                                    )
+                                }
+
+                                Spacer(modifier = Modifier.height(10.dp))
+
+                                Column(modifier = Modifier.fillMaxWidth()) {
+                                    Text(
+                                        text = if (language == AppLanguage.SW) "Nenosiri Jipya (angalau herufi 6)" else "New Password (min 6 chars)",
+                                        fontSize = 12.5.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = TextPrimary,
+                                        modifier = Modifier.padding(bottom = 5.dp)
+                                    )
+                                    AuthCompactTextField(
+                                        value = newPassword,
+                                        onValueChange = {
+                                            newPassword = it
+                                            errorMessage = null
+                                        },
+                                        placeholder = MtanavStrings.passwordPlaceholder(language),
+                                        visualTransformation = PasswordVisualTransformation(),
+                                        keyboardType = KeyboardType.Password,
+                                        imeAction = ImeAction.Done,
+                                        onImeAction = { submitPasswordReset() }
+                                    )
+                                }
+
+                                Spacer(modifier = Modifier.height(14.dp))
 
                                 AuthPrimaryButton(
-                                    text = MtanavStrings.signInWithCodeNow(language),
-                                    onClick = {
-                                        otpSent = true
-                                        otpCode = ""
-                                        codeResent = false
-                                        errorMessage = null
-                                        mode = LoginMode.PHONE_OTP
-                                    }
+                                    text = if (language == AppLanguage.SW) "Weka Upya & Ingia" else "Reset & Sign In",
+                                    enabled = resetCode.length == 6 && newPassword.length >= 6,
+                                    isLoading = isLoading,
+                                    onClick = { submitPasswordReset() }
                                 )
+
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    TextButton(
+                                        onClick = { sendResetOtp(true) },
+                                        enabled = !isLoading,
+                                        contentPadding = PaddingValues(horizontal = 4.dp, vertical = 2.dp)
+                                    ) {
+                                        Text(
+                                            text = MtanavStrings.resendCode(language),
+                                            color = TextSecondary,
+                                            fontSize = 12.5.sp,
+                                            fontWeight = FontWeight.SemiBold
+                                        )
+                                    }
+                                    TextButton(
+                                        onClick = {
+                                            otpSent = false
+                                            otpCode = ""
+                                            devCodeHint = null
+                                            errorMessage = null
+                                            mode = LoginMode.PHONE_OTP
+                                        },
+                                        contentPadding = PaddingValues(horizontal = 4.dp, vertical = 2.dp)
+                                    ) {
+                                        Text(
+                                            text = MtanavStrings.signInWithCodeNow(language),
+                                            color = AuthPrimaryGreen,
+                                            fontSize = 12.5.sp,
+                                            fontWeight = FontWeight.SemiBold
+                                        )
+                                    }
+                                }
                             }
 
                             Spacer(modifier = Modifier.height(6.dp))
@@ -557,6 +795,9 @@ fun LoginScreen(
                             TextButton(
                                 onClick = {
                                     resetSent = false
+                                    resetCode = ""
+                                    newPassword = ""
+                                    devCodeHint = null
                                     errorMessage = null
                                     mode = LoginMode.PASSWORD
                                 },
@@ -576,7 +817,6 @@ fun LoginScreen(
                     HorizontalDivider(color = Border)
                     Spacer(modifier = Modifier.height(8.dp))
 
-                    // Footer: Register link
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
                             text = MtanavStrings.dontHaveAccount(language),
@@ -599,5 +839,16 @@ fun LoginScreen(
                 }
             }
         }
+    }
+
+    if (showGoogleFallbackDialog) {
+        GoogleAccountFallbackDialog(
+            language = language,
+            onDismiss = { showGoogleFallbackDialog = false },
+            onConfirm = { email, fullName ->
+                showGoogleFallbackDialog = false
+                completeGoogleSignIn(GoogleAuthCredential(email = email, fullName = fullName))
+            }
+        )
     }
 }

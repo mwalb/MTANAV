@@ -1,5 +1,6 @@
 package tz.mtanav.auth;
 
+import com.fasterxml.jackson.annotation.JsonAlias;
 import lombok.Data;
 
 @Data
@@ -11,6 +12,7 @@ public class GoogleAuthRequest {
     private String googleSub;
     private String role; // CUSTOMER or BUSINESS_OWNER
     private String shopName;
+    @JsonAlias({"area", "areaStreet"})
     private String areaStreet;
     private String city;
     private Double latitude;

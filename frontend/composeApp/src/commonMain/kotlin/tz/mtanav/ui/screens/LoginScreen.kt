@@ -227,12 +227,13 @@ fun LoginScreen(
                 .padding(outerPadding),
             contentAlignment = Alignment.Center
         ) {
-            Card(
+            Surface(
                 shape = RoundedCornerShape(20.dp),
-                colors = CardDefaults.cardColors(containerColor = SurfaceWhite),
-                elevation = CardDefaults.cardElevation(defaultElevation = 12.dp),
+                color = AuthCardSurface,
+                shadowElevation = 12.dp,
+                tonalElevation = 0.dp,
                 modifier = Modifier
-                    .widthIn(max = 512.dp)
+                    .widthIn(max = 580.dp)
                     .fillMaxWidth()
             ) {
                 Column(

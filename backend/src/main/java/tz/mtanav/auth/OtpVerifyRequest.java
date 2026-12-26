@@ -1,5 +1,6 @@
 package tz.mtanav.auth;
 
+import com.fasterxml.jackson.annotation.JsonAlias;
 import jakarta.validation.constraints.NotBlank;
 import lombok.Data;
 
@@ -18,6 +19,7 @@ public class OtpVerifyRequest {
     private String fullName;
     private String role; // CUSTOMER or BUSINESS_OWNER
     private String shopName;
+    @JsonAlias({"area", "areaStreet"})
     private String areaStreet;
     private String city;
     private Double latitude;

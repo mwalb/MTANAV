@@ -186,7 +186,9 @@ fun TzPhoneNumberField(
 
     Surface(
         shape = shape,
-        color = SurfaceWhite,
+        color = Color.White,
+        tonalElevation = 0.dp,
+        shadowElevation = 0.dp,
         border = BorderStroke(borderWidth, borderColor),
         modifier = modifier
             .fillMaxWidth()
@@ -201,7 +203,7 @@ fun TzPhoneNumberField(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier
                     .fillMaxHeight()
-                    .background(PrimaryLight.copy(alpha = 0.55f))
+                    .background(Color(0xFFF1F5F9))
                     .padding(horizontal = 11.dp)
             ) {
                 TanzaniaFlagIcon()
@@ -219,7 +221,7 @@ fun TzPhoneNumberField(
                 modifier = Modifier
                     .fillMaxHeight()
                     .width(1.dp)
-                    .background(Border)
+                    .background(AuthInputBorder)
             )
 
             // 9-digit input
@@ -307,7 +309,9 @@ fun AuthCompactTextField(
 
     Surface(
         shape = RoundedCornerShape(10.dp),
-        color = SurfaceWhite,
+        color = Color.White,
+        tonalElevation = 0.dp,
+        shadowElevation = 0.dp,
         border = BorderStroke(borderWidth, borderColor),
         modifier = modifier
             .fillMaxWidth()
@@ -452,47 +456,49 @@ fun GoogleSignInButton(
     enabled: Boolean = true,
     isLoading: Boolean = false
 ) {
-    OutlinedButton(
+    Surface(
         onClick = onClick,
         enabled = enabled && !isLoading,
         shape = RoundedCornerShape(10.dp),
+        color = Color.White,
+        contentColor = TextPrimary,
+        tonalElevation = 0.dp,
+        shadowElevation = 0.dp,
         border = BorderStroke(1.dp, AuthInputBorder),
-        colors = ButtonDefaults.outlinedButtonColors(
-            containerColor = SurfaceWhite,
-            contentColor = TextPrimary,
-            disabledContainerColor = SurfaceWhite.copy(alpha = 0.7f),
-            disabledContentColor = TextSecondary
-        ),
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 0.dp),
         modifier = modifier
             .fillMaxWidth()
             .height(48.dp)
     ) {
-        if (isLoading) {
-            CircularProgressIndicator(
-                modifier = Modifier.size(18.dp),
-                color = AuthPrimaryGreen,
-                strokeWidth = 2.dp
-            )
-        } else {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.Center
-            ) {
-                Image(
-                    imageVector = MtanavIcons.GoogleG,
-                    contentDescription = "Google",
-                    modifier = Modifier.size(18.dp)
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp)
+        ) {
+            if (isLoading) {
+                CircularProgressIndicator(
+                    modifier = Modifier.size(18.dp),
+                    color = AuthPrimaryGreen,
+                    strokeWidth = 2.dp
                 )
-                Spacer(modifier = Modifier.width(10.dp))
-                Text(
-                    text = MtanavStrings.continueWithGoogle(language),
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = TextPrimary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
+            } else {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.Center
+                ) {
+                    Image(
+                        imageVector = MtanavIcons.GoogleG,
+                        contentDescription = "Google",
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(10.dp))
+                    Text(
+                        text = MtanavStrings.continueWithGoogle(language),
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (enabled) TextPrimary else TextSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
             }
         }
     }

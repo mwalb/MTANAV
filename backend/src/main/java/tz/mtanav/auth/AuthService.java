@@ -120,7 +120,15 @@ public class AuthService {
             throw new IllegalArgumentException("Enter a valid Tanzanian phone number (+255 followed by 9 digits)");
         }
 
-        String purpose = request.getPurpose().trim().toUpperCase();
+        String rawPurpose = request.getPurpose();
+        String purpose;
+        if (rawPurpose == null || rawPurpose.isBlank()) {
+            boolean hasSignupFields = (request.getFullName() != null && !request.getFullName().isBlank())
+                    || (request.getShopName() != null && !request.getShopName().isBlank());
+            purpose = hasSignupFields ? "REGISTER" : "LOGIN";
+        } else {
+            purpose = rawPurpose.trim().toUpperCase();
+        }
         if (!Set.of("LOGIN", "REGISTER", "RESET_PASSWORD").contains(purpose)) {
             throw new IllegalArgumentException("Unsupported OTP purpose: " + purpose);
         }

@@ -17,7 +17,8 @@ val Surface = Color(0xFFFFFFFF)
 val TextPrimary = Color(0xFF1E2D28)
 val TextSecondary = Color(0xFF61726C)
 val Border = Color(0xFFDDE6E2)
-val AuthInputBorder = Color(0xFFD1D5DB)
+val AuthInputBorder = Color(0xFFCBD5E1)
+val AuthCardSurface = Color(0xFFF8FAFC)
 val WhatsAppActionGreen = Color(0xFF1FAF52)
 val Success = Color(0xFF1E7B4F)
 val Warning = Color(0xFFB45309)
@@ -50,6 +51,7 @@ private val LightColorScheme = lightColorScheme(
     onBackground = TextPrimary,
     surface = Surface,
     onSurface = TextPrimary,
+    surfaceTint = Color.Transparent,
     error = Error,
     onError = Surface
 )

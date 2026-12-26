@@ -401,6 +401,19 @@ data class CreateJobApplicationRequest(
 )
 
 @Serializable
+data class OtpRequestPayload(
+    val phoneNumber: String,
+    val purpose: String = "REGISTER",
+    val channel: String = "WHATSAPP_SMS",
+    val fullName: String? = null,
+    val shopName: String? = null,
+    val area: String? = null,
+    val areaStreet: String? = null,
+    val latitude: Double? = null,
+    val longitude: Double? = null
+)
+
+@Serializable
 data class OtpVerifyRegisterRequest(
     val phoneNumber: String,
     val code: String,
@@ -408,6 +421,7 @@ data class OtpVerifyRegisterRequest(
     val fullName: String,
     val role: String,
     val shopName: String? = null,
+    val area: String? = null,
     val areaStreet: String? = null,
     val latitude: Double? = null,
     val longitude: Double? = null
@@ -422,6 +436,7 @@ data class GoogleAuthRequestDto(
     val googleSub: String? = null,
     val role: String = "CUSTOMER",
     val shopName: String? = null,
+    val area: String? = null,
     val areaStreet: String? = null,
     val city: String? = null,
     val latitude: Double? = null,

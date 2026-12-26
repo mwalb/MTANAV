@@ -395,8 +395,16 @@ fun App(locationNavigator: LocationNavigator) {
                         onBackClicked = {
                             currentScreen = Screen.HomeMap
                         },
-                        onRequestOtp = { phoneE164, purpose ->
-                            repository.requestOtp(phoneE164, purpose)
+                        onRequestOtp = { phoneE164, purpose, fullName, shopName, areaStreet, latitude, longitude ->
+                            repository.requestOtp(
+                                phoneNumber = phoneE164,
+                                purpose = purpose,
+                                fullName = fullName,
+                                shopName = shopName,
+                                areaStreet = areaStreet,
+                                latitude = latitude,
+                                longitude = longitude
+                            )
                         },
                         onVerifyOtpRegister = { phoneE164, code, fullName, role, shopName, areaStreet, latitude, longitude ->
                             repository.verifyOtpRegister(

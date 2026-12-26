@@ -52,7 +52,15 @@ fun RegisterScreen(
     onBusinessOwnerRegistered: () -> Unit,
     onLoginClicked: () -> Unit,
     onBackClicked: () -> Unit,
-    onRequestOtp: suspend (phoneE164: String, purpose: String) -> OtpRequestResponse,
+    onRequestOtp: suspend (
+        phoneE164: String,
+        purpose: String,
+        fullName: String?,
+        shopName: String?,
+        areaStreet: String?,
+        latitude: Double?,
+        longitude: Double?
+    ) -> OtpRequestResponse,
     onVerifyOtpRegister: suspend (
         phoneE164: String,
         code: String,
@@ -135,7 +143,16 @@ fun RegisterScreen(
             isLoading = true
             errorMessage = null
             try {
-                val resp = onRequestOtp(toE164TzPhone(phoneDigits), "REGISTER")
+                val isOwner = selectedRole == RegisterRole.BUSINESS_OWNER
+                val resp = onRequestOtp(
+                    toE164TzPhone(phoneDigits),
+                    "REGISTER",
+                    fullName.trim().ifBlank { null },
+                    if (isOwner) shopName.trim().ifBlank { null } else null,
+                    if (isOwner) areaStreet.trim().ifBlank { null } else null,
+                    if (isOwner) capturedLatitude else null,
+                    if (isOwner) capturedLongitude else null
+                )
                 otpCode = ""
                 codeResent = isResend
                 devCodeHint = resp.devCode
@@ -296,12 +313,13 @@ fun RegisterScreen(
                 .padding(outerPadding),
             contentAlignment = Alignment.Center
         ) {
-            Card(
+            Surface(
                 shape = RoundedCornerShape(20.dp),
-                colors = CardDefaults.cardColors(containerColor = SurfaceWhite),
-                elevation = CardDefaults.cardElevation(defaultElevation = 12.dp),
+                color = AuthCardSurface,
+                shadowElevation = 12.dp,
+                tonalElevation = 0.dp,
                 modifier = Modifier
-                    .widthIn(max = 512.dp)
+                    .widthIn(max = 580.dp)
                     .fillMaxWidth()
             ) {
                 Column(

@@ -289,6 +289,10 @@ class WebNativeMapController(
             val ui: dynamic = js("window.MtanavUI")
             ui?.setSelectedBusiness?.invoke(null)
         })
+        mapInst.addListener("idle", {
+            val ui: dynamic = js("window.MtanavUI")
+            ui?.updateNearbyServicesPill?.invoke()
+        })
 
         // Re-attach user blue dot if location was already acquired before map recreation.
         val cachedLat = lastUserLat
@@ -313,7 +317,12 @@ class WebNativeMapController(
                 markersMap.values.forEach { mk ->
                     js("bounds.extend(mk.getPosition())")
                 }
-                js("mapI.fitBounds(bounds)")
+                js("""
+                    mapI.fitBounds(bounds, { top: 68, right: 40, bottom: 56, left: 40 });
+                    google.maps.event.addListenerOnce(mapI, 'bounds_changed', function() {
+                        if (mapI.getZoom() > 16) mapI.setZoom(16);
+                    });
+                """)
             }
         }
         val setUserLocFn: (dynamic, dynamic, dynamic) -> Unit = { uLat, uLng, uTitle ->
@@ -337,6 +346,7 @@ class WebNativeMapController(
         opts.onPromotions = onPromotionsClicked
         opts.onJobs = onJobsClicked
         opts.onEarn = onEarnClicked
+        opts.onViewShop = { id: dynamic -> onViewShopClicked((id as Number).toLong()) }
         opts.lang = if (MtanavLocale.current == AppLanguage.SW) "sw" else "en"
         opts.authState = initialAuthState
         if (initialFocusBusinessId != null) {
@@ -366,6 +376,8 @@ class WebNativeMapController(
         selectedBusinessId = null
         activeInfoWindow?.close()
         activeInfoWindow = null
+        val ui: dynamic = js("window.MtanavUI")
+        ui?.updateNearbyServicesPill?.invoke()
         ApiConfig.log("MAP_WEB", "MAP MARKERS CLEARED")
     }
 
@@ -482,10 +494,16 @@ class WebNativeMapController(
                 js("mapInstance.setCenter({ lat: fLat, lng: fLng })")
                 js("mapInstance.setZoom(15)")
             } else if (validBusinesses.size > 1) {
-                js("mapInstance.fitBounds(bounds)")
+                js("""
+                    mapInstance.fitBounds(bounds, { top: 68, right: 40, bottom: 56, left: 40 });
+                    google.maps.event.addListenerOnce(mapInstance, 'bounds_changed', function() {
+                        if (mapInstance.getZoom() > 16) mapInstance.setZoom(16);
+                    });
+                """)
                 ApiConfig.log("MAP_WEB", "MAP FIT BOUNDS")
             }
         }
+        ui?.updateNearbyServicesPill?.invoke()
     }
 
     override fun focusBusiness(business: MapBusiness) {

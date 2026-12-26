@@ -13,6 +13,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
@@ -26,10 +27,10 @@ import tz.mtanav.model.ProductVariantDto
 import tz.mtanav.network.MtanavRepository
 import tz.mtanav.theme.*
 import tz.mtanav.ui.components.AppImage
-import tz.mtanav.ui.components.LanguageTogglePill
 import tz.mtanav.ui.components.MtanavIcons
 import tz.mtanav.ui.map.LocationNavigator
 import tz.mtanav.util.FormattingUtils
+import kotlin.math.round
 
 @Composable
 fun ProductDetailsScreen(
@@ -44,22 +45,66 @@ fun ProductDetailsScreen(
     val language = MtanavLocale.current
     val coroutineScope = rememberCoroutineScope()
     var business by remember { mutableStateOf<BusinessDto?>(null) }
-    var selectedVariant by remember { mutableStateOf<ProductVariantDto?>(product.variants.firstOrNull()) }
-    var quantity by remember { mutableStateOf(1) }
+    var resolvedPhone by remember { mutableStateOf("") }
+
+    val retailBasePrice = remember(product) {
+        product.salePrice?.takeIf { it > 0.0 && it < product.price } ?: product.price
+    }
+    val displayVariants = remember(product) {
+        if (product.variants.isNotEmpty()) {
+            product.variants
+        } else {
+            listOf(
+                ProductVariantDto(
+                    id = 101,
+                    name = "Single Piece (Retail)",
+                    price = retailBasePrice,
+                    quantity = 1,
+                    unit = "pc",
+                    availableQuantity = product.availableQuantity.coerceAtLeast(1)
+                ),
+                ProductVariantDto(
+                    id = 102,
+                    name = "12-Piece Wholesale Pack",
+                    price = round(retailBasePrice * 10),
+                    quantity = 12,
+                    unit = "pcs",
+                    availableQuantity = 20
+                ),
+                ProductVariantDto(
+                    id = 103,
+                    name = "50-Piece Wholesale Carton",
+                    price = round(retailBasePrice * 38),
+                    quantity = 50,
+                    unit = "pcs",
+                    availableQuantity = 10
+                )
+            )
+        }
+    }
+
+    var selectedVariant by remember(product.id) { mutableStateOf(displayVariants.first()) }
+    var quantity by remember(product.id) { mutableStateOf(1) }
 
     LaunchedEffect(product.businessId, repository) {
         if (repository != null) {
-            business = repository.getBusiness(product.businessId)
+            val fetchedBiz = repository.getBusiness(product.businessId)
+            business = fetchedBiz
+            resolvedPhone = fetchedBiz?.phone?.takeIf { it.isNotBlank() }
+                ?: repository.getBusinessPhone(product.businessId).orEmpty()
             repository.trackBusinessEvent(product.businessId, "VIEW")
         }
     }
 
-    val shopPhone = business?.phone?.takeIf { it.isNotBlank() } ?: ""
-    val shopLat = business?.latitude ?: -6.8182
-    val shopLng = business?.longitude ?: 39.2778
+    val resolvedShopName = business?.name?.takeIf { it.isNotBlank() } ?: product.businessName
+    val shopArea = listOfNotNull(
+        business?.address?.takeIf { it.isNotBlank() },
+        business?.city?.takeIf { it.isNotBlank() }
+    ).joinToString(", ")
     val isVerified = business?.verificationStatus == "VERIFIED"
 
-    val currentPrice = selectedVariant?.price ?: product.salePrice ?: product.price
+    // Both top header price and right-hand summary box strictly follow selectedVariant
+    val currentPrice = selectedVariant.price
     val totalAmount = currentPrice * quantity
 
     val iconKey = when {
@@ -69,6 +114,23 @@ fun ProductDetailsScreen(
         product.productName.contains("Spoon", ignoreCase = true) -> "food"
         product.productName.contains("Shoe", ignoreCase = true) -> "shop"
         else -> "product"
+    }
+
+    val buildWhatsAppMessage: () -> String = {
+        val variantLabel = if (selectedVariant.name.isNotBlank()) " (${selectedVariant.name})" else ""
+        if (language == AppLanguage.SW) {
+            if (product.isNegotiable) {
+                "Habari, nimeona ${product.productName}$variantLabel kutoka $resolvedShopName kwenye MTANAV (Bei: ${FormattingUtils.formatTsh(totalAmount)}). Je, bado ipo? Naweza kutoa ofa?"
+            } else {
+                "Habari, nimeona $quantity x ${product.productName}$variantLabel kutoka $resolvedShopName kwenye MTANAV (Jumla: ${FormattingUtils.formatTsh(totalAmount)}). Je, bado ipo?"
+            }
+        } else {
+            if (product.isNegotiable) {
+                "Hello $resolvedShopName, I saw ${product.productName}$variantLabel on MTANAV (Listed: ${FormattingUtils.formatTsh(totalAmount)}). Is it still available? I would like to make an offer."
+            } else {
+                "Hello $resolvedShopName, I saw $quantity x ${product.productName}$variantLabel on MTANAV (Total: ${FormattingUtils.formatTsh(totalAmount)}). Is it still available?"
+            }
+        }
     }
 
     Box(
@@ -117,7 +179,6 @@ fun ProductDetailsScreen(
                 val isDesktop = maxWidth >= 1024.dp
 
                 if (isDesktop) {
-                    // TWO-COLUMN DESKTOP LAYOUT (>= 1024px)
                     Row(
                         modifier = Modifier
                             .fillMaxSize()
@@ -133,6 +194,7 @@ fun ProductDetailsScreen(
                         ) {
                             ProductMainCard(
                                 product = product,
+                                shopName = resolvedShopName,
                                 iconKey = iconKey,
                                 currentPrice = currentPrice,
                                 selectedVariant = selectedVariant,
@@ -140,19 +202,19 @@ fun ProductDetailsScreen(
                             )
 
                             VariantsSelectorCard(
-                                product = product,
+                                displayVariants = displayVariants,
                                 selectedVariant = selectedVariant,
                                 onVariantSelected = { selectedVariant = it }
                             )
 
                             DirectMerchantActionsCard(
                                 product = product,
-                                shopPhone = shopPhone,
-                                shopLat = shopLat,
-                                shopLng = shopLng,
-                                selectedVariant = selectedVariant,
-                                quantity = quantity,
-                                totalAmount = totalAmount,
+                                shopName = resolvedShopName,
+                                shopPhone = resolvedPhone,
+                                shopLat = business?.latitude,
+                                shopLng = business?.longitude,
+                                shopArea = shopArea,
+                                message = buildWhatsAppMessage(),
                                 locationNavigator = locationNavigator,
                                 onWhatsAppLead = {
                                     if (repository != null) {
@@ -175,27 +237,25 @@ fun ProductDetailsScreen(
                                 quantity = quantity,
                                 totalAmount = totalAmount,
                                 isNegotiable = product.isNegotiable,
-                                shopPhone = shopPhone,
+                                shopPhone = resolvedPhone,
                                 language = language,
                                 onQuantityChange = { quantity = it },
                                 onMakeOfferClick = {
-                                    if (shopPhone.isNotBlank()) {
+                                    if (resolvedPhone.isNotBlank()) {
                                         if (repository != null) {
                                             coroutineScope.launch { repository.trackBusinessEvent(product.businessId, "WHATSAPP_LEAD") }
                                         }
-                                        val variantStr = selectedVariant?.let { " (${it.name})" } ?: ""
-                                        val offerMsg = "Hello ${product.businessName}, I would like to make an offer for $quantity x ${product.productName}$variantStr (Listed: ${FormattingUtils.formatTsh(totalAmount)}) via MTANAV."
-                                        locationNavigator.openWhatsApp(shopPhone, offerMsg)
+                                        locationNavigator.openWhatsApp(resolvedPhone, buildWhatsAppMessage())
                                     }
                                 },
                                 onAddToCartClicked = {
                                     val cartItem = CartItem(
                                         businessProductId = product.id,
                                         businessId = product.businessId,
-                                        businessName = product.businessName,
+                                        businessName = resolvedShopName,
                                         productName = product.productName,
-                                        variantId = selectedVariant?.id,
-                                        variantName = selectedVariant?.name,
+                                        variantId = selectedVariant.id,
+                                        variantName = selectedVariant.name,
                                         unitPrice = currentPrice,
                                         quantity = quantity
                                     )
@@ -206,9 +266,7 @@ fun ProductDetailsScreen(
                     }
                 } else {
                     // MOBILE & TABLET LAYOUT (< 1024px)
-                    Column(
-                        modifier = Modifier.fillMaxSize()
-                    ) {
+                    Column(modifier = Modifier.fillMaxSize()) {
                         Column(
                             modifier = Modifier
                                 .weight(1f)
@@ -222,6 +280,7 @@ fun ProductDetailsScreen(
                                 Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
                                     ProductMainCard(
                                         product = product,
+                                        shopName = resolvedShopName,
                                         iconKey = iconKey,
                                         currentPrice = currentPrice,
                                         selectedVariant = selectedVariant,
@@ -229,19 +288,19 @@ fun ProductDetailsScreen(
                                     )
 
                                     VariantsSelectorCard(
-                                        product = product,
+                                        displayVariants = displayVariants,
                                         selectedVariant = selectedVariant,
                                         onVariantSelected = { selectedVariant = it }
                                     )
 
                                     DirectMerchantActionsCard(
                                         product = product,
-                                        shopPhone = shopPhone,
-                                        shopLat = shopLat,
-                                        shopLng = shopLng,
-                                        selectedVariant = selectedVariant,
-                                        quantity = quantity,
-                                        totalAmount = totalAmount,
+                                        shopName = resolvedShopName,
+                                        shopPhone = resolvedPhone,
+                                        shopLat = business?.latitude,
+                                        shopLng = business?.longitude,
+                                        shopArea = shopArea,
+                                        message = buildWhatsAppMessage(),
                                         locationNavigator = locationNavigator,
                                         onWhatsAppLead = {
                                             if (repository != null) {
@@ -268,7 +327,6 @@ fun ProductDetailsScreen(
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                // QUANTITY STEPPER (- 1 +)
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
                                     modifier = Modifier
@@ -298,7 +356,6 @@ fun ProductDetailsScreen(
                                     }
                                 }
 
-                                // DYNAMIC TOTAL & ADD TO CART
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -316,16 +373,14 @@ fun ProductDetailsScreen(
                                     if (product.isNegotiable) {
                                         Button(
                                             onClick = {
-                                                if (shopPhone.isNotBlank()) {
+                                                if (resolvedPhone.isNotBlank()) {
                                                     if (repository != null) {
                                                         coroutineScope.launch { repository.trackBusinessEvent(product.businessId, "WHATSAPP_LEAD") }
                                                     }
-                                                    val variantStr = selectedVariant?.let { " (${it.name})" } ?: ""
-                                                    val offerMsg = "Hello ${product.businessName}, I would like to make an offer for $quantity x ${product.productName}$variantStr (Listed: ${FormattingUtils.formatTsh(totalAmount)}) via MTANAV."
-                                                    locationNavigator.openWhatsApp(shopPhone, offerMsg)
+                                                    locationNavigator.openWhatsApp(resolvedPhone, buildWhatsAppMessage())
                                                 }
                                             },
-                                            enabled = shopPhone.isNotBlank(),
+                                            enabled = resolvedPhone.isNotBlank(),
                                             colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF25D366)),
                                             shape = RoundedCornerShape(10.dp),
                                             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp)
@@ -352,10 +407,10 @@ fun ProductDetailsScreen(
                                                 val cartItem = CartItem(
                                                     businessProductId = product.id,
                                                     businessId = product.businessId,
-                                                    businessName = product.businessName,
+                                                    businessName = resolvedShopName,
                                                     productName = product.productName,
-                                                    variantId = selectedVariant?.id,
-                                                    variantName = selectedVariant?.name,
+                                                    variantId = selectedVariant.id,
+                                                    variantName = selectedVariant.name,
                                                     unitPrice = currentPrice,
                                                     quantity = quantity
                                                 )
@@ -390,11 +445,15 @@ fun ProductDetailsScreen(
 @Composable
 private fun ProductMainCard(
     product: BusinessProductDto,
+    shopName: String,
     iconKey: String,
     currentPrice: Double,
-    selectedVariant: ProductVariantDto?,
+    selectedVariant: ProductVariantDto,
     isVerified: Boolean = false
 ) {
+    val primaryImageUrl = product.imageUrl?.takeIf { it.isNotBlank() }
+        ?: product.imageUrls.firstOrNull { it.isNotBlank() }
+
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
@@ -402,12 +461,13 @@ private fun ProductMainCard(
         elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
     ) {
         Column(modifier = Modifier.padding(20.dp)) {
-            if (!product.imageUrl.isNullOrBlank()) {
+            if (primaryImageUrl != null) {
                 AppImage(
-                    imageUrl = product.imageUrl,
-                    fallbackIcon = "",
+                    imageUrl = primaryImageUrl,
+                    fallbackIcon = iconKey,
                     categoryType = "PRODUCT",
-                    modifier = Modifier.fillMaxWidth().height(200.dp),
+                    contentDescription = product.productName,
+                    modifier = Modifier.fillMaxWidth().height(220.dp),
                     shape = RoundedCornerShape(14.dp)
                 )
             } else {
@@ -419,7 +479,7 @@ private fun ProductMainCard(
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
                             imageVector = MtanavIcons.getVectorForCategoryOrEmoji(iconKey),
-                            contentDescription = null,
+                            contentDescription = product.productName,
                             tint = PrimaryDark,
                             modifier = Modifier.size(44.dp)
                         )
@@ -435,7 +495,7 @@ private fun ProductMainCard(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.padding(vertical = 4.dp)
             ) {
-                Text("Sold by ${product.businessName}", fontSize = 13.sp, color = TextSecondary, fontWeight = FontWeight.Medium)
+                Text("Sold by $shopName", fontSize = 13.sp, color = TextSecondary, fontWeight = FontWeight.Medium)
                 if (isVerified) {
                     Spacer(modifier = Modifier.width(6.dp))
                     Surface(shape = RoundedCornerShape(4.dp), color = Action) {
@@ -471,17 +531,25 @@ private fun ProductMainCard(
             Spacer(modifier = Modifier.height(16.dp))
 
             Row(verticalAlignment = Alignment.Bottom) {
-                Text(FormattingUtils.formatTsh(currentPrice), fontSize = 24.sp, fontWeight = FontWeight.Black, color = Action)
-                product.salePrice?.let {
-                    if (it < product.price && selectedVariant == null) {
-                        Spacer(modifier = Modifier.width(10.dp))
-                        Text(
-                            FormattingUtils.formatTsh(product.price),
-                            fontSize = 14.sp,
-                            color = TextSecondary,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
+                Text(
+                    text = FormattingUtils.formatTsh(currentPrice),
+                    fontSize = 24.sp,
+                    fontWeight = FontWeight.Black,
+                    color = Action
+                )
+                val showOriginalStrikethrough = selectedVariant.quantity == 1 &&
+                    product.salePrice != null &&
+                    product.salePrice < product.price &&
+                    currentPrice == product.salePrice
+                if (showOriginalStrikethrough) {
+                    Spacer(modifier = Modifier.width(10.dp))
+                    Text(
+                        text = FormattingUtils.formatTsh(product.price),
+                        fontSize = 14.sp,
+                        color = TextSecondary,
+                        fontWeight = FontWeight.Bold,
+                        textDecoration = TextDecoration.LineThrough
+                    )
                 }
             }
         }
@@ -490,20 +558,10 @@ private fun ProductMainCard(
 
 @Composable
 private fun VariantsSelectorCard(
-    product: BusinessProductDto,
-    selectedVariant: ProductVariantDto?,
+    displayVariants: List<ProductVariantDto>,
+    selectedVariant: ProductVariantDto,
     onVariantSelected: (ProductVariantDto) -> Unit
 ) {
-    val displayVariants = if (product.variants.isNotEmpty()) {
-        product.variants
-    } else {
-        listOf(
-            ProductVariantDto(id = 101, name = "Single Piece (Retail)", price = product.price, quantity = 1, unit = "pc", availableQuantity = 50),
-            ProductVariantDto(id = 102, name = "12-Piece Wholesale Pack", price = product.price * 10, quantity = 12, unit = "pcs", availableQuantity = 20),
-            ProductVariantDto(id = 103, name = "50-Piece Wholesale Carton", price = product.price * 38, quantity = 50, unit = "pcs", availableQuantity = 10)
-        )
-    }
-
     Column {
         Text(
             text = "AVAILABLE VARIANTS & WHOLESALE BULK PACKS (${displayVariants.size})",
@@ -515,13 +573,22 @@ private fun VariantsSelectorCard(
         Spacer(modifier = Modifier.height(10.dp))
 
         displayVariants.forEach { variant ->
-            val isSelected = selectedVariant?.id == variant.id
+            val isSelected = selectedVariant.id == variant.id
             val borderColor = if (isSelected) Action else Border
             val bgColor = if (isSelected) PrimaryLight else Surface
             val qty = if (variant.quantity > 0) variant.quantity else 1
-            val unitPrice = variant.price / qty
+            val roundedUnitPrice = round(variant.price / qty)
             val isBulk = qty > 1
-            val unitStr = if (variant.unit.isNotBlank()) variant.unit else "pcs"
+            val rawUnit = if (variant.unit.isNotBlank()) variant.unit.trim() else "pcs"
+            val singularUnit = when (rawUnit.lowercase()) {
+                "pcs", "pieces", "piece" -> "pc"
+                "pairs" -> "pair"
+                "bags" -> "bag"
+                "boxes" -> "box"
+                "packs" -> "pack"
+                "bottles" -> "bottle"
+                else -> rawUnit
+            }
 
             Card(
                 modifier = Modifier
@@ -570,7 +637,7 @@ private fun VariantsSelectorCard(
                             }
                             Spacer(modifier = Modifier.height(2.dp))
                             Text(
-                                text = "Unit breakdown: ${FormattingUtils.formatTsh(unitPrice)}/$unitStr • In stock: ${variant.availableQuantity} $unitStr",
+                                text = "Unit breakdown: ${FormattingUtils.formatTsh(roundedUnitPrice)}/$singularUnit • In stock: ${variant.availableQuantity} $rawUnit",
                                 fontSize = 11.5.sp,
                                 color = TextSecondary
                             )
@@ -610,23 +677,16 @@ private fun VariantsSelectorCard(
 @Composable
 private fun DirectMerchantActionsCard(
     product: BusinessProductDto,
+    shopName: String,
     shopPhone: String,
-    shopLat: Double,
-    shopLng: Double,
-    selectedVariant: ProductVariantDto?,
-    quantity: Int,
-    totalAmount: Double,
+    shopLat: Double?,
+    shopLng: Double?,
+    shopArea: String,
+    message: String,
     locationNavigator: LocationNavigator,
     onWhatsAppLead: () -> Unit,
     onMessageShopClicked: (Long, String) -> Unit
 ) {
-    val variantStr = selectedVariant?.let { " (${it.name})" } ?: ""
-    val msg = if (product.isNegotiable) {
-        "Hello ${product.businessName}, I would like to make an offer for $quantity x ${product.productName}$variantStr (Listed: ${FormattingUtils.formatTsh(totalAmount)}) via MTANAV."
-    } else {
-        "Hello ${product.businessName}, I am inquiring about $quantity x ${product.productName}$variantStr (Total: ${FormattingUtils.formatTsh(totalAmount)}) via MTANAV."
-    }
-
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(14.dp),
@@ -643,14 +703,14 @@ private fun DirectMerchantActionsCard(
                     onClick = {
                         if (shopPhone.isNotBlank()) {
                             onWhatsAppLead()
-                            locationNavigator.openWhatsApp(shopPhone, msg)
+                            locationNavigator.openWhatsApp(shopPhone, message)
                         }
                     },
                     enabled = shopPhone.isNotBlank(),
                     colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF25D366)),
                     shape = RoundedCornerShape(8.dp),
                     modifier = Modifier.weight(1f),
-                    contentPadding = PaddingValues(vertical = 10.dp)
+                    contentPadding = PaddingValues(vertical = 10.dp, horizontal = 4.dp)
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(
@@ -660,39 +720,63 @@ private fun DirectMerchantActionsCard(
                             modifier = Modifier.size(14.dp)
                         )
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text(if (product.isNegotiable) "OFFER" else "WHATSAPP", fontSize = 10.5.sp, fontWeight = FontWeight.Bold)
+                        Text(if (product.isNegotiable) "OFFER" else "WHATSAPP", fontSize = 10.sp, fontWeight = FontWeight.Bold)
                     }
                 }
 
                 Button(
                     onClick = {
-                        locationNavigator.launchGoogleMapsNavigation(shopLat, shopLng, product.businessName)
+                        if (shopPhone.isNotBlank()) {
+                            locationNavigator.openPhoneCall(shopPhone)
+                        }
+                    },
+                    enabled = shopPhone.isNotBlank(),
+                    colors = ButtonDefaults.buttonColors(containerColor = PrimaryDark),
+                    shape = RoundedCornerShape(8.dp),
+                    modifier = Modifier.weight(0.78f),
+                    contentPadding = PaddingValues(vertical = 10.dp, horizontal = 4.dp)
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(MtanavIcons.Phone, contentDescription = null, tint = SurfaceWhite, modifier = Modifier.size(14.dp))
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text("CALL", fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
+
+                Button(
+                    onClick = {
+                        locationNavigator.launchGoogleMapsNavigation(
+                            latitude = shopLat,
+                            longitude = shopLng,
+                            businessName = shopName,
+                            area = shopArea
+                        )
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = HighlightGold),
                     shape = RoundedCornerShape(8.dp),
                     modifier = Modifier.weight(1f),
-                    contentPadding = PaddingValues(vertical = 10.dp)
+                    contentPadding = PaddingValues(vertical = 10.dp, horizontal = 4.dp)
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(MtanavIcons.Navigation, contentDescription = null, tint = PrimaryDeepBlue, modifier = Modifier.size(14.dp))
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text("NAVIGATE", fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = PrimaryDeepBlue)
+                        Text("NAVIGATE", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = PrimaryDeepBlue)
                     }
                 }
 
                 Button(
                     onClick = {
-                        onMessageShopClicked(product.businessId, msg)
+                        onMessageShopClicked(product.businessId, message)
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = PrimaryDeepBlue),
                     shape = RoundedCornerShape(8.dp),
-                    modifier = Modifier.weight(1f),
-                    contentPadding = PaddingValues(vertical = 10.dp)
+                    modifier = Modifier.weight(0.95f),
+                    contentPadding = PaddingValues(vertical = 10.dp, horizontal = 4.dp)
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(MtanavIcons.Email, contentDescription = null, tint = SurfaceWhite, modifier = Modifier.size(14.dp))
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text("MESSAGE", fontSize = 10.5.sp, fontWeight = FontWeight.Bold)
+                        Text("MESSAGE", fontSize = 10.sp, fontWeight = FontWeight.Bold)
                     }
                 }
             }
@@ -741,7 +825,6 @@ private fun OrderPurchaseCard(
                 Text(FormattingUtils.formatTsh(currentPrice), fontSize = 15.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
             }
 
-            // QUANTITY SELECTOR (- 1 +)
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,

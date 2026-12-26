@@ -167,23 +167,66 @@ class MtanavRepository(private val baseUrl: String = ApiConfig.getBaseUrl()) {
     private val mockSavedShopIds = mutableSetOf<Long>()
     private val mockConversations = mutableListOf<ConversationDto>()
     private val mockMessages = mutableListOf<MessageDto>()
+    private val businessCache = mutableMapOf<Long, BusinessDto>()
+    private val businessNameCache = mutableMapOf<Long, String>()
+    private val cachedPromotionsById = mutableMapOf<Long, PromotionDto>()
+    private var lastPromotionsFromServer = false
     private val businessPhoneCache = mutableMapOf<Long, String>()
     private val mockUsersByEmail = mutableMapOf<String, UserDto>()
+
+    private suspend fun ensureBusinessNamesCached() {
+        if (businessNameCache.isNotEmpty()) return
+        try {
+            val response: ApiResponseWrapper<List<BusinessMapDto>> = client.get("$baseUrl/businesses/map").body()
+            response.data?.forEach { biz ->
+                businessNameCache[biz.id] = biz.name
+                biz.phone?.takeIf { it.isNotBlank() }?.let { businessPhoneCache[biz.id] = it }
+            }
+        } catch (_: Throwable) {
+            // Keep offline fallback names
+        }
+    }
+
+    private suspend fun enrichPromotionBusinessName(promo: PromotionDto): PromotionDto {
+        val canonicalName = businessNameCache[promo.businessId]
+            ?: businessCache[promo.businessId]?.name
+            ?: getBusiness(promo.businessId)?.name
+        return if (!canonicalName.isNullOrBlank()) {
+            promo.copy(businessName = canonicalName)
+        } else {
+            promo
+        }
+    }
 
     suspend fun getBusiness(businessId: Long): BusinessDto? = withContext(Dispatchers.Default) {
         try {
             val response: ApiResponseWrapper<BusinessDto> = client.get("$baseUrl/businesses/$businessId").body()
-            response.data
+            val biz = response.data
+            if (biz != null) {
+                businessCache[biz.id] = biz
+                businessNameCache[biz.id] = biz.name
+                biz.phone?.takeIf { it.isNotBlank() }?.let { businessPhoneCache[biz.id] = it }
+            }
+            biz
         } catch (_: Throwable) {
-            null
+            businessCache[businessId] ?: getFallbackBusinessById(businessId)
         }
     }
+
+    private fun getFallbackBusinessById(businessId: Long): BusinessDto? =
+        getFallbackAdminBusinesses().firstOrNull { it.id == businessId }
+            ?: getFallbackMyBusinesses().firstOrNull { it.id == businessId }
 
     suspend fun getBusinessPhone(businessId: Long): String? = withContext(Dispatchers.Default) {
         businessPhoneCache[businessId]?.let { return@withContext it }
         try {
             val response: ApiResponseWrapper<BusinessDto> = client.get("$baseUrl/businesses/$businessId").body()
-            val phone = response.data?.phone?.takeIf { it.isNotBlank() }
+            val biz = response.data
+            if (biz != null) {
+                businessCache[biz.id] = biz
+                businessNameCache[biz.id] = biz.name
+            }
+            val phone = biz?.phone?.takeIf { it.isNotBlank() }
             if (phone != null) {
                 businessPhoneCache[businessId] = phone
                 phone
@@ -215,7 +258,7 @@ class MtanavRepository(private val baseUrl: String = ApiConfig.getBaseUrl()) {
                 customerId = 1,
                 customerName = "Juma Salum",
                 businessId = 1,
-                businessName = "Vunjabei Household Shop (Kariakoo)",
+                businessName = "Demo Household Shop (Kariakoo)",
                 orderStatus = "PENDING",
                 orderType = "DELIVERY",
                 totalAmount = 28000.0,
@@ -237,7 +280,7 @@ class MtanavRepository(private val baseUrl: String = ApiConfig.getBaseUrl()) {
                 customerId = 1,
                 customerName = "Juma Salum",
                 businessId = 4,
-                businessName = "Vunjabei Auto Garage & Car Wash (Mikocheni)",
+                businessName = "Demo Auto Garage & Car Wash (Mikocheni)",
                 serviceId = 9,
                 serviceName = "Premium Car Wash & Detailing",
                 bookingStatus = "UPCOMING",
@@ -269,7 +312,7 @@ class MtanavRepository(private val baseUrl: String = ApiConfig.getBaseUrl()) {
                     publicationStatus = "PUBLISHED",
                     posterId = 2,
                     businessId = 1,
-                    businessName = "Vunjabei Household Shop (Kariakoo)",
+                    businessName = "Demo Household Shop (Kariakoo)",
                     businessVerified = true,
                     businessVerificationStatus = "VERIFIED",
                     businessPhone = "+255711000001",
@@ -303,7 +346,7 @@ class MtanavRepository(private val baseUrl: String = ApiConfig.getBaseUrl()) {
                     publicationStatus = "PUBLISHED",
                     posterId = 2,
                     businessId = 2,
-                    businessName = "Vunjabei Electronics Store (Mlimani)",
+                    businessName = "Demo Electronics Store (Mlimani)",
                     businessVerified = true,
                     businessVerificationStatus = "VERIFIED",
                     businessPhone = "+255711000002",
@@ -337,7 +380,7 @@ class MtanavRepository(private val baseUrl: String = ApiConfig.getBaseUrl()) {
                     publicationStatus = "PUBLISHED",
                     posterId = 3,
                     businessId = 5,
-                    businessName = "Vunjabei Printing & Tech Hub (Posta)",
+                    businessName = "Demo Printing & Tech Hub (Posta)",
                     businessVerified = true,
                     businessVerificationStatus = "VERIFIED",
                     businessPhone = "+255711000005",
@@ -353,7 +396,7 @@ class MtanavRepository(private val baseUrl: String = ApiConfig.getBaseUrl()) {
                     payAmountMin = 500000.0,
                     payAmountMax = 750000.0,
                     payFrequency = "MONTHLY",
-                    applicationDeadline = tz.mtanav.util.FormattingUtils.formatIsoDateDaysFromNow(10),
+                    applicationDeadline = tz.mtanav.util.FormattingUtils.formatIsoDateDaysFromNow(15),
                     qualifications = "At least 2 years hands-on phone repair experience.",
                     responsibilities = "Diagnose hardware faults, perform screen & chip repairs, test repaired devices.",
                     contactInstructions = "Apply through MTANAV platform with portfolio or references.",
@@ -371,7 +414,7 @@ class MtanavRepository(private val baseUrl: String = ApiConfig.getBaseUrl()) {
                     publicationStatus = "PUBLISHED",
                     posterId = 2,
                     businessId = 1,
-                    businessName = "Vunjabei Household Shop (Kariakoo)",
+                    businessName = "Demo Household Shop (Kariakoo)",
                     businessVerified = true,
                     businessVerificationStatus = "VERIFIED",
                     businessPhone = "+255711000001",
@@ -397,13 +440,13 @@ class MtanavRepository(private val baseUrl: String = ApiConfig.getBaseUrl()) {
         )
         mockJobs.forEach { cachedJobsById[it.id] = it }
 
-        // Seed initial Promotions
+        // Seed initial Promotions with canonical DB names and dynamic active future expiry dates
         mockPromotions.addAll(
             listOf(
                 PromotionDto(
                     id = 1,
                     businessId = 1,
-                    businessName = "Vunjabei Household Shop (Kariakoo)",
+                    businessName = "Demo Household Shop (Kariakoo)",
                     businessLatitude = -6.8182,
                     businessLongitude = 39.2778,
                     productId = 1,
@@ -417,8 +460,8 @@ class MtanavRepository(private val baseUrl: String = ApiConfig.getBaseUrl()) {
                     termsAndConditions = "Offer valid while stocks last. Maximum 5 bundles per customer.",
                     offerType = "DISCOUNT",
                     imageUrl = "https://picsum.photos/seed/promo1/600/400",
-                    startDate = "2026-10-08",
-                    expiryDate = "2026-10-24",
+                    startDate = tz.mtanav.util.FormattingUtils.formatIsoDateDaysFromNow(-2),
+                    expiryDate = tz.mtanav.util.FormattingUtils.formatIsoDateDaysFromNow(14),
                     status = "ACTIVE",
                     isSponsored = true,
                     isSaved = false
@@ -426,10 +469,10 @@ class MtanavRepository(private val baseUrl: String = ApiConfig.getBaseUrl()) {
                 PromotionDto(
                     id = 2,
                     businessId = 2,
-                    businessName = "Vunjabei Electronics Store (Mlimani)",
+                    businessName = "Demo Electronics Store (Mlimani)",
                     businessLatitude = -6.7725,
                     businessLongitude = 39.2215,
-                    productId = 3,
+                    productId = 4,
                     productName = "Type-C Fast Charger",
                     title = "Fast Charger Flash Sale — 30% Off",
                     description = "Top quality Type-C & iPhone fast chargers at discounted prices this week only at Mlimani Store.",
@@ -440,8 +483,8 @@ class MtanavRepository(private val baseUrl: String = ApiConfig.getBaseUrl()) {
                     termsAndConditions = "Limited time offer. Show promotion voucher at checkout.",
                     offerType = "FLASH_SALE",
                     imageUrl = "https://picsum.photos/seed/promo2/600/400",
-                    startDate = "2026-10-09",
-                    expiryDate = "2026-10-17",
+                    startDate = tz.mtanav.util.FormattingUtils.formatIsoDateDaysFromNow(-1),
+                    expiryDate = tz.mtanav.util.FormattingUtils.formatIsoDateDaysFromNow(7),
                     status = "ACTIVE",
                     isSponsored = true,
                     isSaved = false
@@ -449,7 +492,7 @@ class MtanavRepository(private val baseUrl: String = ApiConfig.getBaseUrl()) {
                 PromotionDto(
                     id = 3,
                     businessId = 4,
-                    businessName = "Vunjabei Auto Garage & Car Wash (Mikocheni)",
+                    businessName = "Demo Auto Garage & Car Wash (Mikocheni)",
                     businessLatitude = -6.7580,
                     businessLongitude = 39.2450,
                     serviceId = 9,
@@ -463,14 +506,15 @@ class MtanavRepository(private val baseUrl: String = ApiConfig.getBaseUrl()) {
                     termsAndConditions = "Valid on Friday, Saturday, and Sunday bookings.",
                     offerType = "SPECIAL_OFFER",
                     imageUrl = "https://picsum.photos/seed/promo3/600/400",
-                    startDate = "2026-10-07",
-                    expiryDate = "2026-10-28",
+                    startDate = tz.mtanav.util.FormattingUtils.formatIsoDateDaysFromNow(-3),
+                    expiryDate = tz.mtanav.util.FormattingUtils.formatIsoDateDaysFromNow(21),
                     status = "ACTIVE",
                     isSponsored = false,
                     isSaved = false
                 )
             )
         )
+        mockPromotions.forEach { cachedPromotionsById[it.id] = it }
     }
 
     suspend fun login(loginRequest: Map<String, String>): AuthResponse = withContext(Dispatchers.Default) {
@@ -910,7 +954,12 @@ class MtanavRepository(private val baseUrl: String = ApiConfig.getBaseUrl()) {
                 availableNow?.takeIf { it }?.let { parameter("availableNow", it) }
                 sort?.takeIf { it != SortOption.NEAREST }?.let { parameter("sort", it.name) }
             }.body()
-            (response.data ?: emptyList()).map(::normalizeBusinessMapDto)
+            val list = (response.data ?: emptyList()).map(::normalizeBusinessMapDto)
+            list.forEach { biz ->
+                businessNameCache[biz.id] = biz.name
+                biz.phone?.takeIf { it.isNotBlank() }?.let { businessPhoneCache[biz.id] = it }
+            }
+            list
         } catch (e: Exception) {
             getFallbackMapBusinesses(
                 productId, serviceId, query, categoryId ?: category, subcategory, minPrice, maxPrice, distanceKm,
@@ -1039,9 +1088,9 @@ class MtanavRepository(private val baseUrl: String = ApiConfig.getBaseUrl()) {
         // Businesses
         val businesses = listOf(
             SearchSuggestionDto(20, "Charger Shop (Posta Tech)", "BUSINESS", "https://images.unsplash.com/photo-1441986300917-64674bd600d8?w=500", null, 5, "Samora Tower, Posta, Dar es Salaam", "OPEN", 5),
-            SearchSuggestionDto(21, "Vunjabei Electronics Store (Mlimani)", "BUSINESS", "https://images.unsplash.com/photo-1526738549149-8e07eca6c147?w=500", null, 2, "Mlimani City Mall, Dar es Salaam", "OPEN", 2),
-            SearchSuggestionDto(22, "Vunjabei Household Shop (Kariakoo)", "BUSINESS", "https://images.unsplash.com/photo-1555529669-e69e7aa0ba9a?w=500", null, 1, "Swahili Street, Kariakoo, Dar es Salaam", "OPEN", 1),
-            SearchSuggestionDto(23, "Vunjabei Auto Garage & Car Wash", "BUSINESS", "https://images.unsplash.com/photo-1503376780353-7e6692767b70?w=500", null, 4, "Mikocheni B, Dar es Salaam", "OPEN", 4)
+            SearchSuggestionDto(21, "Demo Electronics Store (Mlimani)", "BUSINESS", "https://images.unsplash.com/photo-1526738549149-8e07eca6c147?w=500", null, 2, "Mlimani City Mall, Dar es Salaam", "OPEN", 2),
+            SearchSuggestionDto(22, "Demo Household Shop (Kariakoo)", "BUSINESS", "https://images.unsplash.com/photo-1555529669-e69e7aa0ba9a?w=500", null, 1, "Swahili Street, Kariakoo, Dar es Salaam", "OPEN", 1),
+            SearchSuggestionDto(23, "Demo Auto Garage & Car Wash (Mikocheni)", "BUSINESS", "https://images.unsplash.com/photo-1503376780353-7e6692767b70?w=500", null, 4, "Mikocheni B, Dar es Salaam", "OPEN", 4)
         )
 
         for (b in businesses) {
@@ -1145,7 +1194,7 @@ class MtanavRepository(private val baseUrl: String = ApiConfig.getBaseUrl()) {
                     BusinessProductDto(
                         id = 1,
                         businessId = 1,
-                        businessName = "Vunjabei Household Shop (Kariakoo)",
+                        businessName = "Demo Household Shop (Kariakoo)",
                         productId = 1,
                         productName = "Stainless Steel Spoon",
                         productDescription = "High-grade 18/10 stainless steel dining spoon set. Rust resistant and dishwasher safe.",
@@ -1164,7 +1213,7 @@ class MtanavRepository(private val baseUrl: String = ApiConfig.getBaseUrl()) {
                     BusinessProductDto(
                         id = 2,
                         businessId = 1,
-                        businessName = "Vunjabei Household Shop (Kariakoo)",
+                        businessName = "Demo Household Shop (Kariakoo)",
                         productId = 2,
                         productName = "Kyela Super Rice 5kg",
                         productDescription = "Aromatic grade 1 Kyela rice direct from Mbeya farms.",
@@ -1183,7 +1232,7 @@ class MtanavRepository(private val baseUrl: String = ApiConfig.getBaseUrl()) {
                     BusinessProductDto(
                         id = 3,
                         businessId = businessId,
-                        businessName = if (businessId == 2L) "Vunjabei Electronics Store (Mlimani)" else "Vunjabei Printing & Tech Hub (Posta)",
+                        businessName = if (businessId == 2L) "Demo Electronics Store (Mlimani)" else "Demo Printing & Tech Hub (Posta)",
                         productId = 4,
                         productName = "Fast Charger",
                         productDescription = "High speed wall chargers & braided cables for smartphones and tablets.",
@@ -1203,7 +1252,7 @@ class MtanavRepository(private val baseUrl: String = ApiConfig.getBaseUrl()) {
                     BusinessProductDto(
                         id = 4,
                         businessId = businessId,
-                        businessName = if (businessId == 2L) "Vunjabei Electronics Store (Mlimani)" else "Vunjabei Printing & Tech Hub (Posta)",
+                        businessName = if (businessId == 2L) "Demo Electronics Store (Mlimani)" else "Demo Printing & Tech Hub (Posta)",
                         productId = 3,
                         productName = "Smartphone Pro",
                         productDescription = "6.7-inch Super Retina display, 256GB storage, 5G enabled, triple lens camera.",
@@ -1221,7 +1270,7 @@ class MtanavRepository(private val baseUrl: String = ApiConfig.getBaseUrl()) {
                     BusinessProductDto(
                         id = 5,
                         businessId = businessId,
-                        businessName = if (businessId == 3L) "Vunjabei Kitchen & Hardware (Sinza)" else "Vunjabei Footwear & Fashion (Kariakoo)",
+                        businessName = if (businessId == 3L) "Demo Kitchen & Hardware (Sinza)" else "Msimbazi Footwear & Fashion",
                         productId = 5,
                         productName = "Genuine Leather Shoes",
                         productDescription = "Handcrafted genuine leather dress shoes for formal and casual occasions.",
@@ -1255,7 +1304,7 @@ class MtanavRepository(private val baseUrl: String = ApiConfig.getBaseUrl()) {
                     BusinessServiceDto(
                         id = 1,
                         businessId = 4L,
-                        businessName = "Vunjabei Auto Garage & Car Wash",
+                        businessName = "Demo Auto Garage & Car Wash (Mikocheni)",
                         serviceId = 9,
                         serviceName = "Car Wash & Polish",
                         serviceIcon = "",
@@ -1617,7 +1666,13 @@ class MtanavRepository(private val baseUrl: String = ApiConfig.getBaseUrl()) {
             val response: ApiResponseWrapper<List<BusinessDto>> = client.get("$baseUrl/businesses/owner") {
                 authToken?.let { header(HttpHeaders.Authorization, "Bearer $it") }
             }.body()
-            response.data ?: emptyList()
+            val list = response.data ?: emptyList()
+            list.forEach { biz ->
+                businessCache[biz.id] = biz
+                businessNameCache[biz.id] = biz.name
+                biz.phone?.takeIf { it.isNotBlank() }?.let { businessPhoneCache[biz.id] = it }
+            }
+            list
         } catch (e: Exception) {
             if (mockBusinesses.isNotEmpty()) mockBusinesses else getFallbackMyBusinesses()
         }
@@ -2483,6 +2538,7 @@ class MtanavRepository(private val baseUrl: String = ApiConfig.getBaseUrl()) {
         category: String? = null,
         offerType: String? = null
     ): List<PromotionDto> = withContext(Dispatchers.Default) {
+        ensureBusinessNamesCached()
         try {
             val response: ApiResponseWrapper<List<PromotionDto>> = client.get("$baseUrl/promotions") {
                 query?.let { parameter("query", it) }
@@ -2490,25 +2546,57 @@ class MtanavRepository(private val baseUrl: String = ApiConfig.getBaseUrl()) {
                 offerType?.let { parameter("offerType", it) }
                 authToken?.let { header(HttpHeaders.Authorization, "Bearer $it") }
             }.body()
-            response.data ?: mockPromotions
-        } catch (e: Exception) {
-            mockPromotions.filter { p ->
-                (query == null || p.title.contains(query, ignoreCase = true) || p.description.contains(query, ignoreCase = true)) &&
-                (category == null || p.category.equals(category, ignoreCase = true)) &&
-                (offerType == null || p.offerType.equals(offerType, ignoreCase = true))
-            }.map { p -> p.copy(isSaved = mockSavedPromotions.contains(p.id)) }
+            val data = response.data
+            if (response.success && data != null) {
+                lastPromotionsFromServer = true
+                val active = data
+                    .filterNot { tz.mtanav.util.FormattingUtils.isPromotionExpired(it) }
+                    .map { enrichPromotionBusinessName(it) }
+                active.forEach { cachedPromotionsById[it.id] = it }
+                active
+            } else {
+                throw Exception(response.message ?: "Failed to load promotions")
+            }
+        } catch (_: Throwable) {
+            lastPromotionsFromServer = false
+            val activeFallback = mockPromotions
+                .filterNot { tz.mtanav.util.FormattingUtils.isPromotionExpired(it) }
+                .filter { p ->
+                    (query.isNullOrBlank() ||
+                        p.title.contains(query, ignoreCase = true) ||
+                        p.description.contains(query, ignoreCase = true) ||
+                        (p.businessName?.contains(query, ignoreCase = true) == true)) &&
+                    (category.isNullOrBlank() || p.category.equals(category, ignoreCase = true)) &&
+                    (offerType.isNullOrBlank() || p.offerType.equals(offerType, ignoreCase = true))
+                }
+                .map { p ->
+                    enrichPromotionBusinessName(p.copy(isSaved = mockSavedPromotions.contains(p.id)))
+                }
+            activeFallback.forEach { cachedPromotionsById[it.id] = it }
+            activeFallback
         }
     }
 
     suspend fun getPromotionDetails(id: Long): PromotionDto = withContext(Dispatchers.Default) {
+        ensureBusinessNamesCached()
+        if (!lastPromotionsFromServer) {
+            cachedPromotionsById[id]?.let { cached ->
+                return@withContext enrichPromotionBusinessName(cached.copy(isSaved = mockSavedPromotions.contains(id)))
+            }
+        }
         try {
             val response: ApiResponseWrapper<PromotionDto> = client.get("$baseUrl/promotions/$id") {
                 authToken?.let { header(HttpHeaders.Authorization, "Bearer $it") }
             }.body()
-            response.data ?: mockPromotions.first { it.id == id }
-        } catch (e: Exception) {
-            mockPromotions.firstOrNull { it.id == id }?.copy(isSaved = mockSavedPromotions.contains(id))
+            val fetched = response.data ?: cachedPromotionsById[id] ?: mockPromotions.first { it.id == id }
+            val enriched = enrichPromotionBusinessName(fetched)
+            cachedPromotionsById[enriched.id] = enriched
+            enriched
+        } catch (_: Throwable) {
+            val fallback = cachedPromotionsById[id]
+                ?: mockPromotions.firstOrNull { it.id == id }
                 ?: throw Exception("Promotion not found")
+            enrichPromotionBusinessName(fallback.copy(isSaved = mockSavedPromotions.contains(id)))
         }
     }
 
@@ -3007,50 +3095,70 @@ class MtanavRepository(private val baseUrl: String = ApiConfig.getBaseUrl()) {
         BusinessDto(
             id = 1,
             ownerId = 2,
-            name = "Vunjabei Household Shop (Kariakoo)",
+            name = "Demo Household Shop (Kariakoo)",
             description = "Kitchenware and household items",
             phone = "+255711000001",
             email = "info@demohousehold.co.tz",
-            websiteUrl = "https://vunjabei.co.tz",
-            verificationStatus = "UNVERIFIED",
+            websiteUrl = "https://demohousehold.co.tz",
+            verificationStatus = "VERIFIED",
             supportsDelivery = true,
             supportsPickup = true,
             latitude = -6.8182,
             longitude = 39.2778,
-            address = "Swahili Street",
+            address = "Swahili Street / Aggrey",
             city = "Dar es Salaam",
             region = "Ilala",
-            buildingName = "Kariakoo Complex",
+            buildingName = "Kariakoo Commercial Complex",
             shopNumber = "A-12",
             rating = 4.8,
             reviewCount = 42,
             paidPhotoAllowance = 0,
             imageUrls = listOf(
-                "https://picsum.photos/seed/shop1_1/600/400",
-                "https://picsum.photos/seed/shop1_2/600/400",
-                "https://picsum.photos/seed/shop1_3/600/400",
-                "https://picsum.photos/seed/shop1_4/600/400",
-                "https://picsum.photos/seed/shop1_5/600/400"
+                "https://picsum.photos/seed/shop1_front/600/400"
             )
         )
     )
 
     private fun getFallbackAdminBusinesses(): List<BusinessDto> = listOf(
         BusinessDto(
-            id = 1, ownerId = 2, name = "Vunjabei Household Shop (Kariakoo)", description = "Kitchenware shop",
-            phone = "+255711000001", email = "info@demohousehold.co.tz", websiteUrl = "https://vunjabei.co.tz", verificationStatus = "VERIFIED",
+            id = 1, ownerId = 2, name = "Demo Household Shop (Kariakoo)", description = "Kitchenware shop",
+            phone = "+255711000001", email = "info@demohousehold.co.tz", websiteUrl = "https://demohousehold.co.tz", verificationStatus = "VERIFIED",
             supportsDelivery = true, supportsPickup = true, latitude = -6.8182, longitude = 39.2778,
-            address = "Swahili Street", city = "Dar es Salaam", region = "Ilala", buildingName = "Kariakoo Complex",
-            floor = "1", shopNumber = "A-12", street = "Swahili St", landmark = "Msimbazi", logoUrl = null,
-            rating = 4.8, reviewCount = 42, paidPhotoAllowance = 0, imageUrls = listOf("https://picsum.photos/seed/shop1/600/400")
+            address = "Swahili Street / Aggrey", city = "Dar es Salaam", region = "Ilala", buildingName = "Kariakoo Commercial Complex",
+            floor = "1", shopNumber = "A-12", street = "Swahili Street", landmark = "Near Msimbazi Police", logoUrl = "https://picsum.photos/seed/shop1/200/200",
+            rating = 4.8, reviewCount = 42, paidPhotoAllowance = 0, imageUrls = listOf("https://picsum.photos/seed/shop1_front/600/400")
         ),
         BusinessDto(
-            id = 2, ownerId = 3, name = "Vunjabei Electronics Store (Mlimani)", description = "Smartphones and accessories",
-            phone = "+255711000002", email = "sales@demoelectronics.co.tz", websiteUrl = "https://electronics.vunjabei.co.tz", verificationStatus = "VERIFIED",
+            id = 2, ownerId = 3, name = "Demo Electronics Store (Mlimani)", description = "Smartphones and accessories",
+            phone = "+255711000002", email = "sales@demoelectronics.co.tz", websiteUrl = "https://demoelectronics.co.tz", verificationStatus = "VERIFIED",
             supportsDelivery = true, supportsPickup = true, latitude = -6.7725, longitude = 39.2215,
-            address = "Mlimani Mall", city = "Dar es Salaam", region = "Ubungo", buildingName = "Mlimani Block B",
-            floor = "Ground", shopNumber = "B-104", street = "Sam Nujoma Rd", landmark = "Opposite UDSM", logoUrl = null,
-            rating = 4.6, reviewCount = 28, paidPhotoAllowance = 0, imageUrls = listOf("https://picsum.photos/seed/shop2/600/400")
+            address = "Mlimani City Mall", city = "Dar es Salaam", region = "Ubungo", buildingName = "Mlimani Mall Block B",
+            floor = "Ground", shopNumber = "B-104", street = "Sam Nujoma Road", landmark = "Opposite UDSM", logoUrl = "https://picsum.photos/seed/shop2/200/200",
+            rating = 4.6, reviewCount = 28, paidPhotoAllowance = 0, imageUrls = listOf("https://picsum.photos/seed/shop2_front/600/400")
+        ),
+        BusinessDto(
+            id = 3, ownerId = 2, name = "Demo Kitchen & Hardware (Sinza)", description = "Quality kitchenware, utensils, spoons, and durable home furniture.",
+            phone = "+255711000003", email = "contact@demokitchen.co.tz", verificationStatus = "VERIFIED",
+            supportsDelivery = true, supportsPickup = true, latitude = -6.7845, longitude = 39.2280,
+            address = "Sinza Mori", city = "Dar es Salaam", region = "Kinondoni", buildingName = "Mori Plaza",
+            floor = "1", shopNumber = "Shop 5", street = "Shekilango Road", landmark = "Near Mori Bus Stop", logoUrl = "https://picsum.photos/seed/shop3/200/200",
+            rating = 4.5, reviewCount = 19, paidPhotoAllowance = 0, imageUrls = listOf("https://picsum.photos/seed/shop3_front/600/400")
+        ),
+        BusinessDto(
+            id = 4, ownerId = 3, name = "Demo Auto Garage & Car Wash (Mikocheni)", description = "Expert vehicle mechanical repairs, oil changes, and full body car wash.",
+            phone = "+255711000004", email = "service@demogarage.co.tz", verificationStatus = "VERIFIED",
+            supportsDelivery = false, supportsPickup = true, latitude = -6.7580, longitude = 39.2450,
+            address = "Mikocheni B", city = "Dar es Salaam", region = "Kinondoni", buildingName = "Mikocheni Auto Yard",
+            floor = "Ground", shopNumber = "Yard 1", street = "Old Bagamoyo Road", landmark = "Near Kairuki Hospital", logoUrl = "https://picsum.photos/seed/shop4/200/200",
+            rating = 4.7, reviewCount = 35, paidPhotoAllowance = 0, imageUrls = listOf("https://picsum.photos/seed/shop4_front/600/400")
+        ),
+        BusinessDto(
+            id = 5, ownerId = 2, name = "Demo Printing & Tech Hub (Posta)", description = "High speed document printing, binding, phone repairs, and charger sales.",
+            phone = "+255711000005", email = "hub@demoprint.co.tz", verificationStatus = "VERIFIED",
+            supportsDelivery = true, supportsPickup = true, latitude = -6.8150, longitude = 39.2880,
+            address = "Posta Mpya", city = "Dar es Salaam", region = "Ilala", buildingName = "Samora Tower",
+            floor = "2", shopNumber = "204", street = "Samora Avenue", landmark = "Near Askari Monument", logoUrl = "https://picsum.photos/seed/shop5/200/200",
+            rating = 4.4, reviewCount = 15, paidPhotoAllowance = 0, imageUrls = listOf("https://picsum.photos/seed/shop5_front/600/400")
         ),
         BusinessDto(
             id = 8, ownerId = 2, name = "New Pending Hardware Shop", description = "Pending verification shop",
@@ -3088,14 +3196,14 @@ class MtanavRepository(private val baseUrl: String = ApiConfig.getBaseUrl()) {
         freeOnly: Boolean? = null
     ): List<BusinessMapDto> {
         val allBusinesses = listOf(
-            BusinessMapDto(1, "Vunjabei Household Shop (Kariakoo)", -6.8182, 39.2778, "Swahili Street / Aggrey, Kariakoo", "Dar es Salaam", "Kariakoo Commercial Complex", "A-12", 4.8, 42, null, "Spoon", 2800.0, phone = "+255711000001", type = "product", category = "home", categories = listOf("home", "food")),
-            BusinessMapDto(2, "Vunjabei Electronics Store (Mlimani)", -6.7725, 39.2215, "Mlimani City Mall, Sinza", "Dar es Salaam", "Mlimani Mall Block B", "B-104", 4.6, 28, null, "Phones", 2400000.0, phone = "+255711000002", type = "product", category = "electronics", categories = listOf("electronics", "phones")),
-            BusinessMapDto(3, "Vunjabei Kitchen & Hardware (Sinza)", -6.7845, 39.2280, "Sinza Mori", "Dar es Salaam", "Mori Plaza", "Shop 5", 4.5, 19, null, "Hardware & Furniture", 18000.0, phone = "+255711000003", type = "product", category = "hardware", categories = listOf("hardware", "home", "fashion")),
-            BusinessMapDto(4, "Vunjabei Auto Garage & Car Wash (Mikocheni)", -6.7580, 39.2450, "Mikocheni B", "Dar es Salaam", "Mikocheni Auto Yard", "Yard 1", 4.7, 35, null, "Garage & Car Wash", 80000.0, phone = "+255711000004", type = "service", category = "garage", categories = listOf("garage")),
-            BusinessMapDto(5, "Vunjabei Printing & Tech Hub (Posta)", -6.8150, 39.2880, "Posta Mpya, Samora Avenue", "Dar es Salaam", "Samora Tower", "204", 4.4, 15, null, "Phone Repair & Printing", 35000.0, phone = "+255711000005", type = "both", category = "printing", categories = listOf("printing", "repair", "electronics", "phones")),
-            BusinessMapDto(6, "Vunjabei Footwear & Fashion (Kariakoo)", -6.8190, 39.2760, "Msimbazi Street, Kariakoo", "Dar es Salaam", "Kariakoo Plaza", "G-08", 4.8, 56, null, "Shoes & Fashion", 45000.0, phone = "+255711000006", type = "product", category = "fashion", categories = listOf("fashion")),
-            BusinessMapDto(7, "Vunjabei Beauty Salon & Spa (Kinondoni)", -6.7910, 39.2620, "Kinondoni Studio", "Dar es Salaam", "Studio Arcade", "Shop 2", 4.9, 64, null, "Salon & Spa", 25000.0, phone = "+255711000007", type = "service", category = "salon", categories = listOf("salon")),
-            BusinessMapDto(8, "Vunjabei Wakala & Financial Hub (Posta)", -6.8132, 39.2865, "Azikiwe Street, Posta", "Dar es Salaam", "Azikiwe Tower", "G-03", 4.6, 31, null, "Banking & Wakala", 0.0, phone = "+255711000008", type = "service", category = "financial", categories = listOf("financial"))
+            BusinessMapDto(1, "Demo Household Shop (Kariakoo)", -6.8182, 39.2778, "Swahili Street / Aggrey, Kariakoo", "Dar es Salaam", "Kariakoo Commercial Complex", "A-12", 4.8, 42, "https://picsum.photos/seed/shop1/200/200", "Spoon", 2800.0, phone = "+255711000001", type = "product", category = "home", categories = listOf("home", "food")),
+            BusinessMapDto(2, "Demo Electronics Store (Mlimani)", -6.7725, 39.2215, "Mlimani City Mall, Sinza", "Dar es Salaam", "Mlimani Mall Block B", "B-104", 4.6, 28, "https://picsum.photos/seed/shop2/200/200", "Phones", 2400000.0, phone = "+255711000002", type = "product", category = "electronics", categories = listOf("electronics", "phones")),
+            BusinessMapDto(3, "Demo Kitchen & Hardware (Sinza)", -6.7845, 39.2280, "Sinza Mori", "Dar es Salaam", "Mori Plaza", "Shop 5", 4.5, 19, "https://picsum.photos/seed/shop3/200/200", "Hardware & Furniture", 18000.0, phone = "+255711000003", type = "product", category = "hardware", categories = listOf("hardware", "home", "fashion")),
+            BusinessMapDto(4, "Demo Auto Garage & Car Wash (Mikocheni)", -6.7580, 39.2450, "Mikocheni B", "Dar es Salaam", "Mikocheni Auto Yard", "Yard 1", 4.7, 35, "https://picsum.photos/seed/shop4/200/200", "Garage & Car Wash", 80000.0, phone = "+255711000004", type = "service", category = "garage", categories = listOf("garage")),
+            BusinessMapDto(5, "Demo Printing & Tech Hub (Posta)", -6.8150, 39.2880, "Posta Mpya, Samora Avenue", "Dar es Salaam", "Samora Tower", "204", 4.4, 15, "https://picsum.photos/seed/shop5/200/200", "Phone Repair & Printing", 35000.0, phone = "+255711000005", type = "both", category = "printing", categories = listOf("printing", "repair", "electronics", "phones")),
+            BusinessMapDto(6, "Msimbazi Footwear & Fashion", -6.8190, 39.2760, "Msimbazi Street, Kariakoo", "Dar es Salaam", "Kariakoo Plaza", "G-08", 4.8, 56, null, "Shoes & Fashion", 45000.0, phone = "+255711000006", type = "product", category = "fashion", categories = listOf("fashion")),
+            BusinessMapDto(7, "Kinondoni Beauty Salon & Spa", -6.7910, 39.2620, "Kinondoni Studio", "Dar es Salaam", "Studio Arcade", "Shop 2", 4.9, 64, null, "Salon & Spa", 25000.0, phone = "+255711000007", type = "service", category = "salon", categories = listOf("salon")),
+            BusinessMapDto(8, "Posta Wakala & Financial Hub", -6.8132, 39.2865, "Azikiwe Street, Posta", "Dar es Salaam", "Azikiwe Tower", "G-03", 4.6, 31, null, "Banking & Wakala", 0.0, phone = "+255711000008", type = "service", category = "financial", categories = listOf("financial"))
         )
 
         val keywordTags = mapOf(

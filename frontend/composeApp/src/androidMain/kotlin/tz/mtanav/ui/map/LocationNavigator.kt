@@ -13,33 +13,60 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Looper
 import androidx.core.content.ContextCompat
+import tz.mtanav.util.FormattingUtils
 
 actual class LocationNavigator(private val context: Context) {
-    actual fun launchGoogleMapsNavigation(latitude: Double, longitude: Double, businessName: String) {
-        val uri = Uri.parse("geo:$latitude,$longitude?q=$latitude,$longitude(${Uri.encode(businessName)})")
-        val mapIntent = Intent(Intent.ACTION_VIEW, uri)
-        mapIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        mapIntent.setPackage("com.google.android.apps.maps")
+    actual fun launchGoogleMapsNavigation(
+        latitude: Double?,
+        longitude: Double?,
+        businessName: String,
+        area: String?
+    ) {
+        val hasValidCoords = latitude != null && longitude != null &&
+            !latitude.isNaN() && !longitude.isNaN() &&
+            !(latitude == 0.0 && longitude == 0.0) &&
+            latitude in -90.0..90.0 && longitude in -180.0..180.0
+        val destination = if (hasValidCoords) {
+            "$latitude,$longitude"
+        } else {
+            val query = listOfNotNull(
+                businessName.takeIf { it.isNotBlank() },
+                area?.takeIf { it.isNotBlank() }
+            ).joinToString(", ")
+            if (query.isBlank()) return
+            Uri.encode(query)
+        }
+        val uri = Uri.parse("https://www.google.com/maps/dir/?api=1&destination=$destination")
+        val mapIntent = Intent(Intent.ACTION_VIEW, uri).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            setPackage("com.google.android.apps.maps")
+        }
         if (mapIntent.resolveActivity(context.packageManager) != null) {
             context.startActivity(mapIntent)
         } else {
-            val browserIntent = Intent(Intent.ACTION_VIEW, Uri.parse("https://www.google.com/maps/dir/?api=1&destination=$latitude,$longitude"))
-            browserIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            val browserIntent = Intent(Intent.ACTION_VIEW, uri).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
             context.startActivity(browserIntent)
         }
     }
 
     actual fun openPhoneCall(phoneNumber: String) {
-        val cleanNumber = phoneNumber.replace(" ", "").replace("-", "")
-        val intent = Intent(Intent.ACTION_DIAL, Uri.parse("tel:$cleanNumber"))
+        val clean = FormattingUtils.normalizePhoneDigits(phoneNumber)
+        if (clean.isEmpty()) return
+        val intent = Intent(Intent.ACTION_DIAL, Uri.parse("tel:+$clean"))
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         context.startActivity(intent)
     }
 
     actual fun openWhatsApp(phoneNumber: String, message: String) {
-        val cleanNumber = phoneNumber.replace("+", "").replace(" ", "").replace("-", "")
+        val clean = FormattingUtils.normalizePhoneDigits(phoneNumber)
         val encodedMsg = Uri.encode(message)
-        val url = "https://wa.me/$cleanNumber?text=$encodedMsg"
+        val url = if (clean.isNotEmpty()) {
+            "https://wa.me/$clean?text=$encodedMsg"
+        } else {
+            "https://wa.me/?text=$encodedMsg"
+        }
         val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url))
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         context.startActivity(intent)

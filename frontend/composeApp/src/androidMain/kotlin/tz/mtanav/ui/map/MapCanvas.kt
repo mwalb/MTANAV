@@ -45,6 +45,7 @@ actual fun MapCanvas(
     fitBoundsTick: Int,
     onLocationPermissionGranted: () -> Unit,
     initialFocusBusinessId: Long?,
+    onHiddenServicesCountChanged: (Int) -> Unit,
     modifier: Modifier
 ) {
     val context = LocalContext.current
@@ -87,7 +88,8 @@ actual fun MapCanvas(
             onBusinessSelected = onMarkerSelected,
             onViewShopClicked = onViewShopClicked,
             onNavigateClicked = onNavigateClicked,
-            onMapClicked = onMapClicked
+            onMapClicked = onMapClicked,
+            onHiddenServicesCountChanged = onHiddenServicesCountChanged
         )
         mapController = controller
         view.getMapAsync { googleMap ->

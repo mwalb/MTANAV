@@ -1,6 +1,7 @@
 package tz.mtanav.util
 
 import tz.mtanav.model.JobDto
+import tz.mtanav.model.PromotionDto
 import kotlin.math.*
 
 enum class UrgencyLevel {
@@ -61,19 +62,14 @@ object FormattingUtils {
     }
 
     /**
-     * Formats a number with comma separators (e.g. 350000 -> "350,000").
+     * Formats a number rounded to the nearest integer with comma separators (e.g. 350000 -> "350,000").
+     * Tanzanian Shillings are never displayed with decimal places.
      */
     fun formatAmount(amount: Double?): String {
-        if (amount == null) return "0"
-        val isNegative = amount < 0
-        val absAmount = abs(amount)
-        val longPart = absAmount.toLong()
-        val doubleStr = absAmount.toString()
-        val decimalPart = if (doubleStr.contains(".") && !doubleStr.endsWith(".0")) {
-            "." + doubleStr.substringAfter(".")
-        } else ""
-
-        val str = longPart.toString()
+        if (amount == null || amount.isNaN()) return "0"
+        val roundedSigned = amount.roundToLong()
+        val isNegative = roundedSigned < 0L
+        val str = abs(roundedSigned).toString()
         val sb = StringBuilder()
         var count = 0
         for (i in str.length - 1 downTo 0) {
@@ -84,15 +80,30 @@ object FormattingUtils {
             }
         }
         val formattedInt = sb.reverse().toString()
-        return (if (isNegative) "-" else "") + formattedInt + decimalPart
+        return (if (isNegative) "-" else "") + formattedInt
     }
 
     /**
      * Formats currency string with TSh prefix and comma separators (e.g. "TSh 350,000").
      */
     fun formatTsh(amount: Double?): String {
-        if (amount == null) return "TSh 0"
+        if (amount == null || amount.isNaN()) return "TSh 0"
         return "TSh ${formatAmount(amount)}"
+    }
+
+    /**
+     * Normalizes a Tanzanian / international phone number to digits only without '+' or spaces
+     * (e.g. "0711 000 001" or "+255711000001" -> "255711000001").
+     */
+    fun normalizePhoneDigits(raw: String?): String {
+        val digits = raw.orEmpty().filter { it.isDigit() }
+        if (digits.isEmpty()) return ""
+        return when {
+            digits.startsWith("00") -> digits.drop(2)
+            digits.startsWith("0") -> "255" + digits.drop(1)
+            digits.length == 9 -> "255$digits"
+            else -> digits
+        }
     }
 
     /**
@@ -213,6 +224,18 @@ object FormattingUtils {
             isUrgent = isUrgent,
             startsToday = startsToday
         )
+    }
+
+    /**
+     * Single source of truth for whether a promotion/offer is expired or inactive.
+     */
+    fun isPromotionExpired(promo: PromotionDto): Boolean {
+        val statusUpper = promo.status.trim().uppercase()
+        if (statusUpper == "EXPIRED" || statusUpper == "REJECTED" || statusUpper == "PAUSED") {
+            return true
+        }
+        val tag = getUrgencyTag(promo.expiryDate, isDeadline = false)
+        return tag?.level == UrgencyLevel.EXPIRED
     }
 
     /**

@@ -4,20 +4,46 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
+import tz.mtanav.config.ApiConfig
 import tz.mtanav.theme.PrimaryLight
 import tz.mtanav.theme.TextPrimary
+
+expect suspend fun loadNetworkImageBitmap(url: String): ImageBitmap?
+
+private const val MAX_IMAGE_CACHE_SIZE = 120
+private val imageBitmapCache = mutableMapOf<String, ImageBitmap>()
+
+private fun putCachedBitmap(key: String, bitmap: ImageBitmap) {
+    if (imageBitmapCache.size >= MAX_IMAGE_CACHE_SIZE && !imageBitmapCache.containsKey(key)) {
+        val oldestKey = imageBitmapCache.keys.firstOrNull()
+        if (oldestKey != null) {
+            imageBitmapCache.remove(oldestKey)
+        }
+    }
+    imageBitmapCache[key] = bitmap
+}
+
+private fun resolveImageUrl(rawUrl: String?): String? {
+    val trimmed = rawUrl?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+    return when {
+        trimmed.startsWith("data:image") -> trimmed
+        trimmed.startsWith("http://") || trimmed.startsWith("https://") -> trimmed
+        trimmed.startsWith("/") -> ApiConfig.getBaseUrl().substringBefore("/api") + trimmed
+        else -> trimmed
+    }
+}
 
 @Composable
 fun AppThumbnail(
@@ -25,7 +51,8 @@ fun AppThumbnail(
     fallbackIcon: String = "📦",
     categoryType: String = "PRODUCT",
     modifier: Modifier = Modifier,
-    shape: Shape = RoundedCornerShape(8.dp)
+    shape: Shape = RoundedCornerShape(8.dp),
+    contentDescription: String? = null
 ) {
     val (bgColor, textColor) = when (categoryType.uppercase()) {
         "PRODUCT" -> Pair(Color(0xFFE0F2FE), Color(0xFF0369A1))
@@ -34,13 +61,37 @@ fun AppThumbnail(
         else -> Pair(PrimaryLight, TextPrimary)
     }
 
-    val decodedBitmap = remember(imageUrl) {
-        if (!imageUrl.isNullOrBlank() && imageUrl.startsWith("data:image")) {
-            decodeDataUrlToImageBitmap(imageUrl)
-        } else {
-            null
+    val resolvedUrl = remember(imageUrl) { resolveImageUrl(imageUrl) }
+    val syncBitmap = remember(resolvedUrl) {
+        when {
+            resolvedUrl == null -> null
+            resolvedUrl.startsWith("data:image") -> decodeDataUrlToImageBitmap(resolvedUrl)
+            else -> imageBitmapCache[resolvedUrl]
         }
     }
+
+    var networkBitmap by remember(resolvedUrl) { mutableStateOf<ImageBitmap?>(null) }
+
+    LaunchedEffect(resolvedUrl) {
+        if (resolvedUrl != null && !resolvedUrl.startsWith("data:image") &&
+            (resolvedUrl.startsWith("http://") || resolvedUrl.startsWith("https://"))
+        ) {
+            val cached = imageBitmapCache[resolvedUrl]
+            if (cached != null) {
+                networkBitmap = cached
+            } else {
+                val loaded = loadNetworkImageBitmap(resolvedUrl)
+                if (loaded != null) {
+                    putCachedBitmap(resolvedUrl, loaded)
+                    networkBitmap = loaded
+                }
+            }
+        } else {
+            networkBitmap = null
+        }
+    }
+
+    val displayBitmap = syncBitmap ?: networkBitmap
 
     Box(
         modifier = modifier
@@ -48,10 +99,10 @@ fun AppThumbnail(
             .background(bgColor),
         contentAlignment = Alignment.Center
     ) {
-        if (decodedBitmap != null) {
+        if (displayBitmap != null) {
             Image(
-                bitmap = decodedBitmap,
-                contentDescription = null,
+                bitmap = displayBitmap,
+                contentDescription = contentDescription,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize()
             )
@@ -59,18 +110,15 @@ fun AppThumbnail(
             val vectorIcon = MtanavIcons.getVectorForCategoryOrEmoji(fallbackIcon, categoryType)
             Icon(
                 imageVector = vectorIcon,
-                contentDescription = null,
+                contentDescription = contentDescription,
                 tint = textColor,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(6.dp)
+                modifier = Modifier.size(32.dp)
             )
         }
     }
 }
 
 @Composable
-@Suppress("UNUSED_PARAMETER")
 fun AppImage(
     imageUrl: String?,
     fallbackIcon: String = "🏪",
@@ -84,6 +132,7 @@ fun AppImage(
         fallbackIcon = fallbackIcon,
         categoryType = categoryType,
         modifier = modifier,
-        shape = shape
+        shape = shape,
+        contentDescription = contentDescription
     )
 }

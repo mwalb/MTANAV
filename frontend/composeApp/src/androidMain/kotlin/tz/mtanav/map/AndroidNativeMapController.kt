@@ -84,7 +84,8 @@ class AndroidNativeMapController(
     private val onBusinessSelected: (MapBusiness) -> Unit,
     private val onViewShopClicked: (Long) -> Unit,
     private val onNavigateClicked: (MapBusiness) -> Unit,
-    private val onMapClicked: () -> Unit = {}
+    private val onMapClicked: () -> Unit = {},
+    private val onHiddenServicesCountChanged: (Int) -> Unit = {}
 ) : NativeMapController {
 
     private var googleMap: GoogleMap? = null
@@ -362,8 +363,32 @@ class AndroidNativeMapController(
             onMapClicked()
         }
 
+        googleMap?.setOnCameraIdleListener {
+            notifyHiddenServicesCount()
+        }
+
         cachedUserLocation?.let { setUserLocation(it) }
         ApiConfig.log("MAP_ANDROID", "MAP INITIALIZED")
+    }
+
+    private fun notifyHiddenServicesCount() {
+        val map = googleMap ?: return
+        if (activeListingMode == "product" || activeListingMode == "products") {
+            onHiddenServicesCountChanged(0)
+            return
+        }
+        val bounds = try {
+            map.projection.visibleRegion.latLngBounds
+        } catch (_: Throwable) {
+            return
+        }
+        val hiddenCount = markerMap.entries.count { (marker, biz) ->
+            val isSrv = biz.type.equals("service", ignoreCase = true) ||
+                biz.type.equals("both", ignoreCase = true) ||
+                resolvePinKind(biz) == "service"
+            isSrv && !bounds.contains(marker.position)
+        }
+        onHiddenServicesCountChanged(hiddenCount)
     }
 
     override fun initialize() {
@@ -422,6 +447,7 @@ class AndroidNativeMapController(
                 ApiConfig.log("MAP_ANDROID", "MAP FIT BOUNDS")
             }
         }
+        notifyHiddenServicesCount()
     }
 
     override fun focusBusiness(business: MapBusiness) {

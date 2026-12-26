@@ -86,6 +86,7 @@ fun HomeMapScreen(
     var cameraTargetTick by remember { mutableStateOf(0) }
     var fitBoundsTick by remember { mutableStateOf(0) }
     var pendingFocusId by remember { mutableStateOf<Long?>(null) }
+    var offscreenServicesCount by remember { mutableStateOf(0) }
     var isLoading by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
 
@@ -154,6 +155,19 @@ fun HomeMapScreen(
         else -> "all"
     }
     val isServicesFilterMode = activeListingMode == "service"
+    val hiddenServicesCount = remember(rawBusinesses, filteredListings, offscreenServicesCount, activeListingMode, activeRadiusKm) {
+        if (activeListingMode == "product") 0
+        else {
+            val filteredIds = filteredListings.map { it.id }.toSet()
+            val radiusExcluded = if (activeRadiusKm != null) {
+                rawBusinesses.count { b ->
+                    (b.type.equals("service", ignoreCase = true) || b.type.equals("both", ignoreCase = true)) &&
+                        b.id !in filteredIds
+                }
+            } else 0
+            maxOf(offscreenServicesCount, radiusExcluded)
+        }
+    }
 
     var currentUser by remember { mutableStateOf(repository.currentUser) }
     LaunchedEffect(repository.currentUser) {
@@ -485,11 +499,8 @@ fun HomeMapScreen(
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
         val isDesktop = maxWidth >= 1024.dp
 
-        LaunchedEffect(isDesktop) {
-            if (!isDesktop && sidebarMode is SidebarMode.Explore) {
-                sidebarMode = SidebarMode.AllProducts()
-                loadBusinesses(SidebarMode.AllProducts(), filterState)
-            }
+        LaunchedEffect(Unit) {
+            // Keep default Home map view showing both Products and Services on both desktop & mobile.
         }
 
         if (isDesktop) {
@@ -539,8 +550,14 @@ fun HomeMapScreen(
                         locationNavigator.launchGoogleMapsNavigation(
                             latitude = target.latitude,
                             longitude = target.longitude,
-                            businessName = target.name
+                            businessName = target.name,
+                            area = listOfNotNull(target.address.takeIf { it.isNotBlank() }, target.city.takeIf { it.isNotBlank() }).joinToString(", ")
                         )
+                    },
+                    onViewShopClicked = { businessId ->
+                        val activeProductId = (sidebarMode as? SidebarMode.ProductResults)?.productId
+                        val activeServiceId = (sidebarMode as? SidebarMode.ServiceResults)?.serviceId
+                        onViewShopClicked(businessId, activeProductId, activeServiceId)
                     },
                     onClearFilters = {
                         filterState = FilterState()
@@ -595,7 +612,8 @@ fun HomeMapScreen(
                             locationNavigator.launchGoogleMapsNavigation(
                                 latitude = target.latitude,
                                 longitude = target.longitude,
-                                businessName = target.name
+                                businessName = target.name,
+                                area = listOfNotNull(target.address.takeIf { it.isNotBlank() }, target.city.takeIf { it.isNotBlank() }).joinToString(", ")
                             )
                         },
                         onOpenProductsRequested = {
@@ -632,16 +650,31 @@ fun HomeMapScreen(
                         fitBoundsTick = fitBoundsTick,
                         onLocationPermissionGranted = { refreshUserLocation() },
                         initialFocusBusinessId = initialFocusBusinessId,
+                        onHiddenServicesCountChanged = { offscreenServicesCount = it },
                         modifier = Modifier.fillMaxSize()
                     )
 
-                    MapLegendPill(
-                        showUserDot = userLocation != null,
-                        language = language,
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
                         modifier = Modifier
                             .align(Alignment.TopStart)
                             .padding(start = 16.dp, top = 16.dp)
-                    )
+                    ) {
+                        MapLegendPill(
+                            showUserDot = userLocation != null,
+                            language = language
+                        )
+                        NearbyServicesZoomPill(
+                            count = hiddenServicesCount,
+                            language = language,
+                            onClick = {
+                                expandRadius(null)
+                                sidebarMode = SidebarMode.Explore
+                                loadBusinesses(SidebarMode.Explore, filterState.copy(distanceKm = null))
+                                fitBoundsTick++
+                            }
+                        )
+                    }
 
                     selectedBusiness?.let { biz ->
                         MapMarkerPopupCard(
@@ -658,7 +691,8 @@ fun HomeMapScreen(
                                 locationNavigator.launchGoogleMapsNavigation(
                                     latitude = target.latitude,
                                     longitude = target.longitude,
-                                    businessName = target.name
+                                    businessName = target.name,
+                                    area = listOfNotNull(target.address.takeIf { it.isNotBlank() }, target.city.takeIf { it.isNotBlank() }).joinToString(", ")
                                 )
                             },
                             onDismiss = { selectedBusiness = null },
@@ -729,7 +763,8 @@ fun HomeMapScreen(
                         locationNavigator.launchGoogleMapsNavigation(
                             latitude = target.latitude,
                             longitude = target.longitude,
-                            businessName = target.name
+                            businessName = target.name,
+                            area = listOfNotNull(target.address.takeIf { it.isNotBlank() }, target.city.takeIf { it.isNotBlank() }).joinToString(", ")
                         )
                     },
                     onOpenProductsRequested = {
@@ -766,17 +801,32 @@ fun HomeMapScreen(
                     fitBoundsTick = fitBoundsTick,
                     onLocationPermissionGranted = { refreshUserLocation() },
                     initialFocusBusinessId = initialFocusBusinessId,
+                    onHiddenServicesCountChanged = { offscreenServicesCount = it },
                     modifier = Modifier.fillMaxSize()
                 )
 
-                MapLegendPill(
-                    showUserDot = userLocation != null,
-                    language = language,
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
                     modifier = Modifier
                         .align(Alignment.TopStart)
                         .statusBarsPadding()
                         .padding(start = 12.dp, top = 66.dp)
-                )
+                ) {
+                    MapLegendPill(
+                        showUserDot = userLocation != null,
+                        language = language
+                    )
+                    NearbyServicesZoomPill(
+                        count = hiddenServicesCount,
+                        language = language,
+                        onClick = {
+                            expandRadius(null)
+                            sidebarMode = SidebarMode.Explore
+                            loadBusinesses(SidebarMode.Explore, filterState.copy(distanceKm = null))
+                            fitBoundsTick++
+                        }
+                    )
+                }
 
                 // 2. TOP FLOATING BAR: Search + Filter Icon + SW | EN Toggle
                 Column(
@@ -974,7 +1024,8 @@ fun HomeMapScreen(
                             locationNavigator.launchGoogleMapsNavigation(
                                 latitude = target.latitude,
                                 longitude = target.longitude,
-                                businessName = target.name
+                                businessName = target.name,
+                                area = listOfNotNull(target.address.takeIf { it.isNotBlank() }, target.city.takeIf { it.isNotBlank() }).joinToString(", ")
                             )
                         },
                         onDismiss = { selectedBusiness = null },
@@ -1347,8 +1398,14 @@ fun HomeMapScreen(
                                                 locationNavigator.launchGoogleMapsNavigation(
                                                     latitude = biz.latitude,
                                                     longitude = biz.longitude,
-                                                    businessName = biz.name
+                                                    businessName = biz.name,
+                                                    area = listOfNotNull(biz.address.takeIf { it.isNotBlank() }, biz.city.takeIf { it.isNotBlank() }).joinToString(", ")
                                                 )
+                                            },
+                                            onViewShopClicked = {
+                                                val activeProductId = (sidebarMode as? SidebarMode.ProductResults)?.productId
+                                                val activeServiceId = (sidebarMode as? SidebarMode.ServiceResults)?.serviceId
+                                                onViewShopClicked(biz.id, activeProductId, activeServiceId)
                                             }
                                         )
                                     }

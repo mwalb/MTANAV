@@ -36,6 +36,7 @@ actual fun MapCanvas(
     fitBoundsTick: Int,
     onLocationPermissionGranted: () -> Unit,
     initialFocusBusinessId: Long?,
+    onHiddenServicesCountChanged: (Int) -> Unit,
     modifier: Modifier
 ) {
     Box(modifier = modifier.fillMaxSize())

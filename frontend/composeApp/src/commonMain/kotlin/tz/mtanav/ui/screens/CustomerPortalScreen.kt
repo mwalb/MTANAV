@@ -1338,9 +1338,10 @@ private fun CustomerOrdersContent(
                         },
                         onNavigateClick = {
                             locationNavigator.launchGoogleMapsNavigation(
-                                latitude = ord.businessLatitude ?: -6.8182,
-                                longitude = ord.businessLongitude ?: 39.2778,
-                                businessName = ord.businessName
+                                latitude = ord.businessLatitude,
+                                longitude = ord.businessLongitude,
+                                businessName = ord.businessName,
+                                area = ord.deliveryAddress
                             )
                         },
                         onCancelClick = if (canCancel) {
@@ -1518,9 +1519,10 @@ private fun CustomerBookingsContent(
                         },
                         onNavigateClick = {
                             locationNavigator.launchGoogleMapsNavigation(
-                                latitude = book.businessLatitude ?: -6.7580,
-                                longitude = book.businessLongitude ?: 39.2450,
-                                businessName = book.businessName
+                                latitude = book.businessLatitude,
+                                longitude = book.businessLongitude,
+                                businessName = book.businessName,
+                                area = null
                             )
                         },
                         onCancelClick = if (canCancel) {

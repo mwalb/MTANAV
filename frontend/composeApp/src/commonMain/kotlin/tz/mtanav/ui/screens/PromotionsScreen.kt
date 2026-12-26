@@ -59,7 +59,7 @@ fun PromotionsScreen(
                     query = searchQuery.ifBlank { null },
                     category = selectedCategory,
                     offerType = selectedOfferType
-                )
+                ).filterNot { FormattingUtils.isPromotionExpired(it) }
             } catch (e: Exception) {
                 errorMessage = "Failed to load promotions. Please check connection and retry."
             } finally {
@@ -308,28 +308,49 @@ fun PromotionsScreen(
                         }
                     }
                 } else {
-                    // DYNAMIC RESULT COUNT HEADING
-                    Text(
-                        text = "${promotions.size} active promotional offers found",
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = TextSecondary,
-                        modifier = Modifier.padding(bottom = 12.dp)
-                    )
+                    val activePromotions = remember(promotions) {
+                        promotions.filterNot { FormattingUtils.isPromotionExpired(it) }
+                    }
+                    if (activePromotions.isEmpty()) {
+                        Card(
+                            colors = CardDefaults.cardColors(containerColor = Surface),
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 24.dp)
+                        ) {
+                            Column(
+                                modifier = Modifier.fillMaxWidth().padding(32.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
+                                Icon(MtanavIcons.LocalOffer, contentDescription = null, tint = Action, modifier = Modifier.size(36.dp))
+                                Spacer(modifier = Modifier.height(8.dp))
+                                Text("No active promotions available right now.", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
+                                Text("Check back soon for new deals & discounts from verified shops.", fontSize = 12.sp, color = TextSecondary)
+                            }
+                        }
+                    } else {
+                        // DYNAMIC RESULT COUNT HEADING
+                        val countWord = if (activePromotions.size == 1) "offer" else "offers"
+                        Text(
+                            text = "${activePromotions.size} active promotional $countWord found",
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = TextSecondary,
+                            modifier = Modifier.padding(bottom = 12.dp)
+                        )
 
-                    // RESPONSIVE GRID (1 col mobile, 2 col tablet, 3 col desktop)
-                    LazyVerticalGrid(
-                        columns = GridCells.Fixed(gridColumns),
-                        horizontalArrangement = Arrangement.spacedBy(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(16.dp),
-                        modifier = Modifier.fillMaxSize()
-                    ) {
-                        items(promotions) { promo ->
-                            PromotionCardItem(
-                                promo = promo,
-                                onCardClicked = { onPromotionSelected(promo.id) },
-                                onViewShopClicked = { onViewShopClicked(promo.businessId, promo.productId, promo.serviceId) }
-                            )
+                        // RESPONSIVE GRID (1 col mobile, 2 col tablet, 3 col desktop)
+                        LazyVerticalGrid(
+                            columns = GridCells.Fixed(gridColumns),
+                            horizontalArrangement = Arrangement.spacedBy(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(16.dp),
+                            modifier = Modifier.fillMaxSize()
+                        ) {
+                            items(activePromotions, key = { it.id }) { promo ->
+                                PromotionCardItem(
+                                    promo = promo,
+                                    onCardClicked = { onPromotionSelected(promo.id) },
+                                    onViewShopClicked = { onViewShopClicked(promo.businessId, null, null) }
+                                )
+                            }
                         }
                     }
                 }
@@ -466,11 +487,11 @@ private fun PromotionCardItem(
                             }
                         }
 
-                        expiryTag?.let { tag ->
+                        expiryTag?.takeIf { it.level != UrgencyLevel.EXPIRED }?.let { tag ->
                             val (badgeBg, badgeFg) = when (tag.level) {
-                                UrgencyLevel.EXPIRED -> Pair(ErrorRed.copy(alpha = 0.15f), ErrorRed)
                                 UrgencyLevel.URGENT -> Pair(Accent.copy(alpha = 0.2f), Warning)
                                 UrgencyLevel.NORMAL -> Pair(PrimaryLight, PrimaryDark)
+                                UrgencyLevel.EXPIRED -> Pair(PrimaryLight, PrimaryDark)
                             }
                             Surface(shape = RoundedCornerShape(4.dp), color = badgeBg) {
                                 Text(

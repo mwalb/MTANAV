@@ -11,6 +11,37 @@ import tz.mtanav.network.MtanavRepository
 import tz.mtanav.theme.MtanavTheme
 import tz.mtanav.ui.map.LocationNavigator
 import tz.mtanav.ui.screens.*
+import tz.mtanav.util.observeBrowserPopState
+import tz.mtanav.util.pushBrowserRoute
+import tz.mtanav.util.readInitialBrowserPath
+
+private fun screenFromPath(path: String?): Screen {
+    val clean = path?.trim()?.trimEnd('/')?.ifEmpty { "/" } ?: return Screen.HomeMap
+    val shopMatch = Regex("""^/shop/(\d+)$""").find(clean)
+    if (shopMatch != null) {
+        val id = shopMatch.groupValues[1].toLongOrNull()
+        if (id != null) return Screen.ShopProducts(businessId = id)
+    }
+    val offerMatch = Regex("""^/(?:offers|promotions)/(\d+)$""").find(clean)
+    if (offerMatch != null) {
+        val id = offerMatch.groupValues[1].toLongOrNull()
+        if (id != null) return Screen.PromotionDetails(promotionId = id)
+    }
+    return when (clean) {
+        "/deals", "/promotions" -> Screen.Promotions
+        "/jobs" -> Screen.LocalJobs
+        else -> Screen.HomeMap
+    }
+}
+
+private fun pathForScreen(screen: Screen): String? = when (screen) {
+    is Screen.HomeMap -> "/"
+    is Screen.ShopProducts -> "/shop/${screen.businessId}"
+    is Screen.Promotions -> "/deals"
+    is Screen.PromotionDetails -> "/offers/${screen.promotionId}"
+    is Screen.LocalJobs -> "/jobs"
+    else -> null
+}
 
 sealed class Screen {
     data object HomeMap : Screen()
@@ -49,9 +80,23 @@ sealed class Screen {
 fun App(locationNavigator: LocationNavigator) {
     val repository = remember { MtanavRepository() }
 
-    var currentScreen by remember { mutableStateOf<Screen>(Screen.HomeMap) }
+    var currentScreen by remember { mutableStateOf<Screen>(screenFromPath(readInitialBrowserPath())) }
     var cartItems by remember { mutableStateOf<List<CartItem>>(emptyList()) }
     var pendingMapFocusBusinessId by remember { mutableStateOf<Long?>(null) }
+
+    LaunchedEffect(currentScreen) {
+        pathForScreen(currentScreen)?.let { pushBrowserRoute(it) }
+    }
+
+    DisposableEffect(Unit) {
+        val dispose = observeBrowserPopState { newPath ->
+            val target = screenFromPath(newPath)
+            if (target != currentScreen) {
+                currentScreen = target
+            }
+        }
+        onDispose(dispose)
+    }
 
     fun routeAfterAuth(target: Screen? = null) {
         val user = repository.currentUser
@@ -284,11 +329,11 @@ fun App(locationNavigator: LocationNavigator) {
                         onPromotionSelected = { promoId ->
                             currentScreen = Screen.PromotionDetails(promoId)
                         },
-                        onViewShopClicked = { businessId, productId, serviceId ->
+                        onViewShopClicked = { businessId, _, _ ->
                             currentScreen = Screen.ShopProducts(
                                 businessId = businessId,
-                                selectedProductId = productId,
-                                selectedServiceId = serviceId
+                                selectedProductId = null,
+                                selectedServiceId = null
                             )
                         }
                     )
@@ -300,11 +345,11 @@ fun App(locationNavigator: LocationNavigator) {
                         repository = repository,
                         locationNavigator = locationNavigator,
                         onBackClicked = { currentScreen = Screen.Promotions },
-                        onViewShopClicked = { businessId, productId, serviceId ->
+                        onViewShopClicked = { businessId, _, _ ->
                             currentScreen = Screen.ShopProducts(
                                 businessId = businessId,
-                                selectedProductId = productId,
-                                selectedServiceId = serviceId
+                                selectedProductId = null,
+                                selectedServiceId = null
                             )
                         },
                         onAuthRequested = { currentScreen = Screen.Login() }

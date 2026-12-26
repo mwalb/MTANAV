@@ -56,6 +56,7 @@ fun Sidebar(
     onWhatsAppClicked: (MapBusiness) -> Unit,
     onCallClicked: (MapBusiness) -> Unit,
     onNavigateClicked: (MapBusiness) -> Unit = {},
+    onViewShopClicked: (Long) -> Unit = {},
     onClearFilters: () -> Unit,
     onRetry: () -> Unit,
     onBackClicked: () -> Unit,
@@ -673,7 +674,8 @@ fun Sidebar(
                                         onClick = { onBusinessClicked(biz) },
                                         onWhatsAppClicked = { onWhatsAppClicked(biz) },
                                         onCallClicked = { onCallClicked(biz) },
-                                        onNavigateClicked = { onNavigateClicked(biz) }
+                                        onNavigateClicked = { onNavigateClicked(biz) },
+                                        onViewShopClicked = { onViewShopClicked(biz.id) }
                                     )
                                 }
                             }

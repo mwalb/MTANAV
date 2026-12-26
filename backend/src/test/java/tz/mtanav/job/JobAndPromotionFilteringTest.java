@@ -156,6 +156,32 @@ public class JobAndPromotionFilteringTest {
         List<PromotionDto> promos = promotionService.getActivePromotions(null, "Services & Repairs", null, null);
         assertFalse(promos.isEmpty());
         assertEquals("Express Delivery 20% Discount", promos.get(0).getTitle());
+
+        // Null parameters must succeed cleanly without PostgreSQL lower(bytea) errors
+        List<PromotionDto> allActive = promotionService.getActivePromotions(null, null, null, null);
+        assertFalse(allActive.isEmpty());
+    }
+
+    @Test
+    void testExpiredPromotionsHiddenAndCannotBeSaved() {
+        Promotion expired = new Promotion();
+        expired.setBusinessId(business.getId());
+        expired.setTitle("Expired Weekend Flash Deal");
+        expired.setDescription("Already ended offer");
+        expired.setCategory("Electronics");
+        expired.setOriginalPrice(new BigDecimal("50000.00"));
+        expired.setPromotionalPrice(new BigDecimal("30000.00"));
+        expired.setOfferType("FLASH_SALE");
+        expired.setStatus("ACTIVE");
+        expired.setStartDate(OffsetDateTime.now().minusDays(14));
+        expired.setExpiryDate(OffsetDateTime.now().minusDays(1));
+        PromotionDto savedExpired = promotionService.createPromotion(poster.getId(), expired);
+
+        List<PromotionDto> active = promotionService.getActivePromotions(null, null, null, null);
+        assertTrue(active.stream().noneMatch(p -> p.getId().equals(savedExpired.getId())));
+
+        assertThrows(IllegalStateException.class, () ->
+                promotionService.savePromotion(poster.getId(), savedExpired.getId()));
     }
 
     @Test

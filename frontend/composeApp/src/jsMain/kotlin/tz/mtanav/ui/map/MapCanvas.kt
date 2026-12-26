@@ -38,6 +38,7 @@ actual fun MapCanvas(
     fitBoundsTick: Int,
     onLocationPermissionGranted: () -> Unit,
     initialFocusBusinessId: Long?,
+    onHiddenServicesCountChanged: (Int) -> Unit,
     modifier: Modifier
 ) {
     var loadState by remember { mutableStateOf<MapLoadState>(MapLoadState.Loading) }

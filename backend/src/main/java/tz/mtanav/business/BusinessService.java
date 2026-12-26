@@ -264,7 +264,7 @@ public class BusinessService {
                 .collect(Collectors.toList());
 
         Set<Long> businessesWithActivePromotions = Boolean.TRUE.equals(hasPromotions)
-                ? promotionRepository.findActiveEligiblePromotions(OffsetDateTime.now(), null, null, null).stream()
+                ? promotionRepository.findAllActiveNonExpired(OffsetDateTime.now()).stream()
                         .map(Promotion::getBusinessId)
                         .collect(Collectors.toSet())
                 : Set.of();

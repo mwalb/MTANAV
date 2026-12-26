@@ -34,5 +34,6 @@ expect fun MapCanvas(
     fitBoundsTick: Int = 0,
     onLocationPermissionGranted: () -> Unit = {},
     initialFocusBusinessId: Long? = null,
+    onHiddenServicesCountChanged: (Int) -> Unit = {},
     modifier: Modifier = Modifier
 )

@@ -313,6 +313,7 @@ fun NearbyBusinessRowCard(
     onWhatsAppClicked: () -> Unit,
     onCallClicked: () -> Unit,
     onNavigateClicked: (() -> Unit)? = null,
+    onViewShopClicked: (() -> Unit)? = null,
     distanceKm: Double? = null,
     modifier: Modifier = Modifier
 ) {
@@ -498,6 +499,75 @@ fun NearbyBusinessRowCard(
                     }
                 }
             }
+
+            if (onViewShopClicked != null) {
+                OutlinedButton(
+                    onClick = onViewShopClicked,
+                    shape = RoundedCornerShape(8.dp),
+                    border = BorderStroke(1.dp, BrandGoldRich.copy(alpha = 0.55f)),
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        containerColor = SurfaceWhite.copy(alpha = 0.1f),
+                        contentColor = SurfaceWhite
+                    ),
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                    modifier = Modifier.fillMaxWidth().height(34.dp)
+                ) {
+                    Text(
+                        text = MtanavStrings.viewShop(language),
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        maxLines = 1
+                    )
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Subtle floating pill alerting users when service pins exist outside the current zoom bounds.
+ */
+@Composable
+fun NearbyServicesZoomPill(
+    count: Int,
+    language: AppLanguage,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    if (count <= 0) return
+    val label = if (language == AppLanguage.SW) {
+        if (count == 1) "Huduma 1 karibu — panua ramani" else "Huduma $count karibu — panua ramani"
+    } else {
+        if (count == 1) "1 service nearby — zoom out" else "$count services nearby — zoom out"
+    }
+    Surface(
+        shape = RoundedCornerShape(999.dp),
+        color = Color(0xF0093528),
+        border = BorderStroke(1.dp, BrandGold.copy(alpha = 0.75f)),
+        shadowElevation = 6.dp,
+        modifier = modifier.clickable(onClick = onClick)
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(7.dp),
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(10.dp)
+                    .clip(CircleShape)
+                    .background(SurfaceWhite)
+                    .padding(1.5.dp)
+                    .clip(CircleShape)
+                    .background(Color(0xFFD97706))
+            )
+            Text(
+                text = label,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.ExtraBold,
+                color = Color(0xFFFDE68A),
+                maxLines = 1
+            )
         }
     }
 }

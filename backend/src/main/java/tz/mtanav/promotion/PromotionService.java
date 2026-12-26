@@ -37,16 +37,51 @@ public class PromotionService {
 
     public List<PromotionDto> getActivePromotions(String query, String category, String offerType, Long userId) {
         OffsetDateTime now = OffsetDateTime.now();
-        List<Promotion> promotions = promotionRepository.findActiveEligiblePromotions(
-                now,
-                query != null && !query.isBlank() ? query.trim() : null,
-                category != null && !category.isBlank() ? category.trim() : null,
-                offerType != null && !offerType.isBlank() ? offerType.trim() : null
-        );
+        String normQuery = query != null && !query.isBlank() ? query.trim().toLowerCase() : null;
+        String normCategory = category != null && !category.isBlank() ? category.trim().toLowerCase() : null;
+        String normOfferType = offerType != null && !offerType.isBlank() ? offerType.trim().toLowerCase() : null;
 
-        return promotions.stream()
+        return promotionRepository.findAllActiveNonExpired(now).stream()
+                .filter(p -> "ACTIVE".equalsIgnoreCase(p.getStatus()))
+                .filter(p -> p.getExpiryDate() == null || !p.getExpiryDate().isBefore(now))
+                .filter(p -> normCategory == null || matchesCategory(p.getCategory(), normCategory))
+                .filter(p -> normOfferType == null || (p.getOfferType() != null && p.getOfferType().trim().equalsIgnoreCase(normOfferType)))
                 .map(p -> toDto(p, userId))
+                .filter(dto -> normQuery == null || matchesQuery(dto, normQuery))
                 .collect(Collectors.toList());
+    }
+
+    private boolean matchesCategory(String rawCategory, String requestedLower) {
+        if (rawCategory == null) return false;
+        String actual = rawCategory.trim().toLowerCase();
+        if (actual.equals(requestedLower) || actual.contains(requestedLower)) return true;
+        switch (requestedLower) {
+            case "electronics":
+                return actual.contains("electronic");
+            case "fashion & footwear":
+                return actual.contains("fashion") || actual.contains("clothing") || actual.contains("shoe");
+            case "services & repairs":
+                return actual.contains("service") || actual.contains("repair");
+            case "food & groceries":
+                return actual.contains("food") || actual.contains("cereal") || actual.contains("grocery");
+            case "household":
+                return actual.contains("home") || actual.contains("household");
+            case "automotive":
+                return actual.contains("auto") || actual.contains("car");
+            case "beauty & salon":
+                return actual.contains("beauty") || actual.contains("salon");
+            case "printing & office":
+                return actual.contains("print") || actual.contains("office");
+            default:
+                return false;
+        }
+    }
+
+    private boolean matchesQuery(PromotionDto dto, String queryLower) {
+        return (dto.getTitle() != null && dto.getTitle().toLowerCase().contains(queryLower))
+                || (dto.getDescription() != null && dto.getDescription().toLowerCase().contains(queryLower))
+                || (dto.getCategory() != null && dto.getCategory().toLowerCase().contains(queryLower))
+                || (dto.getBusinessName() != null && dto.getBusinessName().toLowerCase().contains(queryLower));
     }
 
     public PromotionDto getPromotionById(Long id, Long userId) {
@@ -143,6 +178,13 @@ public class PromotionService {
 
     @Transactional
     public void savePromotion(Long userId, Long promotionId) {
+        Promotion promo = promotionRepository.findById(promotionId)
+                .orElseThrow(() -> new IllegalArgumentException("Promotion not found with ID: " + promotionId));
+        OffsetDateTime now = OffsetDateTime.now();
+        if ("EXPIRED".equalsIgnoreCase(promo.getStatus())
+                || (promo.getExpiryDate() != null && promo.getExpiryDate().isBefore(now))) {
+            throw new IllegalStateException("Cannot save an expired promotion");
+        }
         if (!savedPromotionRepository.existsByUserIdAndPromotionId(userId, promotionId)) {
             SavedPromotion saved = new SavedPromotion();
             saved.setUserId(userId);

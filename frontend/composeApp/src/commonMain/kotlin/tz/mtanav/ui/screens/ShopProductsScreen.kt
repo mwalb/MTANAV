@@ -29,24 +29,9 @@ import tz.mtanav.model.ProductVariantDto
 import tz.mtanav.network.MtanavRepository
 import tz.mtanav.theme.*
 import tz.mtanav.ui.components.AppThumbnail
-import tz.mtanav.ui.components.LanguageTogglePill
 import tz.mtanav.ui.components.MtanavIcons
 import tz.mtanav.ui.map.LocationNavigator
-
-private fun formatTsh(amount: Double): String {
-    val rounded = amount.toLong()
-    val str = rounded.toString()
-    val result = StringBuilder()
-    var count = 0
-    for (i in str.length - 1 downTo 0) {
-        if (count > 0 && count % 3 == 0) {
-            result.append(',')
-        }
-        result.append(str[i])
-        count++
-    }
-    return "TSh ${result.reverse()}"
-}
+import tz.mtanav.util.FormattingUtils
 
 private fun getProductFallbackIcon(productName: String): String {
     val name = productName.lowercase()
@@ -78,14 +63,21 @@ fun ShopProductsScreen(
     var allProducts by remember { mutableStateOf<List<BusinessProductDto>>(emptyList()) }
     var allServices by remember { mutableStateOf<List<BusinessServiceDto>>(emptyList()) }
     var businessInfo by remember { mutableStateOf<BusinessDto?>(null) }
+    var shopPhone by remember { mutableStateOf("") }
+    var isLoading by remember { mutableStateOf(true) }
     var showAllProducts by remember { mutableStateOf(false) }
 
     LaunchedEffect(businessId) {
+        isLoading = true
         allProducts = repository.getBusinessProducts(businessId)
         allServices = repository.getBusinessServices(businessId)
-        businessInfo = repository.getBusiness(businessId)
+        val fetched = repository.getBusiness(businessId)
             ?: repository.getMyBusinesses().firstOrNull { it.id == businessId }
+        businessInfo = fetched
+        shopPhone = fetched?.phone?.takeIf { it.isNotBlank() }
+            ?: repository.getBusinessPhone(businessId).orEmpty()
         repository.trackBusinessEvent(businessId, "VIEW")
+        isLoading = false
     }
 
     val displayedProducts = if (selectedProductId != null && !showAllProducts) {
@@ -102,18 +94,20 @@ fun ShopProductsScreen(
         allServices
     }
 
-    val shopName = businessInfo?.name ?: allProducts.firstOrNull()?.businessName ?: allServices.firstOrNull()?.businessName ?: "Vunjabei Store"
-    val shopAddress = businessInfo?.let { "${it.address}, ${it.city}" } ?: "Swahili Street, Kariakoo, Dar es Salaam"
+    val shopName = businessInfo?.name?.takeIf { it.isNotBlank() }
+        ?: allProducts.firstOrNull()?.businessName?.takeIf { it.isNotBlank() }
+        ?: allServices.firstOrNull()?.businessName?.takeIf { it.isNotBlank() }
+        ?: if (isLoading) "Loading shop..." else "Shop #$businessId"
+    val shopAddress = businessInfo?.let {
+        listOfNotNull(it.address.takeIf { a -> a.isNotBlank() }, it.city.takeIf { c -> c.isNotBlank() }).joinToString(", ")
+    }.orEmpty()
     val shopBuilding = businessInfo?.let {
-        listOfNotNull(it.buildingName, it.floor?.let { f -> "Floor $f" }, it.shopNumber?.let { s -> "Shop $s" }).joinToString(", ")
-    } ?: "Kariakoo Commercial Complex, Shop A-12"
-    val shopPhone = businessInfo?.phone ?: ""
-    val shopLat = businessInfo?.latitude ?: -6.8182
-    val shopLng = businessInfo?.longitude ?: 39.2778
+        listOfNotNull(it.buildingName?.takeIf { b -> b.isNotBlank() }, it.floor?.takeIf { f -> f.isNotBlank() }?.let { f -> "Floor $f" }, it.shopNumber?.takeIf { s -> s.isNotBlank() }?.let { s -> "Shop $s" }).joinToString(", ")
+    }.orEmpty()
     val rating = businessInfo?.rating ?: 0.0
     val reviewCount = businessInfo?.reviewCount ?: 0
     val isVerified = businessInfo?.verificationStatus == "VERIFIED"
-    val supportsDelivery = businessInfo?.supportsDelivery ?: true
+    val supportsDelivery = businessInfo?.supportsDelivery ?: false
     val supportsPickup = businessInfo?.supportsPickup ?: true
 
     BoxWithConstraints(
@@ -169,14 +163,19 @@ fun ShopProductsScreen(
                                 }
                             }
                         }
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(MtanavIcons.LocationOn, contentDescription = null, tint = SurfaceWhite.copy(alpha = 0.85f), modifier = Modifier.size(13.dp))
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text(
-                                text = "$shopAddress ($shopBuilding)",
-                                fontSize = 11.sp,
-                                color = SurfaceWhite.copy(alpha = 0.85f)
-                            )
+                        if (shopAddress.isNotBlank() || shopBuilding.isNotBlank()) {
+                            val locText = if (shopBuilding.isNotBlank() && shopAddress.isNotBlank()) {
+                                "$shopAddress ($shopBuilding)"
+                            } else shopAddress.ifBlank { shopBuilding }
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(MtanavIcons.LocationOn, contentDescription = null, tint = SurfaceWhite.copy(alpha = 0.85f), modifier = Modifier.size(13.dp))
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text(
+                                    text = locText,
+                                    fontSize = 11.sp,
+                                    color = SurfaceWhite.copy(alpha = 0.85f)
+                                )
+                            }
                         }
                     }
 
@@ -273,22 +272,23 @@ fun ShopProductsScreen(
                                 Text("SHOP INFORMATION", fontSize = 13.sp, fontWeight = FontWeight.Black, color = PrimaryDark, letterSpacing = 1.sp)
                                 Spacer(modifier = Modifier.height(12.dp))
 
-                                // Shop Front Photo Banner / Rounded Image
-                                val storefrontPhotoUrl = businessInfo?.logoUrl?.ifBlank { null }
-                                    ?: "https://images.unsplash.com/photo-1555396273-367ea4eb4db5?auto=format&fit=crop&w=600&q=80"
+                                // Shop Front Photo Banner (real image with object-cover, clean icon fallback if none)
+                                val storefrontPhotoUrl = businessInfo?.imageUrls?.firstOrNull { it.isNotBlank() }
+                                    ?: businessInfo?.logoUrl?.takeIf { it.isNotBlank() }
 
                                 Box(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .height(130.dp)
+                                        .height(140.dp)
                                         .clip(RoundedCornerShape(12.dp))
                                         .background(PrimaryLight),
                                     contentAlignment = Alignment.Center
                                 ) {
                                     tz.mtanav.ui.components.AppImage(
                                         imageUrl = storefrontPhotoUrl,
-                                        fallbackIcon = "",
+                                        fallbackIcon = "shop",
                                         categoryType = "BUSINESS",
+                                        contentDescription = shopName,
                                         modifier = Modifier.fillMaxSize()
                                     )
                                 }
@@ -386,8 +386,8 @@ fun ShopProductsScreen(
                                             if (shopPhone.isNotBlank()) {
                                                 coroutineScope.launch { repository.trackBusinessEvent(businessId, "WHATSAPP_LEAD") }
                                                 val activeItemName = displayedProducts.firstOrNull()?.productName
-                                                    ?: displayedServices.firstOrNull()?.serviceName ?: "products"
-                                                val msg = "Hello $shopName, I found your shop on MTANAV and would like to inquire about $activeItemName."
+                                                    ?: displayedServices.firstOrNull()?.serviceName
+                                                val msg = MtanavStrings.whatsappInquiryMessage(shopName, activeItemName, language)
                                                 locationNavigator.openWhatsApp(shopPhone, msg)
                                             }
                                         },
@@ -409,7 +409,14 @@ fun ShopProductsScreen(
                                     }
 
                                     Button(
-                                        onClick = { locationNavigator.launchGoogleMapsNavigation(shopLat, shopLng, shopName) },
+                                        onClick = {
+                                            locationNavigator.launchGoogleMapsNavigation(
+                                                latitude = businessInfo?.latitude,
+                                                longitude = businessInfo?.longitude,
+                                                businessName = shopName,
+                                                area = shopAddress
+                                            )
+                                        },
                                         colors = ButtonDefaults.buttonColors(containerColor = HighlightGold),
                                         shape = RoundedCornerShape(10.dp),
                                         modifier = Modifier.fillMaxWidth()
@@ -522,8 +529,8 @@ fun ShopProductsScreen(
                                     if (shopPhone.isNotBlank()) {
                                         coroutineScope.launch { repository.trackBusinessEvent(businessId, "WHATSAPP_LEAD") }
                                         val activeItemName = displayedProducts.firstOrNull()?.productName
-                                            ?: displayedServices.firstOrNull()?.serviceName ?: "products"
-                                        val msg = "Hello $shopName, I found your shop on MTANAV and would like to inquire about $activeItemName."
+                                            ?: displayedServices.firstOrNull()?.serviceName
+                                        val msg = MtanavStrings.whatsappInquiryMessage(shopName, activeItemName, language)
                                         locationNavigator.openWhatsApp(shopPhone, msg)
                                     }
                                 },
@@ -547,7 +554,14 @@ fun ShopProductsScreen(
 
                             // 3. NAVIGATE
                             Button(
-                                onClick = { locationNavigator.launchGoogleMapsNavigation(shopLat, shopLng, shopName) },
+                                onClick = {
+                                    locationNavigator.launchGoogleMapsNavigation(
+                                        latitude = businessInfo?.latitude,
+                                        longitude = businessInfo?.longitude,
+                                        businessName = shopName,
+                                        area = shopAddress
+                                    )
+                                },
                                 colors = ButtonDefaults.buttonColors(containerColor = HighlightGold),
                                 shape = RoundedCornerShape(8.dp),
                                 modifier = Modifier.weight(1f),
@@ -683,15 +697,15 @@ private fun ServiceCard(
                 }
             }
             Column(horizontalAlignment = Alignment.End) {
-                Text(formatTsh(service.price), fontSize = 15.sp, fontWeight = FontWeight.Black, color = Action)
+                Text(FormattingUtils.formatTsh(service.price), fontSize = 15.sp, fontWeight = FontWeight.Black, color = Action)
                 Spacer(modifier = Modifier.height(4.dp))
                 Button(
                     onClick = {
                         if (shopPhone.isNotBlank()) {
                             val msg = if (service.isNegotiable) {
-                                "Hello $shopName, I would like to make an offer for service: ${service.serviceName} (${formatTsh(service.price)}) via MTANAV."
+                                "Hello $shopName, I would like to make an offer for service: ${service.serviceName} (${FormattingUtils.formatTsh(service.price)}) via MTANAV."
                             } else {
-                                "Hello $shopName, I would like to book service: ${service.serviceName} (${formatTsh(service.price)}) via MTANAV."
+                                "Hello $shopName, I would like to book service: ${service.serviceName} (${FormattingUtils.formatTsh(service.price)}) via MTANAV."
                             }
                             locationNavigator.openWhatsApp(shopPhone, msg)
                         }
@@ -724,7 +738,9 @@ private fun ProductWholesaleCard(
     onProductSelected: (BusinessProductDto) -> Unit
 ) {
     val fallbackIcon = getProductFallbackIcon(product.productName)
-    val basePrice = product.price
+    val basePrice = product.salePrice?.takeIf { it > 0.0 && it < product.price } ?: product.price
+    val prodImageUrl = product.imageUrl?.takeIf { it.isNotBlank() }
+        ?: product.imageUrls.firstOrNull { it.isNotBlank() }
 
     Card(
         modifier = Modifier
@@ -745,9 +761,10 @@ private fun ProductWholesaleCard(
                 verticalAlignment = Alignment.Top
             ) {
                 AppThumbnail(
-                    imageUrl = product.imageUrl,
+                    imageUrl = prodImageUrl,
                     fallbackIcon = fallbackIcon,
                     categoryType = "PRODUCT",
+                    contentDescription = product.productName,
                     modifier = Modifier.size(if (isFeatured) 72.dp else 60.dp)
                 )
 
@@ -798,7 +815,7 @@ private fun ProductWholesaleCard(
                     ) {
                         Column {
                             Text(
-                                text = "From ${formatTsh(basePrice)}",
+                                text = "From ${FormattingUtils.formatTsh(basePrice)}",
                                 fontSize = 15.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = Action

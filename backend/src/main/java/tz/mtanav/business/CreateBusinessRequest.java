@@ -11,6 +11,10 @@ public class CreateBusinessRequest {
 
     private String description;
     private String phone;
+    private String whatsapp;
+    private String openingHours;
+    @com.fasterxml.jackson.annotation.JsonProperty("isPublished")
+    private Boolean isPublished;
     private String email;
     private boolean supportsDelivery = true;
     private boolean supportsPickup = true;

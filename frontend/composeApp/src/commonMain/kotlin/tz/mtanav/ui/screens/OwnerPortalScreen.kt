@@ -22,6 +22,7 @@ import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -31,13 +32,18 @@ import kotlinx.coroutines.launch
 import tz.mtanav.model.*
 import tz.mtanav.network.MtanavRepository
 import tz.mtanav.theme.*
+import tz.mtanav.ui.components.AnimatedScaleButton
+import tz.mtanav.ui.components.AnimatedScaleOutlinedButton
 import tz.mtanav.ui.components.AppImage
+import tz.mtanav.ui.components.CompactAnimatedTextField
+import tz.mtanav.ui.components.CompactCoverPhotoCard
 import tz.mtanav.ui.components.LanguageTogglePill
 import tz.mtanav.ui.components.MtanavIcons
 import tz.mtanav.ui.components.PhotoUploadField
 import tz.mtanav.ui.components.rememberPhotoPicker
 import tz.mtanav.ui.map.LocationNavigator
 import tz.mtanav.util.FormattingUtils
+import tz.mtanav.util.ProductSpecsHelper
 
 private val OwnerWhatsAppGreen = Color(0xFF25D366)
 
@@ -129,6 +135,8 @@ fun OwnerPortalScreen(
     // Storefront preview state
     var showStorefrontPreview by remember { mutableStateOf(false) }
     var previewViewportIsMobile by remember { mutableStateOf(false) }
+    var previewSelectedProduct by remember { mutableStateOf<BusinessProductDto?>(null) }
+    var isPublishingShop by remember { mutableStateOf(false) }
     var showMobileOverflowMenu by remember { mutableStateOf(false) }
 
     val coroutineScope = rememberCoroutineScope()
@@ -147,7 +155,7 @@ fun OwnerPortalScreen(
                     photoUsage = repository.getPhotoUsage(currentBiz.id)
                     orders = repository.getOwnerOrders(currentBiz.id)
                     bookings = repository.getOwnerBookings(currentBiz.id)
-                    products = repository.getBusinessProducts(currentBiz.id)
+                    products = repository.getBusinessProducts(currentBiz.id, includeDrafts = true)
                     services = repository.getBusinessServices(currentBiz.id)
                     conversations = repository.getConversations()
                     if (products.isEmpty() && services.isEmpty()) {
@@ -205,6 +213,7 @@ fun OwnerPortalScreen(
     fun triggerPreviewShop() {
         val biz = selectedBusiness
         if (biz != null) {
+            previewSelectedProduct = null
             showStorefrontPreview = true
         }
     }
@@ -257,27 +266,53 @@ fun OwnerPortalScreen(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Column {
+                            Column(modifier = Modifier.weight(1f)) {
                                 Text(
                                     text = ownerSectionLabel(activeSection, language),
                                     fontSize = 18.sp,
                                     fontWeight = FontWeight.Black,
                                     color = AuthPrimaryGreen
                                 )
-                                selectedBusiness?.name?.let {
-                                    Text(text = it, fontSize = 12.sp, color = TextSecondary)
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    selectedBusiness?.name?.let {
+                                        Text(text = it, fontSize = 12.sp, color = TextSecondary)
+                                    }
+                                    selectedBusiness?.let { biz ->
+                                        val isLive = biz.isPublished
+                                        Surface(
+                                            shape = RoundedCornerShape(999.dp),
+                                            color = if (isLive) SuccessGreen.copy(alpha = 0.14f) else Color(0xFFFEF3C7),
+                                            border = BorderStroke(1.dp, if (isLive) SuccessGreen.copy(alpha = 0.35f) else BrandGold)
+                                        ) {
+                                            Text(
+                                                text = if (isLive) {
+                                                    if (language == AppLanguage.SW) "HEWANI (LIVE)" else "LIVE"
+                                                } else {
+                                                    if (language == AppLanguage.SW) "RASIMU — Imefichwa" else "DRAFT — Hidden from map"
+                                                },
+                                                fontSize = 9.5.sp,
+                                                fontWeight = FontWeight.Black,
+                                                color = if (isLive) SuccessGreen else Color(0xFF92400E),
+                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                                            )
+                                        }
+                                    }
                                 }
                             }
 
                             Row(
                                 horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                verticalAlignment = Alignment.CenterVertically
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.padding(end = 48.dp)
                             ) {
-                                OutlinedButton(
+                                AnimatedScaleOutlinedButton(
                                     onClick = { triggerPreviewShop() },
                                     shape = RoundedCornerShape(10.dp),
-                                    border = BorderStroke(1.dp, AuthPrimaryGreen),
-                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
+                                    borderColor = AuthPrimaryGreen,
+                                    contentPadding = PaddingValues(horizontal = 13.dp, vertical = 8.dp)
                                 ) {
                                     Icon(
                                         imageVector = MtanavIcons.Storefront,
@@ -396,6 +431,19 @@ fun OwnerPortalScreen(
                                         modifier = Modifier.size(13.dp)
                                     )
                                 }
+                                selectedBusiness?.let { biz ->
+                                    if (!biz.isPublished) {
+                                        Surface(shape = RoundedCornerShape(999.dp), color = BrandGold) {
+                                            Text(
+                                                text = "DRAFT",
+                                                fontSize = 8.5.sp,
+                                                fontWeight = FontWeight.Black,
+                                                color = PrimaryDark,
+                                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp)
+                                            )
+                                        }
+                                    }
+                                }
                             }
                             Text(
                                 text = selectedBusiness?.name ?: ownerSectionLabel(activeSection, language),
@@ -409,8 +457,31 @@ fun OwnerPortalScreen(
 
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            modifier = Modifier.padding(end = 6.dp)
                         ) {
+                            Surface(
+                                shape = RoundedCornerShape(8.dp),
+                                color = SurfaceWhite.copy(alpha = 0.16f),
+                                border = BorderStroke(1.dp, HighlightGold.copy(alpha = 0.8f)),
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .clickable { triggerPreviewShop() }
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp)
+                                ) {
+                                    Icon(MtanavIcons.Storefront, contentDescription = null, tint = HighlightGold, modifier = Modifier.size(13.dp))
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Text(
+                                        text = if (language == AppLanguage.SW) "Hakiki" else "Preview",
+                                        fontSize = 10.5.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = SurfaceWhite
+                                    )
+                                }
+                            }
                             Box {
                                 IconButton(
                                     onClick = { showMobileOverflowMenu = true },
@@ -487,16 +558,6 @@ fun OwnerPortalScreen(
                                             showMobileOverflowMenu = false
                                             activeSection = OwnerSection.GrowAndJobs
                                             message = null
-                                        }
-                                    )
-                                    DropdownMenuItem(
-                                        text = { Text(MtanavStrings.previewShop(language)) },
-                                        leadingIcon = {
-                                            Icon(MtanavIcons.Storefront, contentDescription = null, tint = AuthPrimaryGreen, modifier = Modifier.size(18.dp))
-                                        },
-                                        onClick = {
-                                            showMobileOverflowMenu = false
-                                            triggerPreviewShop()
                                         }
                                     )
                                     HorizontalDivider(color = Border)
@@ -609,99 +670,216 @@ fun OwnerPortalScreen(
             }
         }
 
-        // FULL CUSTOMER STOREFRONT PREVIEW MODAL
+        // FULL-SCREEN CUSTOMER PREVIEW MODE WITH STICKY GOLD BANNER
         if (showStorefrontPreview && selectedBusiness != null) {
-            Box(
+            val previewBiz = selectedBusiness!!
+            BoxWithConstraints(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(Color.Black.copy(alpha = 0.7f))
-                    .zIndex(100f),
-                contentAlignment = Alignment.Center
+                    .background(Color(0xFF0F1F1A))
+                    .zIndex(100f)
             ) {
-                Surface(
-                    modifier = Modifier
-                        .fillMaxSize(if (previewViewportIsMobile) 0.90f else 0.96f)
-                        .widthIn(max = if (previewViewportIsMobile) 440.dp else 1250.dp)
-                        .clip(RoundedCornerShape(16.dp)),
-                    color = SurfaceWhite,
-                    shadowElevation = 12.dp
-                ) {
-                    Column(modifier = Modifier.fillMaxSize()) {
-                        Surface(color = AuthPrimaryGreen, modifier = Modifier.fillMaxWidth()) {
+                val canToggleViewport = maxWidth >= 700.dp
+                Column(modifier = Modifier.fillMaxSize()) {
+                    // Sticky Gold Preview Banner
+                    Surface(
+                        color = BrandGold,
+                        shadowElevation = 6.dp,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 10.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
                             Row(
-                                modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
+                                modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                                     modifier = Modifier.weight(1f)
                                 ) {
-                                    Icon(MtanavIcons.Storefront, contentDescription = null, tint = HighlightGold, modifier = Modifier.size(18.dp))
-                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Surface(
+                                        shape = RoundedCornerShape(6.dp),
+                                        color = PrimaryDark
+                                    ) {
+                                        Icon(
+                                            imageVector = MtanavIcons.Storefront,
+                                            contentDescription = null,
+                                            tint = BrandGold,
+                                            modifier = Modifier.padding(5.dp).size(15.dp)
+                                        )
+                                    }
                                     Text(
-                                        text = "${MtanavStrings.previewShop(language)} • ${selectedBusiness?.name ?: ""}",
-                                        color = SurfaceWhite,
-                                        fontWeight = FontWeight.Bold,
-                                        fontSize = 13.sp,
-                                        maxLines = 1,
+                                        text = "PREVIEW MODE — This is how customers see your shop",
+                                        color = PrimaryDark,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        fontSize = if (canToggleViewport) 13.sp else 11.5.sp,
+                                        maxLines = 2,
                                         overflow = TextOverflow.Ellipsis
                                     )
                                 }
 
-                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    if (onOpenPublicShop != null) {
-                                        val bizId = selectedBusiness?.id
-                                        if (bizId != null) {
-                                            OutlinedButton(
-                                                onClick = {
-                                                    showStorefrontPreview = false
-                                                    onOpenPublicShop(bizId)
-                                                },
-                                                border = BorderStroke(1.dp, HighlightGold),
-                                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                                                shape = RoundedCornerShape(6.dp)
-                                            ) {
-                                                Text(
-                                                    text = if (language == AppLanguage.SW) "Fungua Ukurasa" else "Open Page",
-                                                    color = HighlightGold,
-                                                    fontSize = 11.sp,
-                                                    fontWeight = FontWeight.Bold
-                                                )
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    // Mobile | Desktop Segmented Viewport Toggle
+                                    if (canToggleViewport) {
+                                        Surface(
+                                            shape = RoundedCornerShape(10.dp),
+                                            color = PrimaryDark.copy(alpha = 0.14f),
+                                            border = BorderStroke(1.dp, PrimaryDark.copy(alpha = 0.35f))
+                                        ) {
+                                            Row(modifier = Modifier.padding(2.dp)) {
+                                                listOf(true to "Mobile", false to "Desktop").forEach { (isMob, label) ->
+                                                    val active = previewViewportIsMobile == isMob
+                                                    Surface(
+                                                        shape = RoundedCornerShape(8.dp),
+                                                        color = if (active) PrimaryDark else Color.Transparent,
+                                                        modifier = Modifier
+                                                            .clip(RoundedCornerShape(8.dp))
+                                                            .clickable { previewViewportIsMobile = isMob }
+                                                    ) {
+                                                        Row(
+                                                            verticalAlignment = Alignment.CenterVertically,
+                                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                                                        ) {
+                                                            Icon(
+                                                                imageVector = if (isMob) MtanavIcons.SmartphoneOutline else MtanavIcons.DesktopOutline,
+                                                                contentDescription = null,
+                                                                tint = if (active) BrandGold else PrimaryDark,
+                                                                modifier = Modifier.size(13.dp)
+                                                            )
+                                                            Spacer(modifier = Modifier.width(4.dp))
+                                                            Text(
+                                                                text = label,
+                                                                fontSize = 11.5.sp,
+                                                                fontWeight = FontWeight.Bold,
+                                                                color = if (active) Color.White else PrimaryDark
+                                                            )
+                                                        }
+                                                    }
+                                                }
                                             }
                                         }
                                     }
-                                    if (isDesktop) {
-                                        Button(
-                                            onClick = { previewViewportIsMobile = !previewViewportIsMobile },
-                                            colors = ButtonDefaults.buttonColors(containerColor = if (previewViewportIsMobile) ActionTeal else PrimaryBlue),
-                                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                                            shape = RoundedCornerShape(6.dp)
-                                        ) {
-                                            Text(if (previewViewportIsMobile) "Mobile" else "Desktop", fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                                        }
+
+                                    // ← Back to Edit
+                                    AnimatedScaleOutlinedButton(
+                                        onClick = {
+                                            previewSelectedProduct = null
+                                            showStorefrontPreview = false
+                                        },
+                                        borderColor = PrimaryDark,
+                                        containerColor = Color.White,
+                                        shape = RoundedCornerShape(9.dp),
+                                        contentPadding = PaddingValues(horizontal = 11.dp, vertical = 5.dp),
+                                        modifier = Modifier.height(34.dp)
+                                    ) {
+                                        Text(
+                                            text = "← Back to Edit",
+                                            fontSize = 11.5.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = PrimaryDark
+                                        )
                                     }
 
-                                    Button(
-                                        onClick = { showStorefrontPreview = false },
-                                        colors = ButtonDefaults.buttonColors(containerColor = ErrorRed),
-                                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                                        shape = RoundedCornerShape(6.dp)
-                                    ) {
-                                        Text(if (language == AppLanguage.SW) "Funga" else "Close", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                    // Publish Shop (shown when shop is currently in Draft)
+                                    if (!previewBiz.isPublished) {
+                                        AnimatedScaleButton(
+                                            onClick = {
+                                                if (!isPublishingShop) {
+                                                    isPublishingShop = true
+                                                    coroutineScope.launch {
+                                                        try {
+                                                            val published = repository.setBusinessPublished(previewBiz.id, previewBiz, true)
+                                                            selectedBusiness = published
+                                                            message = if (language == AppLanguage.SW) {
+                                                                "Duka lako sasa lipo hewani kwenye ramani ya MTANAV!"
+                                                            } else {
+                                                                "Your shop is now published and live on the MTANAV map!"
+                                                            }
+                                                            loadOwnerData()
+                                                        } catch (_: Throwable) {
+                                                            errorMessage = "Could not publish shop right now."
+                                                        } finally {
+                                                            isPublishingShop = false
+                                                        }
+                                                    }
+                                                }
+                                            },
+                                            enabled = !isPublishingShop,
+                                            containerColor = AuthPrimaryGreen,
+                                            shape = RoundedCornerShape(9.dp),
+                                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 5.dp),
+                                            modifier = Modifier.height(34.dp)
+                                        ) {
+                                            Text(
+                                                text = if (isPublishingShop) "Publishing..." else "Publish Shop",
+                                                fontSize = 11.5.sp,
+                                                fontWeight = FontWeight.Black,
+                                                color = Color.White
+                                            )
+                                        }
                                     }
                                 }
                             }
                         }
+                    }
 
-                        Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
-                            selectedBusiness?.let { b ->
+                    // Storefront Preview Stage
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth()
+                            .padding(
+                                horizontal = if (previewViewportIsMobile && canToggleViewport) 16.dp else 0.dp,
+                                vertical = if (previewViewportIsMobile && canToggleViewport) 16.dp else 0.dp
+                            ),
+                        contentAlignment = Alignment.TopCenter
+                    ) {
+                        val useMobileFrame = previewViewportIsMobile && canToggleViewport
+                        Surface(
+                            modifier = if (useMobileFrame) {
+                                Modifier.width(390.dp).fillMaxHeight()
+                            } else {
+                                Modifier.fillMaxSize()
+                            },
+                            shape = RoundedCornerShape(if (useMobileFrame) 24.dp else 0.dp),
+                            border = if (useMobileFrame) BorderStroke(4.dp, Color(0xFF2B3D36)) else null,
+                            shadowElevation = if (useMobileFrame) 18.dp else 0.dp,
+                            color = AppBackground
+                        ) {
+                            val activePreviewProd = previewSelectedProduct
+                            if (activePreviewProd != null) {
+                                ProductDetailsScreen(
+                                    product = activePreviewProd,
+                                    locationNavigator = locationNavigator,
+                                    repository = repository,
+                                    onBackClicked = { previewSelectedProduct = null },
+                                    onAddToCartClicked = {
+                                        message = "Preview mode: customers can add ${activePreviewProd.productName} to cart here."
+                                    },
+                                    onMessageShopClicked = { _, _ -> }
+                                )
+                            } else {
                                 ShopProductsScreen(
-                                    businessId = b.id,
+                                    businessId = previewBiz.id,
                                     repository = repository,
                                     locationNavigator = locationNavigator,
-                                    onBackClicked = { showStorefrontPreview = false },
-                                    onProductSelected = {}
+                                    isOwnerPreview = true,
+                                    onBackClicked = {
+                                        previewSelectedProduct = null
+                                        showStorefrontPreview = false
+                                    },
+                                    onProductSelected = { clickedProd ->
+                                        previewSelectedProduct = clickedProd
+                                    }
                                 )
                             }
                         }
@@ -1275,22 +1453,6 @@ private fun OwnerHomeDashboardContent(
                                     overflow = TextOverflow.Ellipsis
                                 )
                             }
-
-                            OutlinedButton(
-                                onClick = onPreviewShop,
-                                border = BorderStroke(1.dp, AuthPrimaryGreen),
-                                shape = RoundedCornerShape(10.dp),
-                                modifier = Modifier.height(46.dp)
-                            ) {
-                                Icon(MtanavIcons.Storefront, contentDescription = null, tint = AuthPrimaryGreen, modifier = Modifier.size(16.dp))
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(
-                                    text = MtanavStrings.previewShop(language),
-                                    fontSize = 12.5.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = AuthPrimaryGreen
-                                )
-                            }
                         }
                     } else {
                         Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
@@ -1309,44 +1471,23 @@ private fun OwnerHomeDashboardContent(
                                 )
                             }
 
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                                Button(
-                                    onClick = onShareShopWhatsApp,
-                                    colors = ButtonDefaults.buttonColors(containerColor = OwnerWhatsAppGreen),
-                                    shape = RoundedCornerShape(10.dp),
-                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
-                                    modifier = Modifier.weight(1.35f).height(44.dp)
-                                ) {
-                                    Icon(MtanavIcons.Share, contentDescription = null, tint = SurfaceWhite, modifier = Modifier.size(15.dp))
-                                    Spacer(modifier = Modifier.width(5.dp))
-                                    Text(
-                                        text = MtanavStrings.shareShopOnWhatsApp(language),
-                                        fontSize = 12.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = SurfaceWhite,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
-
-                                OutlinedButton(
-                                    onClick = onPreviewShop,
-                                    border = BorderStroke(1.dp, AuthPrimaryGreen),
-                                    shape = RoundedCornerShape(10.dp),
-                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
-                                    modifier = Modifier.weight(0.95f).height(44.dp)
-                                ) {
-                                    Icon(MtanavIcons.Storefront, contentDescription = null, tint = AuthPrimaryGreen, modifier = Modifier.size(15.dp))
-                                    Spacer(modifier = Modifier.width(4.dp))
-                                    Text(
-                                        text = MtanavStrings.previewShop(language),
-                                        fontSize = 12.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = AuthPrimaryGreen,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
+                            Button(
+                                onClick = onShareShopWhatsApp,
+                                colors = ButtonDefaults.buttonColors(containerColor = OwnerWhatsAppGreen),
+                                shape = RoundedCornerShape(10.dp),
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+                                modifier = Modifier.fillMaxWidth().height(44.dp)
+                            ) {
+                                Icon(MtanavIcons.Share, contentDescription = null, tint = SurfaceWhite, modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = MtanavStrings.shareShopOnWhatsApp(language),
+                                    fontSize = 12.5.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = SurfaceWhite,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
                             }
                         }
                     }
@@ -1767,6 +1908,13 @@ private fun OwnerProductsAndServicesContent(
     var selectedCategory by remember { mutableStateOf(MtanavTaxonomy.BroadProductCategories.first().nameEn) }
     var categoryMenuExpanded by remember { mutableStateOf(false) }
 
+    // Smart Key Specs (Optional)
+    var conditionSpec by remember { mutableStateOf("New") }
+    var specField1 by remember { mutableStateOf("") }
+    var specField2 by remember { mutableStateOf("") }
+    var specField3 by remember { mutableStateOf("") }
+    var customSpecs by remember { mutableStateOf<List<Pair<String, String>>>(emptyList()) }
+
     // Collapsible More Details (Optional)
     var showMoreDetails by remember { mutableStateOf(false) }
     var stockQtyInput by remember { mutableStateOf("50") }
@@ -1784,6 +1932,26 @@ private fun OwnerProductsAndServicesContent(
         } catch (_: Throwable) {}
     }
 
+    fun categorySpecSchema(cat: String): List<Pair<String, String>> {
+        val lower = cat.lowercase()
+        return when {
+            lower.contains("electronic") || lower.contains("phone") || lower.contains("mobile") || lower.contains("tech") || lower.contains("computer") -> listOf(
+                "Storage" to "e.g. 512GB SSD",
+                "RAM" to "e.g. 16GB",
+                "Warranty" to "e.g. 1 Year"
+            )
+            lower.contains("fashion") || lower.contains("shoe") || lower.contains("apparel") || lower.contains("cloth") || lower.contains("beauty") -> listOf(
+                "Size" to "e.g. 40–44",
+                "Color" to "e.g. Black",
+                "Material" to "e.g. Genuine Leather"
+            )
+            else -> listOf(
+                "Brand" to "e.g. Bosch / Samsung",
+                "Size / Weight" to "e.g. 5kg / 12mm"
+            )
+        }
+    }
+
     fun resetAndOpenCreateModal() {
         editingProductId = null
         editingServiceId = null
@@ -1794,6 +1962,11 @@ private fun OwnerProductsAndServicesContent(
         priceInput = ""
         negotiableInput = defaultNegotiableSetting
         selectedCategory = MtanavTaxonomy.BroadProductCategories.first().nameEn
+        conditionSpec = "New"
+        specField1 = ""
+        specField2 = ""
+        specField3 = ""
+        customSpecs = emptyList()
         showMoreDetails = false
         stockQtyInput = "50"
         durationMinutesInput = "60"
@@ -1812,7 +1985,17 @@ private fun OwnerProductsAndServicesContent(
         nameInput = p.productName
         priceInput = p.price.toLong().toString()
         negotiableInput = p.isNegotiable
-        selectedCategory = p.category?.takeIf { it.isNotBlank() } ?: MtanavTaxonomy.BroadProductCategories.first().nameEn
+        val cat = p.category?.takeIf { it.isNotBlank() } ?: MtanavTaxonomy.BroadProductCategories.first().nameEn
+        selectedCategory = cat
+        conditionSpec = p.condition ?: ""
+        val schemaKeys = categorySpecSchema(cat).map { it.first }
+        specField1 = schemaKeys.getOrNull(0)?.let { k -> p.specs.firstOrNull { it.key.equals(k, true) }?.value }.orEmpty()
+        specField2 = schemaKeys.getOrNull(1)?.let { k -> p.specs.firstOrNull { it.key.equals(k, true) }?.value }.orEmpty()
+        specField3 = schemaKeys.getOrNull(2)?.let { k -> p.specs.firstOrNull { it.key.equals(k, true) }?.value }.orEmpty()
+        val matchedKeys = schemaKeys.map { it.lowercase() }.toSet()
+        customSpecs = p.specs
+            .filter { it.key.lowercase() !in matchedKeys && !it.key.equals("Condition", true) }
+            .map { it.key to it.value }
         showMoreDetails = false
         stockQtyInput = p.availableQuantity.toString()
         descInput = p.productDescription ?: ""
@@ -1831,6 +2014,11 @@ private fun OwnerProductsAndServicesContent(
         priceInput = s.price.toLong().toString()
         negotiableInput = s.isNegotiable
         selectedCategory = s.category?.takeIf { it.isNotBlank() } ?: MtanavTaxonomy.BroadServiceCategories.first().nameEn
+        conditionSpec = ""
+        specField1 = ""
+        specField2 = ""
+        specField3 = ""
+        customSpecs = emptyList()
         showMoreDetails = false
         durationMinutesInput = s.durationMinutes.toString()
         descInput = s.serviceDescription ?: ""
@@ -1844,8 +2032,11 @@ private fun OwnerProductsAndServicesContent(
         }
     }
 
+    val draftProductsCount = products.count { !it.isPublished }
+
     val filteredProducts = when (selectedFilter) {
         "PRODUCTS" -> products
+        "DRAFTS" -> products.filter { !it.isPublished }
         "LOW_STOCK" -> products.filter { it.availableQuantity in 1..5 && it.availabilityStatus != "OUT_OF_STOCK" }
         "OUT_OF_STOCK" -> products.filter { it.availableQuantity <= 0 || it.availabilityStatus == "OUT_OF_STOCK" }
         "SERVICES" -> emptyList()
@@ -1854,7 +2045,7 @@ private fun OwnerProductsAndServicesContent(
 
     val filteredServices = when (selectedFilter) {
         "SERVICES" -> services
-        "PRODUCTS", "LOW_STOCK", "OUT_OF_STOCK" -> emptyList()
+        "PRODUCTS", "DRAFTS", "LOW_STOCK", "OUT_OF_STOCK" -> emptyList()
         else -> services
     }
 
@@ -1904,13 +2095,16 @@ private fun OwnerProductsAndServicesContent(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
         ) {
-            listOf(
-                "ALL" to (if (language == AppLanguage.SW) "Zote (${products.size + services.size})" else "All (${products.size + services.size})"),
-                "PRODUCTS" to (if (language == AppLanguage.SW) "Bidhaa (${products.size})" else "Products (${products.size})"),
-                "SERVICES" to (if (language == AppLanguage.SW) "Huduma (${services.size})" else "Services (${services.size})"),
-                "LOW_STOCK" to (if (language == AppLanguage.SW) "Stoo Ndogo (${products.count { it.availableQuantity in 1..5 }})" else "Low Stock (${products.count { it.availableQuantity in 1..5 }})"),
-                "OUT_OF_STOCK" to (if (language == AppLanguage.SW) "Zimeisha (${products.count { it.availableQuantity <= 0 }})" else "Out of Stock (${products.count { it.availableQuantity <= 0 }})")
-            ).forEach { (tabKey, tabLabel) ->
+            buildList {
+                add("ALL" to (if (language == AppLanguage.SW) "Zote (${products.size + services.size})" else "All (${products.size + services.size})"))
+                add("PRODUCTS" to (if (language == AppLanguage.SW) "Bidhaa (${products.size})" else "Products (${products.size})"))
+                add("SERVICES" to (if (language == AppLanguage.SW) "Huduma (${services.size})" else "Services (${services.size})"))
+                if (draftProductsCount > 0) {
+                    add("DRAFTS" to (if (language == AppLanguage.SW) "Rasimu ($draftProductsCount)" else "Drafts ($draftProductsCount)"))
+                }
+                add("LOW_STOCK" to (if (language == AppLanguage.SW) "Stoo Ndogo (${products.count { it.availableQuantity in 1..5 }})" else "Low Stock (${products.count { it.availableQuantity in 1..5 }})"))
+                add("OUT_OF_STOCK" to (if (language == AppLanguage.SW) "Zimeisha (${products.count { it.availableQuantity <= 0 }})" else "Out of Stock (${products.count { it.availableQuantity <= 0 }})"))
+            }.forEach { (tabKey, tabLabel) ->
                 val isSelected = selectedFilter == tabKey
                 Surface(
                     shape = RoundedCornerShape(999.dp),
@@ -2008,8 +2202,32 @@ private fun OwnerProductsAndServicesContent(
                                 modifier = Modifier.size(56.dp),
                                 shape = RoundedCornerShape(10.dp)
                             )
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(p.productName, fontWeight = FontWeight.Bold, fontSize = 15.sp, color = TextPrimary)
+                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Text(
+                                        text = p.productName,
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 15.sp,
+                                        color = TextPrimary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f, fill = false)
+                                    )
+                                    if (!p.isPublished) {
+                                        Surface(shape = RoundedCornerShape(5.dp), color = BrandGold) {
+                                            Text(
+                                                text = "DRAFT",
+                                                fontSize = 9.sp,
+                                                fontWeight = FontWeight.Black,
+                                                color = PrimaryDark,
+                                                modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp)
+                                            )
+                                        }
+                                    }
+                                }
                                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                                     Text(
                                         text = FormattingUtils.formatTsh(p.price),
@@ -2029,8 +2247,25 @@ private fun OwnerProductsAndServicesContent(
                                         }
                                     }
                                 }
-                                p.category?.takeIf { it.isNotBlank() }?.let { cat ->
-                                    Text(cat, fontSize = 11.5.sp, color = TextSecondary)
+                                val previewChips = remember(p) { ProductSpecsHelper.cardSpecChips(p, maxChips = 3) }
+                                if (previewChips.isNotEmpty()) {
+                                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                        previewChips.forEach { chip ->
+                                            Surface(shape = RoundedCornerShape(5.dp), color = Color(0xFFEEF5F2)) {
+                                                Text(
+                                                    text = chip,
+                                                    fontSize = 9.5.sp,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    color = AuthPrimaryGreen,
+                                                    modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp)
+                                                )
+                                            }
+                                        }
+                                    }
+                                } else {
+                                    p.category?.takeIf { it.isNotBlank() }?.let { cat ->
+                                        Text(cat, fontSize = 11.5.sp, color = TextSecondary)
+                                    }
                                 }
                             }
                             Surface(shape = RoundedCornerShape(6.dp), color = statusColor.copy(alpha = 0.14f)) {
@@ -2049,6 +2284,47 @@ private fun OwnerProductsAndServicesContent(
                             horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.End),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
+                            OutlinedButton(
+                                onClick = {
+                                    coroutineScope.launch {
+                                        val nextPublished = !p.isPublished
+                                        repository.updateProduct(
+                                            productId = p.id,
+                                            name = p.productName,
+                                            description = p.productDescription ?: "",
+                                            price = p.price,
+                                            stock = p.availableQuantity,
+                                            variants = p.variants,
+                                            isNegotiable = p.isNegotiable,
+                                            imageUrl = p.imageUrl,
+                                            businessId = business?.id ?: p.businessId,
+                                            category = p.category,
+                                            deliveryFee = p.deliveryFee,
+                                            isPublished = nextPublished,
+                                            condition = p.condition,
+                                            specs = p.specs
+                                        )
+                                        onMessageChanged(
+                                            if (nextPublished) "\"${p.productName}\" is now live!"
+                                            else "\"${p.productName}\" moved to Draft."
+                                        )
+                                        onRefreshData()
+                                    }
+                                },
+                                border = BorderStroke(1.dp, if (p.isPublished) Border else BrandGold),
+                                shape = RoundedCornerShape(8.dp),
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                                modifier = Modifier.height(32.dp)
+                            ) {
+                                Text(
+                                    text = if (p.isPublished) (if (language == AppLanguage.SW) "Weka Rasimu" else "Unpublish")
+                                    else (if (language == AppLanguage.SW) "Chapisha" else "Publish"),
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (p.isPublished) TextSecondary else AuthPrimaryGreen
+                                )
+                            }
+
                             if (p.isNegotiable) {
                                 Button(
                                     onClick = {
@@ -2505,6 +2781,149 @@ private fun OwnerProductsAndServicesContent(
                             }
                         }
 
+                        // Smart Category-Aware "Key Specs (Optional)" section (Products only)
+                        if (listingType == "PRODUCT") {
+                            val schema = categorySpecSchema(selectedCategory)
+                            val showConditionChips = !selectedCategory.lowercase().let {
+                                it.contains("fashion") || it.contains("shoe") || it.contains("apparel") || it.contains("cloth") || it.contains("beauty")
+                            }
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = Color(0xFFF9FAFB),
+                                border = BorderStroke(1.dp, Border),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Column(
+                                    modifier = Modifier.fillMaxWidth().padding(12.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = if (language == AppLanguage.SW) "Sifa Muhimu (Si Lazima)" else "Key Specs (Optional)",
+                                            fontSize = 12.5.sp,
+                                            fontWeight = FontWeight.Black,
+                                            color = AuthPrimaryGreen
+                                        )
+                                        Text(
+                                            text = selectedCategory.substringBefore("&").trim(),
+                                            fontSize = 10.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = Color(0xFF92400E)
+                                        )
+                                    }
+
+                                    if (showConditionChips) {
+                                        Row(
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Text(
+                                                text = if (language == AppLanguage.SW) "Hali:" else "Condition:",
+                                                fontSize = 11.5.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = TextSecondary
+                                            )
+                                            listOf("New", "Used").forEach { cond ->
+                                                val active = conditionSpec.equals(cond, ignoreCase = true)
+                                                Surface(
+                                                    shape = RoundedCornerShape(999.dp),
+                                                    color = if (active) AuthPrimaryGreen else Color.White,
+                                                    border = if (!active) BorderStroke(1.dp, Border) else null,
+                                                    modifier = Modifier
+                                                        .clip(RoundedCornerShape(999.dp))
+                                                        .clickable { conditionSpec = if (active) "" else cond }
+                                                ) {
+                                                    Text(
+                                                        text = cond,
+                                                        fontSize = 11.sp,
+                                                        fontWeight = FontWeight.Bold,
+                                                        color = if (active) Color.White else TextPrimary,
+                                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+
+                                    schema.forEachIndexed { idx, (label, placeholder) ->
+                                        val currentVal = when (idx) {
+                                            0 -> specField1
+                                            1 -> specField2
+                                            else -> specField3
+                                        }
+                                        OutlinedTextField(
+                                            value = currentVal,
+                                            onValueChange = { next ->
+                                                when (idx) {
+                                                    0 -> specField1 = next
+                                                    1 -> specField2 = next
+                                                    else -> specField3 = next
+                                                }
+                                            },
+                                            label = { Text(label, fontSize = 12.sp) },
+                                            placeholder = { Text(placeholder, fontSize = 12.sp) },
+                                            singleLine = true,
+                                            modifier = Modifier.fillMaxWidth()
+                                        )
+                                    }
+
+                                    customSpecs.forEachIndexed { idx, pair ->
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            OutlinedTextField(
+                                                value = pair.first,
+                                                onValueChange = { k ->
+                                                    customSpecs = customSpecs.toMutableList().also { it[idx] = k to pair.second }
+                                                },
+                                                label = { Text("Spec", fontSize = 11.sp) },
+                                                singleLine = true,
+                                                modifier = Modifier.weight(0.45f)
+                                            )
+                                            OutlinedTextField(
+                                                value = pair.second,
+                                                onValueChange = { v ->
+                                                    customSpecs = customSpecs.toMutableList().also { it[idx] = pair.first to v }
+                                                },
+                                                label = { Text("Value", fontSize = 11.sp) },
+                                                singleLine = true,
+                                                modifier = Modifier.weight(0.55f)
+                                            )
+                                            IconButton(
+                                                onClick = { customSpecs = customSpecs.toMutableList().also { it.removeAt(idx) } },
+                                                modifier = Modifier.size(30.dp)
+                                            ) {
+                                                Icon(MtanavIcons.Close, contentDescription = "Remove spec", tint = ErrorRed, modifier = Modifier.size(16.dp))
+                                            }
+                                        }
+                                    }
+
+                                    OutlinedButton(
+                                        onClick = { customSpecs = customSpecs + ("" to "") },
+                                        border = BorderStroke(1.dp, AuthPrimaryGreen.copy(alpha = 0.6f)),
+                                        shape = RoundedCornerShape(8.dp),
+                                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                                        modifier = Modifier.height(34.dp)
+                                    ) {
+                                        Icon(MtanavIcons.Add, contentDescription = null, tint = AuthPrimaryGreen, modifier = Modifier.size(14.dp))
+                                        Spacer(modifier = Modifier.width(4.dp))
+                                        Text(
+                                            text = if (language == AppLanguage.SW) "+ Ongeza Sifa Nyingine" else "+ Add Custom Spec",
+                                            fontSize = 11.5.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = AuthPrimaryGreen
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
                         // Collapsible "More Details (Optional)" toggle
                         Surface(
                             shape = RoundedCornerShape(10.dp),
@@ -2580,19 +2999,23 @@ private fun OwnerProductsAndServicesContent(
                     }
                 },
                 confirmButton = {
-                    Button(
-                        onClick = {
-                            val trimmedName = nameInput.trim()
-                            val parsedPrice = priceInput.replace(",", "").toDoubleOrNull()
-                            if (trimmedName.isBlank()) {
-                                formError = if (language == AppLanguage.SW) "Tafadhali weka jina." else "Please enter a name."
-                                return@Button
+                    val saveItem: (Boolean) -> Unit = { publishNow ->
+                        val trimmedName = nameInput.trim()
+                        val parsedPrice = priceInput.replace(",", "").toDoubleOrNull()
+                        if (trimmedName.isBlank()) {
+                            formError = if (language == AppLanguage.SW) "Tafadhali weka jina." else "Please enter a name."
+                        } else if (parsedPrice == null || parsedPrice <= 0.0) {
+                            formError = if (language == AppLanguage.SW) "Tafadhali weka bei sahihi (TSh)." else "Please enter a valid price (TSh)."
+                        } else {
+                            val schema = categorySpecSchema(selectedCategory)
+                            val assembledSpecs = buildList {
+                                schema.getOrNull(0)?.first?.let { k -> if (specField1.isNotBlank()) add(ProductSpecDto(k, specField1.trim())) }
+                                schema.getOrNull(1)?.first?.let { k -> if (specField2.isNotBlank()) add(ProductSpecDto(k, specField2.trim())) }
+                                schema.getOrNull(2)?.first?.let { k -> if (specField3.isNotBlank()) add(ProductSpecDto(k, specField3.trim())) }
+                                customSpecs.forEach { (k, v) ->
+                                    if (k.isNotBlank() && v.isNotBlank()) add(ProductSpecDto(k.trim(), v.trim()))
+                                }
                             }
-                            if (parsedPrice == null || parsedPrice <= 0.0) {
-                                formError = if (language == AppLanguage.SW) "Tafadhali weka bei sahihi (TSh)." else "Please enter a valid price (TSh)."
-                                return@Button
-                            }
-
                             coroutineScope.launch {
                                 business?.let { b ->
                                     if (listingType == "PRODUCT") {
@@ -2609,7 +3032,10 @@ private fun OwnerProductsAndServicesContent(
                                                 imageUrl = photoDataUrl,
                                                 businessId = b.id,
                                                 category = selectedCategory,
-                                                deliveryFee = deliveryFeeInput.replace(",", "").toDoubleOrNull()
+                                                deliveryFee = deliveryFeeInput.replace(",", "").toDoubleOrNull(),
+                                                isPublished = publishNow,
+                                                condition = conditionSpec.ifBlank { null },
+                                                specs = assembledSpecs
                                             )
                                         } else {
                                             repository.createProduct(
@@ -2623,7 +3049,10 @@ private fun OwnerProductsAndServicesContent(
                                                 isNegotiable = negotiableInput,
                                                 imageUrl = photoDataUrl,
                                                 category = selectedCategory,
-                                                deliveryFee = deliveryFeeInput.replace(",", "").toDoubleOrNull()
+                                                deliveryFee = deliveryFeeInput.replace(",", "").toDoubleOrNull(),
+                                                isPublished = publishNow,
+                                                condition = conditionSpec.ifBlank { null },
+                                                specs = assembledSpecs
                                             )
                                         }
                                     } else {
@@ -2661,23 +3090,43 @@ private fun OwnerProductsAndServicesContent(
                                     editingProductId = null
                                     editingServiceId = null
                                     onMessageChanged(
-                                        if (wasEdit) {
-                                            if (language == AppLanguage.SW) "\"$trimmedName\" imesasishwa!" else "\"$trimmedName\" updated!"
-                                        } else {
-                                            if (language == AppLanguage.SW) "\"$trimmedName\" imeongezwa dukani!" else "\"$trimmedName\" added to your shop!"
+                                        when {
+                                            !publishNow -> if (language == AppLanguage.SW) "\"$trimmedName\" imehifadhiwa kama rasimu!" else "\"$trimmedName\" saved as draft!"
+                                            wasEdit -> if (language == AppLanguage.SW) "\"$trimmedName\" imesasishwa!" else "\"$trimmedName\" updated!"
+                                            else -> if (language == AppLanguage.SW) "\"$trimmedName\" imeongezwa dukani!" else "\"$trimmedName\" published to your shop!"
                                         }
                                     )
                                     onRefreshData()
                                 }
                             }
-                        },
-                        colors = ButtonDefaults.buttonColors(containerColor = AuthPrimaryGreen),
-                        shape = RoundedCornerShape(10.dp)
-                    ) {
-                        Text(
-                            text = if (language == AppLanguage.SW) "Hifadhi" else "Save & Publish",
-                            fontWeight = FontWeight.Bold
-                        )
+                        }
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (listingType == "PRODUCT") {
+                            OutlinedButton(
+                                onClick = { saveItem(false) },
+                                border = BorderStroke(1.dp, AuthPrimaryGreen),
+                                shape = RoundedCornerShape(10.dp)
+                            ) {
+                                Text(
+                                    text = if (language == AppLanguage.SW) "Hifadhi Rasimu" else "Save as Draft",
+                                    fontWeight = FontWeight.Bold,
+                                    color = AuthPrimaryGreen,
+                                    fontSize = 12.sp
+                                )
+                            }
+                        }
+                        Button(
+                            onClick = { saveItem(true) },
+                            colors = ButtonDefaults.buttonColors(containerColor = AuthPrimaryGreen),
+                            shape = RoundedCornerShape(10.dp)
+                        ) {
+                            Text(
+                                text = if (language == AppLanguage.SW) "Hifadhi" else "Save & Publish",
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 12.sp
+                            )
+                        }
                     }
                 },
                 dismissButton = {
@@ -4175,27 +4624,56 @@ private fun OwnerShopProfileSubContent(
     val clipboard = LocalClipboardManager.current
     val coroutineScope = rememberCoroutineScope()
 
-    var shopName by remember(business) { mutableStateOf(business?.name ?: "") }
-    var shopTagline by remember(business) { mutableStateOf(business?.description ?: "") }
-    var shopAddress by remember(business) { mutableStateOf(business?.address ?: "") }
-    var districtInput by remember(business) { mutableStateOf(business?.city ?: "Dar es Salaam") }
-    var shopPhone by remember(business) { mutableStateOf(business?.phone ?: "") }
-    var shopWhatsapp by remember(business) { mutableStateOf(business?.phone ?: "") }
-    var shopPhotoUrl by remember(business) { mutableStateOf(business?.logoUrl ?: business?.imageUrls?.firstOrNull() ?: "") }
-    var shopPhotoSizeKb by remember { mutableStateOf<Int?>(null) }
-    var shopWebsiteUrl by remember(business) { mutableStateOf(business?.websiteUrl ?: "") }
-    var operatingHours by remember { mutableStateOf("Mon-Sat: 08:00 AM - 08:00 PM") }
-    var supportsDelivery by remember(business) { mutableStateOf(business?.supportsDelivery ?: true) }
-    var supportsPickup by remember(business) { mutableStateOf(business?.supportsPickup ?: true) }
+    // Auto-fill from signup details so owners never have to re-type them
+    val signupDraft = remember { repository.getLastSignupShopProfile() }
+    val userPhone = repository.currentUser?.phoneNumber.orEmpty()
 
-    var lat by remember(business) { mutableStateOf(business?.latitude ?: -6.8182) }
-    var lng by remember(business) { mutableStateOf(business?.longitude ?: 39.2778) }
+    var shopName by remember(business?.id) {
+        mutableStateOf(business?.name?.takeIf { it.isNotBlank() } ?: signupDraft?.shopName.orEmpty())
+    }
+    var shopTagline by remember(business?.id) {
+        mutableStateOf(business?.description.orEmpty())
+    }
+    var shopAddress by remember(business?.id) {
+        mutableStateOf(business?.address?.takeIf { it.isNotBlank() } ?: signupDraft?.areaStreet.orEmpty())
+    }
+    var districtInput by remember(business?.id) {
+        mutableStateOf(business?.city?.takeIf { it.isNotBlank() } ?: signupDraft?.city ?: "Dar es Salaam")
+    }
+    val initialPhone = business?.phone?.takeIf { it.isNotBlank() }
+        ?: signupDraft?.phoneNumber?.takeIf { it.isNotBlank() }
+        ?: userPhone
+    var shopPhone by remember(business?.id) { mutableStateOf(initialPhone) }
+    var shopWhatsapp by remember(business?.id) {
+        mutableStateOf(business?.whatsapp?.takeIf { it.isNotBlank() } ?: initialPhone)
+    }
+    var shopPhotoUrl by remember(business?.id) {
+        mutableStateOf(business?.logoUrl ?: business?.imageUrls?.firstOrNull() ?: "")
+    }
+    var shopPhotoSizeKb by remember { mutableStateOf<Int?>(null) }
+    var shopWebsiteUrl by remember(business?.id) { mutableStateOf(business?.websiteUrl.orEmpty()) }
+    var operatingHours by remember(business?.id) {
+        mutableStateOf(business?.openingHours?.takeIf { it.isNotBlank() } ?: "Mon–Sat: 08:00 – 20:00")
+    }
+    var supportsDelivery by remember(business?.id) { mutableStateOf(business?.supportsDelivery ?: true) }
+    var supportsPickup by remember(business?.id) { mutableStateOf(business?.supportsPickup ?: true) }
+    var isShopPublished by remember(business?.id, business?.isPublished) { mutableStateOf(business?.isPublished ?: true) }
+
+    var lat by remember(business?.id) { mutableStateOf(business?.latitude ?: signupDraft?.latitude ?: -6.8182) }
+    var lng by remember(business?.id) { mutableStateOf(business?.longitude ?: signupDraft?.longitude ?: 39.2778) }
     var gpsStatus by remember { mutableStateOf<String?>(null) }
     var isLocating by remember { mutableStateOf(false) }
 
     var isUploadingGallery by remember { mutableStateOf(false) }
     var isSaving by remember { mutableStateOf(false) }
     var saveError by remember { mutableStateOf<String?>(null) }
+
+    val pickCoverPhoto = rememberPhotoPicker(
+        onPhotoPicked = { picked ->
+            shopPhotoUrl = picked.dataUrl
+            shopPhotoSizeKb = picked.sizeKb
+        }
+    )
 
     val pickGalleryPhoto = rememberPhotoPicker(
         onPhotoPicked = { picked ->
@@ -4220,115 +4698,190 @@ private fun OwnerShopProfileSubContent(
     val verificationStatus = (business?.verificationStatus ?: "PENDING").uppercase()
     val isVerified = verificationStatus == "VERIFIED"
 
-    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        // Integrated Verification Status Card inside Shop Profile
-        Card(
-            shape = RoundedCornerShape(14.dp),
-            colors = CardDefaults.cardColors(containerColor = SurfaceWhite),
-            border = BorderStroke(1.dp, if (isVerified) SuccessGreen.copy(alpha = 0.45f) else HighlightGold),
-            modifier = Modifier.fillMaxWidth()
+    fun saveProfile(publishNow: Boolean) {
+        isSaving = true
+        saveError = null
+        coroutineScope.launch {
+            try {
+                business?.let { b ->
+                    repository.updateBusinessProfile(
+                        businessId = b.id,
+                        name = shopName.trim(),
+                        description = shopTagline.trim(),
+                        address = shopAddress.trim(),
+                        phone = shopPhone.ifBlank { shopWhatsapp }.trim(),
+                        logoUrl = shopPhotoUrl.ifBlank { null },
+                        websiteUrl = shopWebsiteUrl.ifBlank { null },
+                        city = districtInput.trim(),
+                        supportsDelivery = supportsDelivery,
+                        supportsPickup = supportsPickup,
+                        latitude = lat,
+                        longitude = lng,
+                        whatsapp = shopWhatsapp.ifBlank { shopPhone }.trim(),
+                        openingHours = operatingHours.trim(),
+                        isPublished = publishNow
+                    )
+                    isShopPublished = publishNow
+                    onMessageChanged(
+                        if (publishNow) {
+                            if (language == AppLanguage.SW) "Duka lako limehifadhiwa na liko hewani!" else "Shop profile saved & live on the map!"
+                        } else {
+                            if (language == AppLanguage.SW) "Duka limehifadhiwa kama rasimu (limefichwa)." else "Saved as Draft (hidden from public map)."
+                        }
+                    )
+                    onRefreshData()
+                }
+            } catch (_: Exception) {
+                saveError = if (language == AppLanguage.SW) "Imeshindwa kuhifadhi taarifa." else "Failed to save profile."
+            } finally {
+                isSaving = false
+            }
+        }
+    }
+
+    // Constrained compact container (max-w-3xl = 768.dp)
+    Box(
+        modifier = Modifier.fillMaxWidth(),
+        contentAlignment = Alignment.TopCenter
+    ) {
+        Column(
+            modifier = Modifier.widthIn(max = 768.dp).fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Row(
-                modifier = Modifier.padding(16.dp).fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+            // Compact Status Strip: Verification + Live/Draft Status
+            Card(
+                shape = RoundedCornerShape(14.dp),
+                colors = CardDefaults.cardColors(containerColor = SurfaceWhite),
+                border = BorderStroke(1.dp, if (isVerified) SuccessGreen.copy(alpha = 0.4f) else BrandGold),
+                modifier = Modifier.fillMaxWidth()
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
-                    Surface(
-                        shape = CircleShape,
-                        color = if (isVerified) SuccessGreen.copy(alpha = 0.14f) else HighlightGold.copy(alpha = 0.22f),
-                        modifier = Modifier.size(40.dp)
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = MtanavIcons.Verified,
-                                contentDescription = null,
-                                tint = if (isVerified) SuccessGreen else Warning,
-                                modifier = Modifier.size(22.dp)
+                Row(
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 11.dp).fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                        Surface(
+                            shape = CircleShape,
+                            color = if (isVerified) SuccessGreen.copy(alpha = 0.14f) else BrandGold.copy(alpha = 0.2f),
+                            modifier = Modifier.size(34.dp)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = MtanavIcons.Verified,
+                                    contentDescription = null,
+                                    tint = if (isVerified) SuccessGreen else Warning,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        }
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Column {
+                            Text(
+                                text = if (language == AppLanguage.SW) "Hali ya Duka & Uthibitisho" else "Storefront & Verification",
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = TextPrimary
+                            )
+                            Text(
+                                text = if (isShopPublished) {
+                                    if (language == AppLanguage.SW) "Linaonekana kwa wateja kwenye ramani" else "Live — visible to customers on the map"
+                                } else {
+                                    if (language == AppLanguage.SW) "Rasimu — limefichwa mpaka uchapishe" else "Draft — hidden until you publish"
+                                },
+                                fontSize = 11.sp,
+                                color = TextSecondary
                             )
                         }
                     }
-                    Spacer(modifier = Modifier.width(12.dp))
-                    Column {
-                        Text(
-                            text = if (language == AppLanguage.SW) "Uthibitisho wa Duka" else "Shop Verification",
-                            fontSize = 13.5.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = TextPrimary
-                        )
-                        Text(
-                            text = if (isVerified) {
-                                if (language == AppLanguage.SW) "Duka lako limethibitishwa na linaaminika na wateja." else "Your shop is verified and trusted by nearby buyers."
-                            } else {
-                                if (language == AppLanguage.SW) "Inasubiri uthibitisho — weka picha na taarifa kamili." else "Verification pending — add your shop photo & details."
-                            },
-                            fontSize = 11.5.sp,
-                            color = TextSecondary
-                        )
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Surface(
+                            shape = RoundedCornerShape(999.dp),
+                            color = if (isShopPublished) SuccessGreen.copy(alpha = 0.14f) else Color(0xFFFEF3C7)
+                        ) {
+                            Text(
+                                text = if (isShopPublished) "LIVE" else "DRAFT",
+                                fontSize = 9.5.sp,
+                                fontWeight = FontWeight.Black,
+                                color = if (isShopPublished) SuccessGreen else Color(0xFF92400E),
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                            )
+                        }
+                        OwnerStatusBadge(verificationStatus)
                     }
                 }
-                Spacer(modifier = Modifier.width(8.dp))
-                OwnerStatusBadge(verificationStatus)
             }
-        }
 
-        // Editable Shop Profile Form (Direct Phone Photo Upload, NO Image URL field)
-        Card(
-            shape = RoundedCornerShape(14.dp),
-            colors = CardDefaults.cardColors(containerColor = SurfaceWhite),
-            border = BorderStroke(1.dp, Border),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                Text(
-                    text = if (language == AppLanguage.SW) "Taarifa za Duka & Picha" else "Shop Photo & Details",
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.Black,
-                    color = AuthPrimaryGreen
-                )
-
-                // Direct Phone Photo Upload replacing "Logo / Banner Image URL"
-                PhotoUploadField(
-                    photoUrl = shopPhotoUrl.ifBlank { null },
-                    sizeKb = shopPhotoSizeKb,
-                    label = if (language == AppLanguage.SW) "Picha Kuu ya Duka / Nembo" else "Shop Photo / Cover",
-                    language = language,
-                    onPhotoPicked = { picked ->
-                        shopPhotoUrl = picked.dataUrl
-                        shopPhotoSizeKb = picked.sizeKb
-                    },
-                    onRemovePhoto = {
-                        shopPhotoUrl = ""
-                        shopPhotoSizeKb = null
-                    }
-                )
-
-                // Additional Shop Gallery Photos (Direct upload, no URL field)
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            // Compact, Friendly & Animated Shop Profile Card
+            Card(
+                shape = RoundedCornerShape(16.dp),
+                colors = CardDefaults.cardColors(containerColor = SurfaceWhite),
+                border = BorderStroke(1.dp, Border),
+                elevation = CardDefaults.cardElevation(defaultElevation = 1.5.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = if (language == AppLanguage.SW) "Picha Zaidi za Duka (${business?.imageUrls?.size ?: 0})" else "Shop Gallery (${business?.imageUrls?.size ?: 0})",
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = TextPrimary
+                            text = if (language == AppLanguage.SW) "Taarifa za Duka Lako" else "Shop Profile",
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.Black,
+                            color = AuthPrimaryGreen
                         )
-                        OutlinedButton(
+                        if (signupDraft != null && (signupDraft.shopName.isNotBlank() || signupDraft.phoneNumber.isNotBlank())) {
+                            Surface(shape = RoundedCornerShape(999.dp), color = PrimaryLight) {
+                                Text(
+                                    text = if (language == AppLanguage.SW) "Imetolewa kwenye usajili" else "Auto-filled from signup",
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = AuthPrimaryGreen,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                )
+                            }
+                        }
+                    }
+
+                    // Compact h-32 (128.dp) Cover Photo Upload Card with Hover Lift
+                    CompactCoverPhotoCard(
+                        photoUrl = shopPhotoUrl.ifBlank { null },
+                        sizeKb = shopPhotoSizeKb,
+                        language = language,
+                        onPickPhoto = { pickCoverPhoto() },
+                        onRemovePhoto = {
+                            shopPhotoUrl = ""
+                            shopPhotoSizeKb = null
+                        }
+                    )
+
+                    // Compact single-row gallery strip
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = if (language == AppLanguage.SW) "Picha za Duka (${business?.imageUrls?.size ?: 0})" else "Gallery (${business?.imageUrls?.size ?: 0})",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = TextSecondary
+                        )
+                        AnimatedScaleOutlinedButton(
                             onClick = { pickGalleryPhoto() },
                             enabled = !isUploadingGallery,
-                            border = BorderStroke(1.dp, AuthPrimaryGreen),
-                            shape = RoundedCornerShape(8.dp),
+                            borderColor = AuthPrimaryGreen,
+                            shape = RoundedCornerShape(9.dp),
                             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                            modifier = Modifier.height(34.dp)
+                            modifier = Modifier.height(32.dp)
                         ) {
-                            Icon(MtanavIcons.PhotoCamera, contentDescription = null, tint = AuthPrimaryGreen, modifier = Modifier.size(14.dp))
-                            Spacer(modifier = Modifier.width(5.dp))
+                            Icon(MtanavIcons.PhotoCamera, contentDescription = null, tint = AuthPrimaryGreen, modifier = Modifier.size(13.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
                             Text(
-                                text = if (isUploadingGallery) "..." else MtanavStrings.uploadPhotoTakePicture(language),
-                                fontSize = 11.5.sp,
+                                text = if (isUploadingGallery) "..." else (if (language == AppLanguage.SW) "+ Picha" else "+ Add Photo"),
+                                fontSize = 11.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = AuthPrimaryGreen
                             )
@@ -4341,223 +4894,317 @@ private fun OwnerShopProfileSubContent(
                             modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
                         ) {
                             business.imageUrls.forEach { url ->
-                                Box(modifier = Modifier.size(68.dp).clip(RoundedCornerShape(10.dp))) {
-                                    AppImage(imageUrl = url, fallbackIcon = "🏪", categoryType = "BUSINESS", modifier = Modifier.fillMaxSize())
-                                    IconButton(
-                                        onClick = {
-                                            coroutineScope.launch {
-                                                try {
-                                                    repository.deleteBusinessPhotoUrl(business.id, url)
-                                                    onRefreshData()
-                                                } catch (_: Exception) { /* ignored */ }
-                                            }
-                                        },
-                                        modifier = Modifier.align(Alignment.TopEnd).size(22.dp)
+                                Box(modifier = Modifier.size(56.dp).clip(RoundedCornerShape(10.dp))) {
+                                    AppImage(imageUrl = url, fallbackIcon = "shop", categoryType = "BUSINESS", modifier = Modifier.fillMaxSize())
+                                    Box(
+                                        modifier = Modifier
+                                            .align(Alignment.TopEnd)
+                                            .size(18.dp)
+                                            .clip(CircleShape)
+                                            .background(ErrorRed)
+                                            .clickable {
+                                                coroutineScope.launch {
+                                                    try {
+                                                        repository.deleteBusinessPhotoUrl(business.id, url)
+                                                        onRefreshData()
+                                                    } catch (_: Exception) {}
+                                                }
+                                            },
+                                        contentAlignment = Alignment.Center
                                     ) {
-                                        Surface(shape = CircleShape, color = ErrorRed) {
-                                            Text("×", color = SurfaceWhite, fontSize = 12.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxSize())
-                                        }
+                                        Text("×", color = SurfaceWhite, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                                     }
                                 }
                             }
                         }
                     }
-                }
 
-                HorizontalDivider(color = Border)
+                    HorizontalDivider(color = Border.copy(alpha = 0.7f))
 
-                OutlinedTextField(
-                    value = shopName,
-                    onValueChange = { shopName = it },
-                    label = { Text(MtanavStrings.shopBusinessName(language)) },
-                    modifier = Modifier.fillMaxWidth()
-                )
-                OutlinedTextField(
-                    value = shopTagline,
-                    onValueChange = { shopTagline = it },
-                    label = { Text(if (language == AppLanguage.SW) "Maelezo Mafupi ya Biashara" else "What Do You Sell / Offer?") },
-                    modifier = Modifier.fillMaxWidth()
-                )
+                    // Responsive 2-Column Compact Animated Grid
+                    BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                        val isTwoCol = maxWidth >= 540.dp
 
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-                    OutlinedTextField(
-                        value = shopAddress,
-                        onValueChange = { shopAddress = it },
-                        label = { Text(MtanavStrings.areaStreet(language)) },
-                        modifier = Modifier.weight(1f)
-                    )
-                    OutlinedTextField(
-                        value = districtInput,
-                        onValueChange = { districtInput = it },
-                        label = { Text(if (language == AppLanguage.SW) "Wilaya / Mji" else "District / City") },
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-
-                // GPS Capture Row
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = if (language == AppLanguage.SW) "Mahali Kwenye Ramani (GPS)" else "Map Pin (GPS)",
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = AuthPrimaryGreen
-                        )
-                        Text(
-                            text = gpsStatus ?: "Lat ${lat.toString().take(8)}, Lng ${lng.toString().take(8)}",
-                            fontSize = 11.5.sp,
-                            color = TextSecondary
-                        )
-                    }
-                    OutlinedButton(
-                        onClick = {
-                            isLocating = true
-                            locationNavigator.getCurrentLocation(
-                                onSuccess = { latitude, longitude ->
-                                    lat = latitude
-                                    lng = longitude
-                                    isLocating = false
-                                    gpsStatus = if (language == AppLanguage.SW) "GPS imepatikana!" else "GPS location updated!"
-                                },
-                                onError = { err ->
-                                    isLocating = false
-                                    gpsStatus = err
+                        val nameField: @Composable (Modifier) -> Unit = { mod ->
+                            CompactAnimatedTextField(
+                                value = shopName,
+                                onValueChange = { shopName = it },
+                                label = MtanavStrings.shopBusinessName(language),
+                                leadingIcon = MtanavIcons.Storefront,
+                                modifier = mod
+                            )
+                        }
+                        val taglineField: @Composable (Modifier) -> Unit = { mod ->
+                            CompactAnimatedTextField(
+                                value = shopTagline,
+                                onValueChange = { shopTagline = it },
+                                label = if (language == AppLanguage.SW) "Unauza Nini?" else "What You Sell",
+                                leadingIcon = MtanavIcons.ShoppingBag,
+                                modifier = mod
+                            )
+                        }
+                        val areaField: @Composable (Modifier) -> Unit = { mod ->
+                            CompactAnimatedTextField(
+                                value = shopAddress,
+                                onValueChange = { shopAddress = it },
+                                label = MtanavStrings.areaStreet(language),
+                                leadingIcon = MtanavIcons.LocationOn,
+                                modifier = mod
+                            )
+                        }
+                        val districtField: @Composable (Modifier) -> Unit = { mod ->
+                            CompactAnimatedTextField(
+                                value = districtInput,
+                                onValueChange = { districtInput = it },
+                                label = if (language == AppLanguage.SW) "Wilaya / Mji" else "District / City",
+                                leadingIcon = MtanavIcons.MapOutline,
+                                modifier = mod
+                            )
+                        }
+                        val phoneField: @Composable (Modifier) -> Unit = { mod ->
+                            CompactAnimatedTextField(
+                                value = shopPhone,
+                                onValueChange = { shopPhone = it },
+                                label = MtanavStrings.phoneNumber(language),
+                                leadingIcon = MtanavIcons.PhoneOutline,
+                                keyboardType = KeyboardType.Phone,
+                                modifier = mod
+                            )
+                        }
+                        val waField: @Composable (Modifier) -> Unit = { mod ->
+                            CompactAnimatedTextField(
+                                value = shopWhatsapp,
+                                onValueChange = { shopWhatsapp = it },
+                                label = "WhatsApp",
+                                leadingIcon = MtanavIcons.WhatsAppOutline,
+                                keyboardType = KeyboardType.Phone,
+                                modifier = mod,
+                                trailingSlot = {
+                                    Surface(
+                                        shape = RoundedCornerShape(8.dp),
+                                        color = OwnerWhatsAppGreen.copy(alpha = 0.14f),
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(8.dp))
+                                            .clickable {
+                                                val waLink = buildWhatsAppDirectLink(shopWhatsapp.ifBlank { shopPhone })
+                                                clipboard.setText(AnnotatedString(waLink))
+                                                onMessageChanged(
+                                                    if (language == AppLanguage.SW) "Kiungo cha WhatsApp kimenakiliwa!" else "WhatsApp link copied!"
+                                                )
+                                            }
+                                    ) {
+                                        Icon(
+                                            imageVector = MtanavIcons.ContentCopy,
+                                            contentDescription = "Copy WhatsApp link",
+                                            tint = OwnerWhatsAppGreen,
+                                            modifier = Modifier.padding(6.dp).size(14.dp)
+                                        )
+                                    }
                                 }
                             )
-                        },
-                        border = BorderStroke(1.dp, AuthPrimaryGreen),
-                        shape = RoundedCornerShape(8.dp)
-                    ) {
-                        Icon(MtanavIcons.LocationOn, contentDescription = null, tint = AuthPrimaryGreen, modifier = Modifier.size(15.dp))
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text(
-                            text = if (isLocating) "..." else if (language == AppLanguage.SW) "Tumia GPS Yangu" else "Use My Location",
-                            fontSize = 11.5.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = AuthPrimaryGreen
-                        )
-                    }
-                }
-
-                OutlinedTextField(
-                    value = shopPhone,
-                    onValueChange = { shopPhone = it },
-                    label = { Text(MtanavStrings.phoneNumber(language)) },
-                    modifier = Modifier.fillMaxWidth()
-                )
-
-                // WhatsApp Number + Copy Shop WhatsApp Link right beside it
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    OutlinedTextField(
-                        value = shopWhatsapp,
-                        onValueChange = { shopWhatsapp = it },
-                        label = { Text("WhatsApp") },
-                        singleLine = true,
-                        modifier = Modifier.weight(1f)
-                    )
-                    OutlinedButton(
-                        onClick = {
-                            val waLink = buildWhatsAppDirectLink(shopWhatsapp.ifBlank { shopPhone })
-                            clipboard.setText(AnnotatedString(waLink))
-                            onMessageChanged(
-                                if (language == AppLanguage.SW) "Kiungo cha WhatsApp kimenakiliwa: $waLink" else "Shop WhatsApp link copied: $waLink"
+                        }
+                        val hoursField: @Composable (Modifier) -> Unit = { mod ->
+                            CompactAnimatedTextField(
+                                value = operatingHours,
+                                onValueChange = { operatingHours = it },
+                                label = if (language == AppLanguage.SW) "Saa za Kazi" else "Opening Hours",
+                                leadingIcon = MtanavIcons.ClockOutline,
+                                modifier = mod
                             )
-                        },
-                        border = BorderStroke(1.dp, OwnerWhatsAppGreen),
-                        shape = RoundedCornerShape(10.dp),
-                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
-                        modifier = Modifier.height(54.dp)
-                    ) {
-                        Icon(MtanavIcons.ContentCopy, contentDescription = null, tint = OwnerWhatsAppGreen, modifier = Modifier.size(16.dp))
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text(
-                            text = if (language == AppLanguage.SW) "Nakili Link" else "Copy Link",
-                            fontSize = 11.5.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = OwnerWhatsAppGreen
-                        )
-                    }
-                }
+                        }
+                        val webField: @Composable (Modifier) -> Unit = { mod ->
+                            CompactAnimatedTextField(
+                                value = shopWebsiteUrl,
+                                onValueChange = { shopWebsiteUrl = it },
+                                label = if (language == AppLanguage.SW) "Instagram / Tovuti" else "Instagram / Website",
+                                leadingIcon = MtanavIcons.Language,
+                                keyboardType = KeyboardType.Uri,
+                                modifier = mod
+                            )
+                        }
 
-                OutlinedTextField(
-                    value = operatingHours,
-                    onValueChange = { operatingHours = it },
-                    label = { Text(if (language == AppLanguage.SW) "Saa za Kazi" else "Opening Hours") },
-                    modifier = Modifier.fillMaxWidth()
-                )
-
-                OutlinedTextField(
-                    value = shopWebsiteUrl,
-                    onValueChange = { shopWebsiteUrl = it },
-                    label = { Text(if (language == AppLanguage.SW) "Tovuti / Instagram (Si Lazima)" else "Website / Instagram (Optional)") },
-                    modifier = Modifier.fillMaxWidth()
-                )
-
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Checkbox(checked = supportsDelivery, onCheckedChange = { supportsDelivery = it })
-                        Text(if (language == AppLanguage.SW) "Usafirishaji" else "Delivery", fontSize = 13.sp)
-                    }
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Checkbox(checked = supportsPickup, onCheckedChange = { supportsPickup = it })
-                        Text(if (language == AppLanguage.SW) "Kuchukua Dukani" else "Pickup", fontSize = 13.sp)
-                    }
-                }
-
-                saveError?.let { err ->
-                    Text(err, color = ErrorRed, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                }
-
-                Button(
-                    onClick = {
-                        isSaving = true
-                        saveError = null
-                        coroutineScope.launch {
-                            try {
-                                business?.let { b ->
-                                    repository.updateBusinessProfile(
-                                        businessId = b.id,
-                                        name = shopName.trim(),
-                                        description = shopTagline.trim(),
-                                        address = shopAddress.trim(),
-                                        phone = shopPhone.ifBlank { shopWhatsapp }.trim(),
-                                        logoUrl = shopPhotoUrl.ifBlank { null },
-                                        websiteUrl = shopWebsiteUrl.ifBlank { null },
-                                        city = districtInput.trim(),
-                                        supportsDelivery = supportsDelivery,
-                                        supportsPickup = supportsPickup,
-                                        latitude = lat,
-                                        longitude = lng
-                                    )
-                                    onMessageChanged(
-                                        if (language == AppLanguage.SW) "Taarifa za duka zimehifadhiwa!" else "Shop profile saved!"
-                                    )
-                                    onRefreshData()
+                        if (isTwoCol) {
+                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                                    nameField(Modifier.weight(1f))
+                                    taglineField(Modifier.weight(1f))
                                 }
-                            } catch (_: Exception) {
-                                saveError = if (language == AppLanguage.SW) "Imeshindwa kuhifadhi taarifa." else "Failed to save profile."
-                            } finally {
-                                isSaving = false
+                                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                                    areaField(Modifier.weight(1f))
+                                    districtField(Modifier.weight(1f))
+                                }
+                                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                                    phoneField(Modifier.weight(1f))
+                                    waField(Modifier.weight(1f))
+                                }
+                                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                                    hoursField(Modifier.weight(1f))
+                                    webField(Modifier.weight(1f))
+                                }
+                            }
+                        } else {
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                nameField(Modifier.fillMaxWidth())
+                                taglineField(Modifier.fillMaxWidth())
+                                areaField(Modifier.fillMaxWidth())
+                                districtField(Modifier.fillMaxWidth())
+                                phoneField(Modifier.fillMaxWidth())
+                                waField(Modifier.fillMaxWidth())
+                                hoursField(Modifier.fillMaxWidth())
+                                webField(Modifier.fillMaxWidth())
                             }
                         }
-                    },
-                    enabled = !isSaving,
-                    colors = ButtonDefaults.buttonColors(containerColor = AuthPrimaryGreen),
-                    shape = RoundedCornerShape(10.dp),
-                    modifier = Modifier.fillMaxWidth().height(46.dp)
-                ) {
-                    Text(
-                        text = if (isSaving) "..." else if (language == AppLanguage.SW) "Hifadhi Taarifa za Duka" else "Save Shop Profile",
-                        fontWeight = FontWeight.Bold
-                    )
+                    }
+
+                    // Compact GPS Coordinates Pill + Fulfillment Chips
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = Color(0xFFF9FAFB),
+                        border = BorderStroke(1.dp, Border),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 9.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Icon(MtanavIcons.MapPin, contentDescription = null, tint = AuthPrimaryGreen, modifier = Modifier.size(16.dp))
+                                Column {
+                                    Text(
+                                        text = if (language == AppLanguage.SW) "Mahali pa Ramani (GPS)" else "Map Pin (GPS)",
+                                        fontSize = 11.5.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = AuthPrimaryGreen
+                                    )
+                                    Text(
+                                        text = gpsStatus ?: "${lat.toString().take(8)}, ${lng.toString().take(8)}",
+                                        fontSize = 11.sp,
+                                        color = TextSecondary
+                                    )
+                                }
+                            }
+                            AnimatedScaleOutlinedButton(
+                                onClick = {
+                                    isLocating = true
+                                    locationNavigator.getCurrentLocation(
+                                        onSuccess = { latitude, longitude ->
+                                            lat = latitude
+                                            lng = longitude
+                                            isLocating = false
+                                            gpsStatus = if (language == AppLanguage.SW) "GPS imepatikana!" else "GPS updated!"
+                                        },
+                                        onError = { err ->
+                                            isLocating = false
+                                            gpsStatus = err
+                                        }
+                                    )
+                                },
+                                borderColor = AuthPrimaryGreen,
+                                shape = RoundedCornerShape(9.dp),
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                                modifier = Modifier.height(34.dp)
+                            ) {
+                                Icon(MtanavIcons.LocationOn, contentDescription = null, tint = AuthPrimaryGreen, modifier = Modifier.size(13.dp))
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text(
+                                    text = if (isLocating) "..." else if (language == AppLanguage.SW) "Tumia GPS" else "Use My Location",
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = AuthPrimaryGreen
+                                )
+                            }
+                        }
+                    }
+
+                    // Compact Delivery / Pickup Chips
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        listOf(
+                            Triple(supportsDelivery, if (language == AppLanguage.SW) "Usafirishaji" else "Delivery") {
+                                supportsDelivery = !supportsDelivery
+                            },
+                            Triple(supportsPickup, if (language == AppLanguage.SW) "Kuchukua Dukani" else "Store Pickup") {
+                                supportsPickup = !supportsPickup
+                            }
+                        ).forEach { (selected, label, toggle) ->
+                            Surface(
+                                shape = RoundedCornerShape(999.dp),
+                                color = if (selected) PrimaryLight else Color(0xFFF9FAFB),
+                                border = BorderStroke(1.dp, if (selected) AuthPrimaryGreen else Border),
+                                modifier = Modifier.clip(RoundedCornerShape(999.dp)).clickable { toggle() }
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = if (selected) MtanavIcons.CheckCircle else MtanavIcons.Add,
+                                        contentDescription = null,
+                                        tint = if (selected) AuthPrimaryGreen else TextSecondary,
+                                        modifier = Modifier.size(14.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(5.dp))
+                                    Text(
+                                        text = label,
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = if (selected) AuthPrimaryGreen else TextSecondary
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    saveError?.let { err ->
+                        Text(err, color = ErrorRed, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    }
+
+                    // Animated Action Row: Save as Draft + Publish Shop / Save Changes
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier.fillMaxWidth().padding(top = 4.dp)
+                    ) {
+                        AnimatedScaleOutlinedButton(
+                            onClick = { saveProfile(publishNow = false) },
+                            enabled = !isSaving,
+                            borderColor = AuthPrimaryGreen,
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.weight(0.9f).height(46.dp)
+                        ) {
+                            Text(
+                                text = if (language == AppLanguage.SW) "Hifadhi Rasimu" else "Save as Draft",
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 12.5.sp,
+                                color = AuthPrimaryGreen
+                            )
+                        }
+
+                        AnimatedScaleButton(
+                            onClick = { saveProfile(publishNow = true) },
+                            enabled = !isSaving,
+                            containerColor = AuthPrimaryGreen,
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.weight(1.3f).height(46.dp)
+                        ) {
+                            Text(
+                                text = when {
+                                    isSaving -> "..."
+                                    !isShopPublished -> if (language == AppLanguage.SW) "Chapisha Duka (Publish)" else "Publish Shop"
+                                    else -> if (language == AppLanguage.SW) "Hifadhi Mabadiliko" else "Save Changes"
+                                },
+                                fontWeight = FontWeight.Black,
+                                fontSize = 13.sp,
+                                color = Color.White
+                            )
+                        }
+                    }
                 }
             }
         }

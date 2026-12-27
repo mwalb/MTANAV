@@ -61,8 +61,10 @@ public class BusinessController {
     }
 
     @GetMapping("/{id}/products")
-    public ResponseEntity<ApiResponse<List<BusinessProductDto>>> getBusinessProducts(@PathVariable Long id) {
-        return ResponseEntity.ok(ApiResponse.success(productService.getBusinessProducts(id)));
+    public ResponseEntity<ApiResponse<List<BusinessProductDto>>> getBusinessProducts(
+            @PathVariable Long id,
+            @RequestParam(required = false, defaultValue = "false") boolean includeDrafts) {
+        return ResponseEntity.ok(ApiResponse.success(productService.getBusinessProducts(id, includeDrafts)));
     }
 
     @PostMapping("/{id}/products")

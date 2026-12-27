@@ -18,6 +18,11 @@ public class BusinessDto {
     private String name;
     private String description;
     private String phone;
+    private String whatsapp;
+    private String openingHours;
+    @Builder.Default
+    @com.fasterxml.jackson.annotation.JsonProperty("isPublished")
+    private boolean published = true;
     private String email;
     private String verificationStatus;
     private String verificationIdType;

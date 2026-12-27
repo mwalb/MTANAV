@@ -6,12 +6,16 @@ import org.springframework.transaction.annotation.Transactional;
 import tz.mtanav.business.Business;
 import tz.mtanav.business.BusinessRepository;
 
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import java.util.List;
 import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
 public class ProductService {
+
+    private static final ObjectMapper SPECS_MAPPER = new ObjectMapper();
 
     private final ProductRepository productRepository;
     private final BusinessProductRepository businessProductRepository;
@@ -46,7 +50,13 @@ public class ProductService {
 
     @Transactional(readOnly = true)
     public List<BusinessProductDto> getBusinessProducts(Long businessId) {
+        return getBusinessProducts(businessId, false);
+    }
+
+    @Transactional(readOnly = true)
+    public List<BusinessProductDto> getBusinessProducts(Long businessId, boolean includeDrafts) {
         return businessProductRepository.findByBusinessId(businessId).stream()
+                .filter(bp -> includeDrafts || bp.isPublished())
                 .map(this::mapToBusinessProductDto)
                 .collect(Collectors.toList());
     }
@@ -122,8 +132,28 @@ public class ProductService {
         if (request.getPrice() != null) {
             bp.setPrice(request.getPrice());
         }
+        if (request.getName() != null && !request.getName().isBlank()) {
+            bp.setDisplayTitle(request.getName().trim());
+        }
         bp.setSalePrice(request.getSalePrice());
         bp.setNegotiable(request.isNegotiable());
+        if (request.getIsPublished() != null) {
+            bp.setPublished(request.getIsPublished());
+        }
+        if (request.getCondition() != null) {
+            bp.setCondition(request.getCondition().isBlank() ? null : request.getCondition().trim());
+        }
+        if (request.getSpecs() != null) {
+            List<ProductSpecDto> cleanSpecs = request.getSpecs().stream()
+                    .filter(s -> s != null && s.getKey() != null && !s.getKey().isBlank() && s.getValue() != null && !s.getValue().isBlank())
+                    .map(s -> ProductSpecDto.builder().key(s.getKey().trim()).value(s.getValue().trim()).build())
+                    .collect(Collectors.toList());
+            try {
+                bp.setSpecificationsJson(cleanSpecs.isEmpty() ? null : SPECS_MAPPER.writeValueAsString(cleanSpecs));
+            } catch (Exception ignored) {
+                bp.setSpecificationsJson(null);
+            }
+        }
         if (request.getCategory() != null) bp.setCategory(request.getCategory());
         if (request.getSubcategory() != null) bp.setSubcategory(request.getSubcategory());
         if (request.getDeliveryFee() != null) bp.setDeliveryFee(request.getDeliveryFee());
@@ -173,12 +203,16 @@ public class ProductService {
                 ? bp.getDescription()
                 : bp.getProduct().getDescription();
 
+        String resolvedTitle = (bp.getDisplayTitle() != null && !bp.getDisplayTitle().isBlank())
+                ? bp.getDisplayTitle()
+                : bp.getProduct().getName();
+
         return BusinessProductDto.builder()
                 .id(bp.getId())
                 .businessId(bp.getBusiness().getId())
                 .businessName(bp.getBusiness().getName())
                 .productId(bp.getProduct().getId())
-                .productName(bp.getProduct().getName())
+                .productName(resolvedTitle)
                 .productDescription(desc)
                 .sku(bp.getSku())
                 .price(bp.getPrice())
@@ -188,6 +222,9 @@ public class ProductService {
                 .unit(bp.getUnit())
                 .availabilityStatus(bp.getAvailabilityStatus().name())
                 .isNegotiable(bp.isNegotiable())
+                .published(bp.isPublished())
+                .condition(bp.getCondition())
+                .specs(parseSpecsJson(bp.getSpecificationsJson()))
                 .category(bp.getCategory())
                 .subcategory(bp.getSubcategory())
                 .deliveryFee(bp.getDeliveryFee())
@@ -195,5 +232,14 @@ public class ProductService {
                 .imageUrls(imgUrl != null ? List.of(imgUrl) : List.of())
                 .variants(variantDtos)
                 .build();
+    }
+
+    private List<ProductSpecDto> parseSpecsJson(String json) {
+        if (json == null || json.isBlank()) return List.of();
+        try {
+            return SPECS_MAPPER.readValue(json, new TypeReference<List<ProductSpecDto>>() {});
+        } catch (Exception ignored) {
+            return List.of();
+        }
     }
 }

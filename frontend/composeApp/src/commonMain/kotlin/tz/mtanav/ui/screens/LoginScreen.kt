@@ -113,7 +113,15 @@ fun LoginScreen(
     }
 
     fun sendLoginOtp(isResend: Boolean) {
-        if (!isTzPhoneValid(phoneDigits) || isLoading) return
+        if (isLoading) return
+        if (!isTzPhoneValid(phoneDigits)) {
+            errorMessage = if (language == AppLanguage.SW) {
+                "Tafadhali ingiza namba sahihi ya simu ya Tanzania yenye tarakimu 9 (mfano: 0712 345 678 au 712345678)"
+            } else {
+                "Please enter a valid 9-digit Tanzanian phone number (e.g. 0712 345 678 or 712345678)"
+            }
+            return
+        }
         coroutineScope.launch {
             isLoading = true
             errorMessage = null
@@ -132,7 +140,23 @@ fun LoginScreen(
     }
 
     fun submitOtpVerification() {
-        if (!isTzPhoneValid(phoneDigits) || otpCode.length != 6 || isLoading) return
+        if (isLoading) return
+        if (!isTzPhoneValid(phoneDigits)) {
+            errorMessage = if (language == AppLanguage.SW) {
+                "Tafadhali ingiza namba ya simu."
+            } else {
+                "Please enter your phone number."
+            }
+            return
+        }
+        if (otpCode.length != 6) {
+            errorMessage = if (language == AppLanguage.SW) {
+                "Tafadhali ingiza tarakimu 6 za msimbo wa uthibitisho."
+            } else {
+                "Please enter the 6-digit verification code."
+            }
+            return
+        }
         coroutineScope.launch {
             isLoading = true
             errorMessage = null
@@ -148,7 +172,23 @@ fun LoginScreen(
     }
 
     fun submitPasswordLogin() {
-        if (emailOrPhone.isBlank() || password.isBlank() || isLoading) return
+        if (isLoading) return
+        if (emailOrPhone.isBlank()) {
+            errorMessage = if (language == AppLanguage.SW) {
+                "Tafadhali ingiza barua pepe au namba ya simu."
+            } else {
+                "Please enter your email or phone number."
+            }
+            return
+        }
+        if (password.isBlank()) {
+            errorMessage = if (language == AppLanguage.SW) {
+                "Tafadhali ingiza nenosiri lako."
+            } else {
+                "Please enter your password."
+            }
+            return
+        }
         coroutineScope.launch {
             isLoading = true
             errorMessage = null
@@ -164,7 +204,15 @@ fun LoginScreen(
     }
 
     fun sendResetOtp(isResend: Boolean) {
-        if (!isTzPhoneValid(phoneDigits) || isLoading) return
+        if (isLoading) return
+        if (!isTzPhoneValid(phoneDigits)) {
+            errorMessage = if (language == AppLanguage.SW) {
+                "Tafadhali ingiza namba sahihi ya simu ya Tanzania."
+            } else {
+                "Please enter a valid Tanzanian phone number."
+            }
+            return
+        }
         coroutineScope.launch {
             isLoading = true
             errorMessage = null
@@ -187,7 +235,31 @@ fun LoginScreen(
     }
 
     fun submitPasswordReset() {
-        if (!isTzPhoneValid(phoneDigits) || resetCode.length != 6 || newPassword.length < 6 || isLoading) return
+        if (isLoading) return
+        if (!isTzPhoneValid(phoneDigits)) {
+            errorMessage = if (language == AppLanguage.SW) {
+                "Tafadhali ingiza namba ya simu."
+            } else {
+                "Please enter your phone number."
+            }
+            return
+        }
+        if (resetCode.length != 6) {
+            errorMessage = if (language == AppLanguage.SW) {
+                "Tafadhali ingiza msimbo wa tarakimu 6."
+            } else {
+                "Please enter the 6-digit reset code."
+            }
+            return
+        }
+        if (newPassword.length < 6) {
+            errorMessage = if (language == AppLanguage.SW) {
+                "Nenosiri jipya lazima liwe na angalau herufi 6."
+            } else {
+                "New password must be at least 6 characters."
+            }
+            return
+        }
         coroutineScope.launch {
             isLoading = true
             errorMessage = null
@@ -344,7 +416,7 @@ fun LoginScreen(
 
                                 AuthPrimaryButton(
                                     text = MtanavStrings.sendCodeViaWhatsAppSms(language),
-                                    enabled = isTzPhoneValid(phoneDigits) && !isGoogleLoading,
+                                    enabled = !isGoogleLoading,
                                     isLoading = isLoading,
                                     onClick = { sendLoginOtp(false) }
                                 )
@@ -470,7 +542,7 @@ fun LoginScreen(
 
                                 AuthPrimaryButton(
                                     text = MtanavStrings.verifyAndSignIn(language),
-                                    enabled = otpCode.length == 6,
+                                    enabled = !isLoading,
                                     isLoading = isLoading,
                                     onClick = { submitOtpVerification() }
                                 )
@@ -588,7 +660,7 @@ fun LoginScreen(
 
                             AuthPrimaryButton(
                                 text = MtanavStrings.signIn(language),
-                                enabled = emailOrPhone.isNotBlank() && password.isNotBlank() && !isGoogleLoading,
+                                enabled = !isGoogleLoading,
                                 isLoading = isLoading,
                                 onClick = { submitPasswordLogin() }
                             )
@@ -654,7 +726,7 @@ fun LoginScreen(
 
                                 AuthPrimaryButton(
                                     text = MtanavStrings.sendResetCode(language),
-                                    enabled = isTzPhoneValid(phoneDigits),
+                                    enabled = !isLoading,
                                     isLoading = isLoading,
                                     onClick = { sendResetOtp(false) }
                                 )
@@ -750,7 +822,7 @@ fun LoginScreen(
 
                                 AuthPrimaryButton(
                                     text = if (language == AppLanguage.SW) "Weka Upya & Ingia" else "Reset & Sign In",
-                                    enabled = resetCode.length == 6 && newPassword.length >= 6,
+                                    enabled = !isLoading,
                                     isLoading = isLoading,
                                     onClick = { submitPasswordReset() }
                                 )

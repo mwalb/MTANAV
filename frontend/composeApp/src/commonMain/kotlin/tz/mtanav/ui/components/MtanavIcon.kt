@@ -1261,6 +1261,25 @@ object MtanavIcons {
         "M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"
     )
 
+    val ClockOutline: ImageVector = buildOutlineSvgIcon(
+        "ClockOutline",
+        "M12 2a10 10 0 1 0 0 20 10 10 0 1 0 0-20z",
+        "M12 6v6l4 2"
+    )
+
+    val SmartphoneOutline: ImageVector = buildOutlineSvgIcon(
+        "SmartphoneOutline",
+        "M7 2h10a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2z",
+        "M12 18h0.01"
+    )
+
+    val DesktopOutline: ImageVector = buildOutlineSvgIcon(
+        "DesktopOutline",
+        "M2 3h20a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H2a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z",
+        "M8 21h8",
+        "M12 17v4"
+    )
+
     /**
      * Official 4-color Google 'G' mark. Render with Image(...) rather than Icon(...) to preserve brand colors.
      */

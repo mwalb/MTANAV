@@ -571,4 +571,103 @@ public class OverhaulIntegrationTest {
         mockMvc.perform(get("/api/me/job-applications")).andExpect(result ->
                 assertThat(result.getResponse().getStatus()).isIn(401, 403));
     }
+
+    @Test
+    @DisplayName("DRAFT/PUBLISH VISIBILITY, WHATSAPP/HOURS & PRODUCT SPECS ROUND-TRIP")
+    void draftPublishAndProductSpecsRoundTrip() throws Exception {
+        String ownerToken = otpSignup("0755888999", "Juma Draft Owner", "BUSINESS_OWNER", "Draft Tech Shop", "Kinondoni");
+
+        Long bizId = readJson(mockMvc.perform(get("/api/businesses/owner")
+                        .header("Authorization", "Bearer " + ownerToken))
+                .andExpect(status().isOk())
+                .andReturn()).path("data").get(0).path("id").asLong();
+
+        // Save shop as Draft with WhatsApp & opening hours
+        mockMvc.perform(put("/api/businesses/" + bizId)
+                        .header("Authorization", "Bearer " + ownerToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "name", "Draft Tech Shop",
+                                "whatsapp", "+255755888999",
+                                "openingHours", "Mon–Sat: 09:00 – 19:00",
+                                "isPublished", false,
+                                "latitude", -6.7900,
+                                "longitude", 39.2600
+                        ))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.isPublished").value(false))
+                .andExpect(jsonPath("$.data.whatsapp").value("+255755888999"))
+                .andExpect(jsonPath("$.data.openingHours").value("Mon–Sat: 09:00 – 19:00"));
+
+        // Draft shop hidden from public map
+        JsonNode mapBefore = readJson(mockMvc.perform(get("/api/businesses/map"))
+                .andExpect(status().isOk())
+                .andReturn()).path("data");
+        for (JsonNode n : mapBefore) {
+            assertThat(n.path("id").asLong()).isNotEqualTo(bizId);
+        }
+
+        // Add draft product with condition & specs
+        MvcResult prodRes = mockMvc.perform(post("/api/businesses/" + bizId + "/products")
+                        .header("Authorization", "Bearer " + ownerToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "name", "HP EliteBook 840 G6",
+                                "price", 1250000,
+                                "category", "Laptops",
+                                "condition", "Used",
+                                "isPublished", false,
+                                "specs", List.of(
+                                        Map.of("key", "Storage", "value", "512GB SSD"),
+                                        Map.of("key", "RAM", "value", "16GB")
+                                )
+                        ))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.isPublished").value(false))
+                .andExpect(jsonPath("$.data.condition").value("Used"))
+                .andExpect(jsonPath("$.data.specs[0].key").value("Storage"))
+                .andExpect(jsonPath("$.data.specs[0].value").value("512GB SSD"))
+                .andReturn();
+        Long prodId = readJson(prodRes).path("data").path("id").asLong();
+
+        // Hidden from public products endpoint
+        mockMvc.perform(get("/api/businesses/" + bizId + "/products"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data").isEmpty());
+
+        // Visible when includeDrafts=true
+        mockMvc.perform(get("/api/businesses/" + bizId + "/products").param("includeDrafts", "true"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data[0].id").value(prodId))
+                .andExpect(jsonPath("$.data[0].specs[1].value").value("16GB"));
+
+        // Publish shop & product
+        mockMvc.perform(put("/api/businesses/" + bizId)
+                        .header("Authorization", "Bearer " + ownerToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("isPublished", true))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.isPublished").value(true));
+
+        mockMvc.perform(put("/api/businesses/" + bizId + "/products/" + prodId)
+                        .header("Authorization", "Bearer " + ownerToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("isPublished", true))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.isPublished").value(true));
+
+        // Now visible on public map and public products endpoint
+        JsonNode mapAfter = readJson(mockMvc.perform(get("/api/businesses/map"))
+                .andExpect(status().isOk())
+                .andReturn()).path("data");
+        boolean found = false;
+        for (JsonNode n : mapAfter) {
+            if (n.path("id").asLong() == bizId) found = true;
+        }
+        assertThat(found).isTrue();
+
+        mockMvc.perform(get("/api/businesses/" + bizId + "/products"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data[0].id").value(prodId));
+    }
 }

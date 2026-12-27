@@ -56,6 +56,19 @@ public class BusinessProduct {
     @Column(name = "is_negotiable", nullable = false)
     private boolean negotiable = false;
 
+    @Builder.Default
+    @Column(name = "is_published", nullable = false)
+    private boolean published = true;
+
+    @Column(name = "display_title", length = 180)
+    private String displayTitle;
+
+    @Column(name = "condition_label", length = 40)
+    private String condition;
+
+    @Column(name = "specifications_json", columnDefinition = "TEXT")
+    private String specificationsJson;
+
     @Column(length = 100)
     private String category;
 

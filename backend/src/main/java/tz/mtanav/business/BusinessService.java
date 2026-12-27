@@ -256,8 +256,9 @@ public class BusinessService {
             }
         }
 
-        // Exclude suspended/rejected and optionally enforce verifiedOnly
+        // Exclude draft, suspended/rejected and optionally enforce verifiedOnly
         businesses = businesses.stream()
+                .filter(Business::isPublished)
                 .filter(b -> b.getVerificationStatus() != VerificationStatus.SUSPENDED
                         && b.getVerificationStatus() != VerificationStatus.REJECTED)
                 .filter(b -> !effectiveVerifiedOnly || b.getVerificationStatus() == VerificationStatus.VERIFIED)
@@ -274,7 +275,9 @@ public class BusinessService {
 
         List<BusinessMapDto> dtoList = new ArrayList<>();
         for (Business b : businesses) {
-            List<BusinessProduct> businessProducts = businessProductRepository.findByBusinessId(b.getId());
+            List<BusinessProduct> businessProducts = businessProductRepository.findByBusinessId(b.getId()).stream()
+                    .filter(BusinessProduct::isPublished)
+                    .collect(Collectors.toList());
             List<BusinessServiceEntity> businessServices = businessServiceRepository.findByBusinessId(b.getId());
 
             if (effectiveInStockOnly) {
@@ -513,6 +516,9 @@ public class BusinessService {
                 .name(request.getName())
                 .description(request.getDescription())
                 .phone(request.getPhone())
+                .whatsapp(request.getWhatsapp())
+                .openingHours(request.getOpeningHours())
+                .published(request.getIsPublished() == null || request.getIsPublished())
                 .email(request.getEmail())
                 .verificationStatus(VerificationStatus.UNVERIFIED)
                 .supportsDelivery(request.isSupportsDelivery())
@@ -917,6 +923,9 @@ public class BusinessService {
                 .name(b.getName())
                 .description(b.getDescription())
                 .phone(b.getPhone())
+                .whatsapp(b.getWhatsapp())
+                .openingHours(b.getOpeningHours())
+                .published(b.isPublished())
                 .email(b.getEmail())
                 .verificationStatus(b.getVerificationStatus().name())
                 .verificationIdType(b.getVerificationIdType())
@@ -967,6 +976,19 @@ public class BusinessService {
         }
         if (request.getPhone() != null && !request.getPhone().isBlank()) {
             business.setPhone(request.getPhone());
+        }
+        if (request.getWhatsapp() != null) {
+            business.setWhatsapp(request.getWhatsapp());
+        }
+        if (request.getOpeningHours() != null) {
+            business.setOpeningHours(request.getOpeningHours());
+        }
+        if (request.getIsPublished() != null) {
+            business.setPublished(request.getIsPublished());
+        }
+        if (request.getLatitude() != null && request.getLongitude() != null) {
+            business.setLatitude(request.getLatitude());
+            business.setLongitude(request.getLongitude());
         }
         if (request.getAddress() != null && !request.getAddress().isBlank()) {
             business.setAddress(request.getAddress());

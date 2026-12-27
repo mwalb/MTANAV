@@ -15,7 +15,12 @@ public class UpsertBusinessProductRequest {
     private BigDecimal price;
 
     private BigDecimal salePrice;
+    @com.fasterxml.jackson.annotation.JsonProperty("isNegotiable")
     private boolean isNegotiable;
+    @com.fasterxml.jackson.annotation.JsonProperty("isPublished")
+    private Boolean isPublished;
+    private String condition;
+    private java.util.List<ProductSpecDto> specs;
     private String category;
     private String subcategory;
     private Integer availableQuantity;

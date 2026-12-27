@@ -105,7 +105,26 @@ data class BusinessDto(
     val imageUrls: List<String> = emptyList(),
     val shopViews: Int = 0,
     val mapClicks: Int = 0,
-    val whatsappLeads: Int = 0
+    val whatsappLeads: Int = 0,
+    val isPublished: Boolean = true,
+    val whatsapp: String? = null,
+    val openingHours: String? = null
+)
+
+@Serializable
+data class ProductSpecDto(
+    val key: String,
+    val value: String
+)
+
+@Serializable
+data class OwnerSignupDraftProfile(
+    val shopName: String = "",
+    val areaStreet: String = "",
+    val city: String = "Dar es Salaam",
+    val phoneNumber: String = "",
+    val latitude: Double? = null,
+    val longitude: Double? = null
 )
 
 @Serializable
@@ -139,7 +158,10 @@ data class BusinessProductDto(
     val deliveryFee: Double? = null,
     val imageUrl: String? = null,
     val imageUrls: List<String> = emptyList(),
-    val variants: List<ProductVariantDto> = emptyList()
+    val variants: List<ProductVariantDto> = emptyList(),
+    val isPublished: Boolean = true,
+    val condition: String? = null,
+    val specs: List<ProductSpecDto> = emptyList()
 )
 
 @Serializable
@@ -298,7 +320,10 @@ data class CreateBusinessRequest(
     val shopNumber: String? = null,
     val street: String? = null,
     val landmark: String? = null,
-    val logoUrl: String? = null
+    val logoUrl: String? = null,
+    val isPublished: Boolean? = null,
+    val whatsapp: String? = null,
+    val openingHours: String? = null
 )
 
 @Serializable
@@ -575,7 +600,10 @@ data class UpsertProductRequest(
     val unit: String = "pcs",
     val deliveryFee: Double? = null,
     val description: String? = null,
-    val imageUrl: String? = null
+    val imageUrl: String? = null,
+    val isPublished: Boolean? = null,
+    val condition: String? = null,
+    val specs: List<ProductSpecDto> = emptyList()
 )
 
 @Serializable

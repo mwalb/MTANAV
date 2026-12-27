@@ -26,7 +26,13 @@ public class BusinessProductDto {
     private Integer availableQuantity;
     private String unit;
     private String availabilityStatus;
+    @com.fasterxml.jackson.annotation.JsonProperty("isNegotiable")
     private boolean isNegotiable;
+    @Builder.Default
+    @com.fasterxml.jackson.annotation.JsonProperty("isPublished")
+    private boolean published = true;
+    private String condition;
+    private List<ProductSpecDto> specs;
     private String category;
     private String subcategory;
     private BigDecimal deliveryFee;

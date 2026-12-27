@@ -138,7 +138,23 @@ fun RegisterScreen(
     }
 
     fun sendSignupOtp(isResend: Boolean) {
-        if (!isTzPhoneValid(phoneDigits) || isLoading) return
+        if (isLoading) return
+        if (fullName.isBlank()) {
+            errorMessage = if (language == AppLanguage.SW) {
+                "Tafadhali ingiza jina lako kamili."
+            } else {
+                "Please enter your full name."
+            }
+            return
+        }
+        if (!isTzPhoneValid(phoneDigits)) {
+            errorMessage = if (language == AppLanguage.SW) {
+                "Tafadhali ingiza namba sahihi ya simu ya Tanzania yenye tarakimu 9 (mfano: 0712 345 678)."
+            } else {
+                "Please enter a valid 9-digit Tanzanian phone number (e.g. 0712 345 678)."
+            }
+            return
+        }
         coroutineScope.launch {
             isLoading = true
             errorMessage = null
@@ -263,7 +279,15 @@ fun RegisterScreen(
     }
 
     fun submitRegistration() {
-        if (otpCode.length != 6 || isLoading) return
+        if (isLoading) return
+        if (otpCode.length != 6) {
+            errorMessage = if (language == AppLanguage.SW) {
+                "Tafadhali ingiza tarakimu 6 za msimbo wa uthibitisho."
+            } else {
+                "Please enter the 6-digit verification code."
+            }
+            return
+        }
         coroutineScope.launch {
             isLoading = true
             errorMessage = null
@@ -487,20 +511,35 @@ fun RegisterScreen(
 
                             Spacer(modifier = Modifier.height(16.dp))
 
-                            val step1Valid = fullName.isNotBlank() && isTzPhoneValid(phoneDigits)
                             if (selectedRole == RegisterRole.CUSTOMER) {
                                 AuthPrimaryButton(
                                     text = MtanavStrings.continueAction(language),
-                                    enabled = step1Valid && !isGoogleLoading,
+                                    enabled = !isGoogleLoading,
                                     isLoading = isLoading && !isGoogleLoading,
                                     onClick = { sendSignupOtp(false) }
                                 )
                             } else {
                                 AuthPrimaryButton(
                                     text = MtanavStrings.nextShopDetails(language),
-                                    enabled = step1Valid && !isGoogleLoading,
+                                    enabled = !isGoogleLoading,
                                     trailingIcon = MtanavIcons.ArrowForward,
                                     onClick = {
+                                        if (fullName.isBlank()) {
+                                            errorMessage = if (language == AppLanguage.SW) {
+                                                "Tafadhali ingiza jina lako kamili."
+                                            } else {
+                                                "Please enter your full name."
+                                            }
+                                            return@AuthPrimaryButton
+                                        }
+                                        if (!isTzPhoneValid(phoneDigits)) {
+                                            errorMessage = if (language == AppLanguage.SW) {
+                                                "Tafadhali ingiza namba sahihi ya simu ya Tanzania."
+                                            } else {
+                                                "Please enter a valid Tanzanian phone number."
+                                            }
+                                            return@AuthPrimaryButton
+                                        }
                                         pendingGoogleCredential = null
                                         errorMessage = null
                                         stage = RegisterStage.SHOP_DETAILS
@@ -730,9 +769,25 @@ fun RegisterScreen(
 
                             AuthPrimaryButton(
                                 text = MtanavStrings.createShopAccount(language),
-                                enabled = shopName.isNotBlank() && areaStreet.isNotBlank(),
+                                enabled = !isLoading,
                                 isLoading = isLoading,
                                 onClick = {
+                                    if (shopName.isBlank()) {
+                                        errorMessage = if (language == AppLanguage.SW) {
+                                            "Tafadhali ingiza jina la duka au biashara yako."
+                                        } else {
+                                            "Please enter your shop or business name."
+                                        }
+                                        return@AuthPrimaryButton
+                                    }
+                                    if (areaStreet.isBlank()) {
+                                        errorMessage = if (language == AppLanguage.SW) {
+                                            "Tafadhali ingiza mtaa au eneo la duka lako."
+                                        } else {
+                                            "Please enter your street or area in Dar es Salaam."
+                                        }
+                                        return@AuthPrimaryButton
+                                    }
                                     val gCred = pendingGoogleCredential
                                     if (gCred != null) {
                                         submitGoogleRegistration(gCred, RegisterRole.BUSINESS_OWNER, shopName, areaStreet)
@@ -816,7 +871,7 @@ fun RegisterScreen(
                                 } else {
                                     MtanavStrings.verifyAndContinue(language)
                                 },
-                                enabled = otpCode.length == 6,
+                                enabled = !isLoading,
                                 isLoading = isLoading,
                                 onClick = { submitRegistration() }
                             )

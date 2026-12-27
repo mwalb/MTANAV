@@ -23,6 +23,7 @@ import tz.mtanav.model.BusinessProductDto
 import tz.mtanav.model.CartItem
 import tz.mtanav.model.MtanavLocale
 import tz.mtanav.model.MtanavStrings
+import tz.mtanav.model.ProductSpecDto
 import tz.mtanav.model.ProductVariantDto
 import tz.mtanav.network.MtanavRepository
 import tz.mtanav.theme.*
@@ -30,6 +31,7 @@ import tz.mtanav.ui.components.AppImage
 import tz.mtanav.ui.components.MtanavIcons
 import tz.mtanav.ui.map.LocationNavigator
 import tz.mtanav.util.FormattingUtils
+import tz.mtanav.util.ProductSpecsHelper
 import kotlin.math.round
 
 @Composable
@@ -44,11 +46,13 @@ fun ProductDetailsScreen(
 ) {
     val language = MtanavLocale.current
     val coroutineScope = rememberCoroutineScope()
+    val enrichedProduct = remember(product) { ProductSpecsHelper.enrichProductForDisplay(product) }
+    val specRows = remember(enrichedProduct, language) { ProductSpecsHelper.fullSpecRows(enrichedProduct, language) }
     var business by remember { mutableStateOf<BusinessDto?>(null) }
     var resolvedPhone by remember { mutableStateOf("") }
 
-    val retailBasePrice = remember(product) {
-        product.salePrice?.takeIf { it > 0.0 && it < product.price } ?: product.price
+    val retailBasePrice = remember(enrichedProduct) {
+        enrichedProduct.salePrice?.takeIf { it > 0.0 && it < enrichedProduct.price } ?: enrichedProduct.price
     }
     val displayVariants = remember(product) {
         if (product.variants.isNotEmpty()) {
@@ -193,13 +197,20 @@ fun ProductDetailsScreen(
                             verticalArrangement = Arrangement.spacedBy(16.dp)
                         ) {
                             ProductMainCard(
-                                product = product,
+                                product = enrichedProduct,
                                 shopName = resolvedShopName,
                                 iconKey = iconKey,
                                 currentPrice = currentPrice,
                                 selectedVariant = selectedVariant,
                                 isVerified = isVerified
                             )
+
+                            if (specRows.isNotEmpty()) {
+                                ProductSpecificationsCard(
+                                    specs = specRows,
+                                    language = language
+                                )
+                            }
 
                             VariantsSelectorCard(
                                 displayVariants = displayVariants,
@@ -279,13 +290,20 @@ fun ProductDetailsScreen(
                             Box(modifier = Modifier.widthIn(max = 600.dp).fillMaxWidth()) {
                                 Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
                                     ProductMainCard(
-                                        product = product,
+                                        product = enrichedProduct,
                                         shopName = resolvedShopName,
                                         iconKey = iconKey,
                                         currentPrice = currentPrice,
                                         selectedVariant = selectedVariant,
                                         isVerified = isVerified
                                     )
+
+                                    if (specRows.isNotEmpty()) {
+                                        ProductSpecificationsCard(
+                                            specs = specRows,
+                                            language = language
+                                        )
+                                    }
 
                                     VariantsSelectorCard(
                                         displayVariants = displayVariants,
@@ -550,6 +568,80 @@ private fun ProductMainCard(
                         fontWeight = FontWeight.Bold,
                         textDecoration = TextDecoration.LineThrough
                     )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ProductSpecificationsCard(
+    specs: List<ProductSpecDto>,
+    language: AppLanguage
+) {
+    Card(
+        shape = RoundedCornerShape(14.dp),
+        colors = CardDefaults.cardColors(containerColor = SurfaceWhite),
+        border = androidx.compose.foundation.BorderStroke(1.dp, Border),
+        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(modifier = Modifier.fillMaxWidth().padding(16.dp)) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.padding(bottom = 12.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .width(4.dp)
+                        .height(18.dp)
+                        .background(BrandGold, RoundedCornerShape(2.dp))
+                )
+                Text(
+                    text = if (language == AppLanguage.SW) {
+                        "Maelezo ya Bidhaa (Specifications)"
+                    } else {
+                        "Specifications (Maelezo ya Bidhaa)"
+                    },
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Black,
+                    color = AuthPrimaryGreen
+                )
+            }
+
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .border(1.dp, Border, RoundedCornerShape(10.dp))
+            ) {
+                specs.forEachIndexed { index, spec ->
+                    val rowBg = if (index % 2 == 0) Color(0xFFF9FAFB) else SurfaceWhite
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(rowBg)
+                            .padding(horizontal = 12.dp, vertical = 9.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = spec.key,
+                            fontSize = 12.5.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = TextSecondary,
+                            modifier = Modifier.weight(0.38f)
+                        )
+                        Text(
+                            text = spec.value,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = TextPrimary,
+                            modifier = Modifier.weight(0.62f)
+                        )
+                    }
+                    if (index < specs.lastIndex) {
+                        HorizontalDivider(color = Border.copy(alpha = 0.7f), thickness = 0.8.dp)
+                    }
                 }
             }
         }

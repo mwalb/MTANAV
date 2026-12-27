@@ -1,0 +1,71 @@
+-- Migration V13: Comprehensive Dar es Salaam Test Data Seeding
+-- Populates 5+ active samples per category for Shops, Products, Services, Local Jobs, and Deals
+
+-- 1. Ensure Seed Businesses (Shops & Service Providers) 1 to 15 exist with full profiles
+INSERT INTO businesses (id, owner_id, name, description, phone, email, website_url, verification_status, supports_delivery, supports_pickup, latitude, longitude, address, city, region, building_name, floor, shop_number, street, landmark, logo_url, rating, review_count, is_published, whatsapp, opening_hours)
+VALUES
+(1, 2, 'Kariakoo Wholesale Fashion & Shoes', 'Premier supplier of high quality leather shoes, Kitenge fashion, utensils, and household items in Kariakoo.', '+255711000001', 'kariakoo@mtanav.tz', 'https://mtanav.co.tz/shop/1', 'VERIFIED', true, true, -6.8182, 39.2778, 'Swahili Street / Aggrey, Kariakoo', 'Dar es Salaam', 'Ilala', 'Kariakoo Commercial Complex', 'Ground', 'A-12', 'Swahili Street', 'Near Msimbazi Police Station', 'https://images.unsplash.com/photo-1555529669-e69e7aa0ba9a?w=400', 4.8, 52, true, '+255711000001', 'Mon–Sat: 07:30 AM – 07:00 PM'),
+(2, 3, 'Mlimani Tech Hub & Electronics', 'Authorized seller of original smartphones, laptops, fast chargers, Smart TVs, and electronic accessories.', '+255711000002', 'mlimani@mtanav.tz', 'https://mtanav.co.tz/shop/2', 'VERIFIED', true, true, -6.7725, 39.2215, 'Mlimani City Mall, Sam Nujoma Road', 'Dar es Salaam', 'Ubungo', 'Mlimani Mall Block B', 'Ground', 'B-104', 'Sam Nujoma Road', 'Opposite UDSM Main Entrance', 'https://images.unsplash.com/photo-1526738549149-8e07eca6c147?w=400', 4.7, 45, true, '+255711000002', 'Mon–Sun: 09:00 AM – 09:00 PM'),
+(3, 2, 'Sinza Mori Hardware & Home Supplies', 'Quality hardware, building materials, tools, paints, cookware, and durable home furniture.', '+255711000003', 'sinza@mtanav.tz', 'https://mtanav.co.tz/shop/3', 'VERIFIED', true, true, -6.7845, 39.2280, 'Shekilango Road, Sinza Mori', 'Dar es Salaam', 'Kinondoni', 'Mori Plaza', '1', 'Shop 5', 'Shekilango Road', 'Near Mori Bus Stop', 'https://images.unsplash.com/photo-1581235720704-06d3acfcb36f?w=400', 4.6, 38, true, '+255711000003', 'Mon–Sat: 08:00 AM – 07:30 PM'),
+(4, 3, 'Mikocheni Auto Care & Detailing Garage', 'Expert vehicle mechanical repairs, engine overhauls, oil changes, tire service, and premium body wash.', '+255711000004', 'mikocheni@mtanav.tz', 'https://mtanav.co.tz/shop/4', 'VERIFIED', false, true, -6.7580, 39.2450, 'Old Bagamoyo Road, Mikocheni B', 'Dar es Salaam', 'Kinondoni', 'Mikocheni Auto Yard', 'Ground', 'Yard 1', 'Old Bagamoyo Road', 'Near Kairuki Hospital', 'https://images.unsplash.com/photo-1503376780353-7e6692767b70?w=400', 4.8, 60, true, '+255711000004', 'Mon–Sat: 07:00 AM – 08:00 PM'),
+(5, 2, 'Posta Quick Print, Cyber & Tech Clinic', 'High speed document printing, binding, micro-soldering phone repairs, chargers, and IT solutions.', '+255711000005', 'posta@mtanav.tz', 'https://mtanav.co.tz/shop/5', 'VERIFIED', true, true, -6.8150, 39.2880, 'Samora Avenue, Posta Mpya', 'Dar es Salaam', 'Ilala', 'Samora Tower', '2', '204', 'Samora Avenue', 'Near Askari Monument', 'https://images.unsplash.com/photo-1562654501-a0ccc0fc3fb1?w=400', 4.5, 29, true, '+255711000005', 'Mon–Sat: 08:00 AM – 08:00 PM'),
+(6, 3, 'Mwenge Fresh Groceries & Grains Depot', 'Wholesale and retail supplier of pure Kyela rice, wheat flour, sunflower cooking oil, and fresh spices.', '+255711000006', 'mwenge@mtanav.tz', 'https://mtanav.co.tz/shop/6', 'UNVERIFIED', true, true, -6.7680, 39.2310, 'Mwenge Bus Terminal Market', 'Dar es Salaam', 'Kinondoni', 'Mwenge Market Block C', 'Ground', 'C-12', 'Bagamoyo Road', 'Opposite Mwenge Woodcarvers', 'https://images.unsplash.com/photo-1586201375761-83865001e31c?w=400', 4.4, 22, true, '+255711000006', 'Mon–Sat: 06:30 AM – 08:00 PM'),
+(7, 2, 'Kinondoni Care Pharmacy & Beauty Studio', 'Registered community pharmacy, genuine skincare products, perfumes, and professional beauty studio.', '+255711000007', 'kinondoni@mtanav.tz', 'https://mtanav.co.tz/shop/7', 'VERIFIED', true, true, -6.7910, 39.2620, 'Manyanya Street, Kinondoni Studio', 'Dar es Salaam', 'Kinondoni', 'Studio Arcade', 'Ground', 'Shop 2', 'Manyanya Street', 'Near Kinondoni Studio Bus Stop', 'https://images.unsplash.com/photo-1560066984-138dadb4c035?w=400', 4.9, 74, true, '+255711000007', 'Mon–Sun: 08:00 AM – 10:00 PM'),
+(8, 3, 'Ubungo Parts, Spares & Tool Depot', 'Genuine vehicle spare parts, maintenance-free car batteries, Bridgestone tires, and power tools.', '+255711000008', 'ubungo@mtanav.tz', 'https://mtanav.co.tz/shop/8', 'VERIFIED', true, true, -6.7990, 39.2080, 'Morogoro Road, Ubungo External', 'Dar es Salaam', 'Ubungo', 'External Trade Complex', 'Ground', 'E-05', 'Morogoro Road', 'Near Ubungo Flyover', 'https://images.unsplash.com/photo-1486006920555-c77dce18193b?w=400', 4.7, 41, true, '+255711000008', 'Mon–Sat: 07:30 AM – 07:00 PM')
+ON CONFLICT (id) DO UPDATE SET
+  name = EXCLUDED.name,
+  description = EXCLUDED.description,
+  phone = EXCLUDED.phone,
+  whatsapp = EXCLUDED.whatsapp,
+  opening_hours = EXCLUDED.opening_hours,
+  latitude = EXCLUDED.latitude,
+  longitude = EXCLUDED.longitude,
+  address = EXCLUDED.address,
+  is_published = true;
+
+-- 2. Update Seed Local Jobs to 2027 expiration dates
+UPDATE local_jobs
+SET application_deadline = '2027-12-31',
+    status = 'OPEN',
+    publication_status = 'PUBLISHED'
+WHERE id > 0;
+
+-- Insert additional active jobs across all 7 job categories
+INSERT INTO local_jobs (id, title, category, description, location, budget_amount, currency, status, publication_status, poster_id, business_id, allow_direct_contact, is_urgent, starts_today, employment_type, pay_type, pay_amount_min, pay_amount_max, pay_frequency, application_deadline, qualifications, responsibilities, contact_instructions, created_at)
+VALUES
+(101, 'Express Motorcycle Rider & Delivery Agent', 'Delivery and logistics', 'Urgent need for parcel rider with valid motorcycle license and smartphone for Kariakoo & Posta routes.', 'Kariakoo, Dar es Salaam', 30000.0, 'TZS', 'OPEN', 'PUBLISHED', 2, 1, true, true, true, 'FULL_TIME', 'DAILY', 25000.0, 35000.0, 'DAILY', '2027-12-31', 'Valid riding license, smartphone, good road knowledge.', 'Pick up packages, deliver safely to customers.', 'Call shop or apply via app.', CURRENT_TIMESTAMP),
+(102, 'Cargo Van Driver & Freight Assistant', 'Delivery and logistics', 'Experienced driver for light truck delivery of wholesale goods across Dar es Salaam.', 'Sinza, Dar es Salaam', 550000.0, 'TZS', 'OPEN', 'PUBLISHED', 2, 3, true, false, false, 'FULL_TIME', 'MONTHLY', 500000.0, 600000.0, 'MONTHLY', '2027-12-31', 'Class C driving license, 2 years experience.', 'Drive cargo van, assist with loading and unloading.', 'Apply via app.', CURRENT_TIMESTAMP),
+(103, 'Food & Grocery Express Rider', 'Delivery and logistics', 'Deliver fresh groceries and meals to residential clients in Mlimani & Mikocheni.', 'Mlimani City, Dar es Salaam', 25000.0, 'TZS', 'OPEN', 'PUBLISHED', 3, 2, true, true, true, 'PART_TIME', 'DAILY', 20000.0, 30000.0, 'DAILY', '2027-12-31', 'Own motorcycle, fluent Swahili.', 'Promptly deliver orders to customer addresses.', 'Apply via app.', CURRENT_TIMESTAMP),
+(104, 'Retail Sales & Stock Assistant', 'Retail and shop assistance', 'Assist customers, manage product display and stock inventory in busy fashion shop.', 'Kariakoo, Dar es Salaam', 400000.0, 'TZS', 'OPEN', 'PUBLISHED', 2, 1, true, false, false, 'FULL_TIME', 'MONTHLY', 350000.0, 450000.0, 'MONTHLY', '2027-12-31', 'Secondary education, friendly customer service.', 'Welcome shoppers, organize stock, record sales.', 'Call or visit shop.', CURRENT_TIMESTAMP),
+(105, 'Electronics Cashier & Customer Guide', 'Retail and shop assistance', 'Manage POS checkout, customer receipts, and product inquiries in electronics showroom.', 'Mlimani City, Dar es Salaam', 450000.0, 'TZS', 'OPEN', 'PUBLISHED', 3, 2, true, false, false, 'FULL_TIME', 'MONTHLY', 400000.0, 500000.0, 'MONTHLY', '2027-12-31', 'Basic computer skills, honest and punctual.', 'Process cash & mobile money payments.', 'Apply via app.', CURRENT_TIMESTAMP),
+(106, 'Storefront Cleaning & Offloading Kibarua', 'Casual work and vibarua', 'Daily casual work for offloading wholesale containers and cleaning store premises.', 'Kariakoo, Dar es Salaam', 25000.0, 'TZS', 'OPEN', 'PUBLISHED', 2, 1, true, true, true, 'CASUAL', 'DAILY', 20000.0, 30000.0, 'DAILY', '2027-12-31', 'Physically fit, reliable.', 'Unload cargo, keep store clean.', 'Report to store at 07:30 AM.', CURRENT_TIMESTAMP),
+(107, 'Hardware Material Offloading Kibarua', 'Casual work and vibarua', 'Daily vibarua for loading cement bags, timber, and metal pipes at hardware yard.', 'Ubungo, Dar es Salaam', 35000.0, 'TZS', 'OPEN', 'PUBLISHED', 3, 8, true, true, true, 'CASUAL', 'DAILY', 30000.0, 40000.0, 'DAILY', '2027-12-31', 'Strong physical stamina.', 'Load and unload heavy hardware materials.', 'Call yard manager.', CURRENT_TIMESTAMP),
+(108, 'Smartphone & Tablet Repair Technician', 'Repairs and technical work', 'Skilled micro-soldering technician for phone screen, battery, and motherboard repairs.', 'Posta Mpya, Dar es Salaam', 700000.0, 'TZS', 'OPEN', 'PUBLISHED', 2, 5, true, false, false, 'FULL_TIME', 'MONTHLY', 600000.0, 800000.0, 'MONTHLY', '2027-12-31', 'Technical repair experience on iPhone & Android.', 'Diagnose & fix hardware software issues.', 'Apply with sample work.', CURRENT_TIMESTAMP),
+(109, 'Auto Mechanic & Engine Assistant', 'Repairs and technical work', 'Experienced vehicle mechanic for engine diagnostics, brake servicing, and suspension work.', 'Mikocheni B, Dar es Salaam', 650000.0, 'TZS', 'OPEN', 'PUBLISHED', 3, 4, true, false, false, 'FULL_TIME', 'MONTHLY', 550000.0, 750000.0, 'MONTHLY', '2027-12-31', 'Automotive repair certificate or proven experience.', 'Service engines, brakes, and suspensions.', 'Call garage manager.', CURRENT_TIMESTAMP),
+(110, 'Restaurant Waiter & Dining Staff', 'Hospitality and catering', 'Welcoming wait staff for busy restaurant serving breakfast and lunch buffets.', 'Mlimani, Dar es Salaam', 320000.0, 'TZS', 'OPEN', 'PUBLISHED', 2, 2, true, false, false, 'FULL_TIME', 'MONTHLY', 300000.0, 350000.0, 'MONTHLY', '2027-12-31', 'Good communication, neat appearance.', 'Take orders, serve meals, clean tables.', 'Apply via app.', CURRENT_TIMESTAMP),
+(111, 'Junior Mobile Developer & Tech Assistant', 'Tech and digital services', 'Junior Kotlin / Android developer to maintain shop mobile portal and update listings.', 'Posta, Dar es Salaam', 850000.0, 'TZS', 'OPEN', 'PUBLISHED', 2, 5, true, false, false, 'FULL_TIME', 'MONTHLY', 750000.0, 1000000.0, 'MONTHLY', '2027-12-31', 'Basic Kotlin / Java knowledge, eager learner.', 'Assist with mobile app code and API updates.', 'Apply with GitHub link.', CURRENT_TIMESTAMP),
+(112, 'Office Administrative Assistant', 'Office and administration', 'Handle document filing, customer phone inquiries, and daily shop correspondence.', 'Samora Avenue, Posta', 450000.0, 'TZS', 'OPEN', 'PUBLISHED', 2, 5, true, false, false, 'FULL_TIME', 'MONTHLY', 400000.0, 500000.0, 'MONTHLY', '2027-12-31', 'Diploma in Business Administration, Ms Word & Excel.', 'Manage incoming calls, schedule appointments, file documents.', 'Apply via app.', CURRENT_TIMESTAMP)
+ON CONFLICT (id) DO UPDATE SET
+  application_deadline = '2027-12-31',
+  status = 'OPEN',
+  publication_status = 'PUBLISHED';
+
+-- 3. Update Seed Promotions to 2027 expiration dates
+UPDATE promotions
+SET expiry_date = '2027-12-31',
+    status = 'ACTIVE'
+WHERE id > 0;
+
+-- Insert additional active promotions across offer categories
+INSERT INTO promotions (id, business_id, title, description, original_price, promotional_price, discount_percentage, terms_and_conditions, offer_type, image_url, start_date, expiry_date, status, is_sponsored, category)
+VALUES
+(101, 2, 'HP EliteBook Laptop Flash Sale — 20% OFF', 'High performance HP EliteBook 840 G6 with 512GB SSD and 16GB RAM at discounted price.', 850000.0, 680000.0, 20, 'Valid while stock lasts. Free laptop bag included.', 'DISCOUNT', 'https://images.unsplash.com/photo-1517336714731-489689fd1ca8?w=500', '2026-01-01', '2027-12-31', 'ACTIVE', true, 'electronics'),
+(102, 1, 'Heavy Duty Stainless Steel Sufuria Set Promo', 'Complete 6-piece heavy gauge stainless steel cookware set for domestic and commercial kitchens.', 950000.0, 760000.0, 20, 'Limited time offer. Free delivery within Dar es Salaam.', 'DISCOUNT', 'https://images.unsplash.com/photo-1584308666744-24d5c474f2ae?w=500', '2026-01-01', '2027-12-31', 'ACTIVE', false, 'home'),
+(103, 4, 'Premium Full Body Car Wash & Wax — 20% OFF', 'Complete snow foam wash, interior vacuuming, tire shine, and protective body wax polish.', 25000.0, 20000.0, 20, 'Valid Mon-Thu at Mikocheni garage.', 'SERVICE', 'https://images.unsplash.com/photo-1520340356584-f9917d1beb6d?w=500', '2026-01-01', '2027-12-31', 'ACTIVE', true, 'garage'),
+(104, 1, 'Nike Air Force 1 Clearance Deal', 'Original Nike Air Force 1 all-white sneakers with 25% discount.', 95000.0, 71250.0, 25, 'Available in sizes 40 to 44.', 'DISCOUNT', 'https://images.unsplash.com/photo-1542291026-7eec264c27ff?w=500', '2026-01-01', '2027-12-31', 'ACTIVE', false, 'fashion'),
+(105, 7, 'Executive Barber & Spa Haircut Combo — 20% OFF', 'Precision haircut, beard styling, head wash, and relaxing hot towel massage.', 15000.0, 12000.0, 20, 'Walk-in or book online.', 'SERVICE', 'https://images.unsplash.com/photo-1560066984-138dadb4c035?w=500', '2026-01-01', '2027-12-31', 'ACTIVE', false, 'salon'),
+(106, 5, 'High Speed Printing & Binding Special', 'Bulk A4 printing and spiral binding for school, college, and office reports.', 500.0, 350.0, 30, 'Applies for 50+ pages.', 'DISCOUNT', 'https://images.unsplash.com/photo-1562654501-a0ccc0fc3fb1?w=500', '2026-01-01', '2027-12-31', 'ACTIVE', false, 'printing'),
+(107, 6, 'Kyela Super Aromatic Rice 25kg Promo', 'Grade 1 pure Kyela long grain aromatic rice direct from Mbeya farms.', 88000.0, 79200.0, 10, 'Free door delivery for 2+ sacks.', 'DISCOUNT', 'https://images.unsplash.com/photo-1586201375761-83865001e31c?w=500', '2026-01-01', '2027-12-31', 'ACTIVE', true, 'food')
+ON CONFLICT (id) DO UPDATE SET
+  expiry_date = '2027-12-31',
+  status = 'ACTIVE';

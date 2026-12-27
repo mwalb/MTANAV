@@ -36,6 +36,16 @@ public class Business {
     @Column(length = 30)
     private String phone;
 
+    @Column(name = "whatsapp", length = 30)
+    private String whatsapp;
+
+    @Column(name = "opening_hours", length = 160)
+    private String openingHours;
+
+    @Builder.Default
+    @Column(name = "is_published", nullable = false)
+    private boolean published = true;
+
     @Column(length = 180)
     private String email;
 

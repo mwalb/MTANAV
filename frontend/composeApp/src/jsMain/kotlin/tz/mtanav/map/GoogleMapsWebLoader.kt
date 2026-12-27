@@ -26,20 +26,22 @@ object GoogleMapsWebLoader {
         isLoading = true
 
         val callbackName = "initMtanavGoogleMaps"
-        window.asDynamic()[callbackName] = {
+        val initCb: dynamic = {
             isLoading = false
             isLoaded = true
             ApiConfig.log("MAP_WEB", "MAP API LOADED")
             onSuccess()
         }
+        window.asDynamic()[callbackName] = initCb
 
-        window.asDynamic()["gm_authFailure"] = {
+        val authFailureCb: dynamic = {
             isLoading = false
             isLoaded = false
             val errorMsg = "Google Maps API key authorization failed. Please check your Maps JavaScript API configuration."
             ApiConfig.log("MAP_WEB", "MAP ERROR: $errorMsg")
             onError("Map could not be loaded", errorMsg)
         }
+        window.asDynamic()["gm_authFailure"] = authFailureCb
 
         val existingScript = document.getElementById("google-maps-js-sdk")
         if (existingScript != null) {
@@ -48,7 +50,7 @@ object GoogleMapsWebLoader {
 
         val script = (document.createElement("script") as HTMLScriptElement).apply {
             id = "google-maps-js-sdk"
-            src = "https://maps.googleapis.com/maps/api/js?key=$apiKey&callback=$callbackName"
+            src = "https://maps.googleapis.com/maps/api/js?key=$apiKey&loading=async&callback=$callbackName"
             async = true
             defer = true
             onerror = { _, _, _, _, _ ->

@@ -117,7 +117,7 @@ class WebNativeMapController(
         lastUserTitle = title
         val mapInstance = jsMap ?: return
         val ui: dynamic = js("window.MtanavUI")
-        val iconUrl = ui?.buildUserLocationUrl?.invoke()?.toString() ?: return
+        val iconUrl = if (ui != null && ui.buildUserLocationUrl != null) js("ui.buildUserLocationUrl()").toString() else return
 
         if (userLocationMarker == null) {
             userLocationMarker = js("""
@@ -284,15 +284,23 @@ class WebNativeMapController(
         """)
 
         val mapInst = jsMap
-        mapInst.addListener("click", {
+        val onMapClick: () -> Unit = {
             clearSelection()
             val ui: dynamic = js("window.MtanavUI")
-            ui?.setSelectedBusiness?.invoke(null)
-        })
-        mapInst.addListener("idle", {
+            if (ui != null && ui.setSelectedBusiness != null) {
+                js("ui.setSelectedBusiness(null)")
+            }
+        }
+        val onMapIdle: () -> Unit = {
             val ui: dynamic = js("window.MtanavUI")
-            ui?.updateNearbyServicesPill?.invoke()
-        })
+            if (ui != null && ui.updateNearbyServicesPill != null) {
+                js("ui.updateNearbyServicesPill()")
+            }
+        }
+        js("""
+            google.maps.event.addListener(mapInst, 'click', onMapClick);
+            google.maps.event.addListener(mapInst, 'idle', onMapIdle);
+        """)
 
         // Re-attach user blue dot if location was already acquired before map recreation.
         val cachedLat = lastUserLat
@@ -302,15 +310,15 @@ class WebNativeMapController(
         }
 
         // Bridge used by the HTML/JS UI (mtanav-ui.js) to drive the Kotlin marker layer & camera.
-        val updateFn: (dynamic, dynamic, dynamic) -> Unit = { list, _, autoFit ->
+        val updateFn: dynamic = { list: dynamic, mode: dynamic, autoFit: dynamic ->
             val shouldFit = if (autoFit == undefined || autoFit == null) true else autoFit as Boolean
             updateNativeMapMarkersFromJs(list.unsafeCast<Array<dynamic>>(), shouldFit)
         }
-        val focusFn: (dynamic) -> Unit = { id -> focusBusinessById(id) }
-        val moveCamFn: (dynamic, dynamic, dynamic) -> Unit = { cLat, cLng, cZoom ->
+        val focusFn: dynamic = { id: dynamic -> focusBusinessById(id) }
+        val moveCamFn: dynamic = { cLat: dynamic, cLng: dynamic, cZoom: dynamic ->
             moveCamera((cLat as Number).toDouble(), (cLng as Number).toDouble(), (cZoom as Number).toFloat())
         }
-        val fitAllFn: () -> Unit = {
+        val fitAllFn: dynamic = {
             val mapI = jsMap
             if (mapI != null && markersMap.isNotEmpty()) {
                 val bounds = js("new google.maps.LatLngBounds()")
@@ -325,10 +333,10 @@ class WebNativeMapController(
                 """)
             }
         }
-        val setUserLocFn: (dynamic, dynamic, dynamic) -> Unit = { uLat, uLng, uTitle ->
+        val setUserLocFn: dynamic = { uLat: dynamic, uLng: dynamic, uTitle: dynamic ->
             setUserLocation((uLat as Number).toDouble(), (uLng as Number).toDouble(), uTitle?.toString() ?: "You are here")
         }
-        val clearUserLocFn: () -> Unit = { clearUserLocation() }
+        val clearUserLocFn: dynamic = { clearUserLocation() }
         js("""
             window.mtanavUpdateMapMarkers = updateFn;
             window.mtanavFocusBusiness = focusFn;
@@ -377,7 +385,9 @@ class WebNativeMapController(
         activeInfoWindow?.close()
         activeInfoWindow = null
         val ui: dynamic = js("window.MtanavUI")
-        ui?.updateNearbyServicesPill?.invoke()
+        if (ui != null && ui.updateNearbyServicesPill != null) {
+            js("ui.updateNearbyServicesPill()")
+        }
         ApiConfig.log("MAP_WEB", "MAP MARKERS CLEARED")
     }
 
@@ -441,26 +451,32 @@ class WebNativeMapController(
             js("marker._mtanavScale = 1.0;")
 
             val infoWindow = js("new google.maps.InfoWindow({ content: infoHtml })")
-            infoWindow.addListener("closeclick", {
+            val onCloseClick: () -> Unit = {
                 if (selectedBusinessId == bId) {
                     resetSelectedMarker()
-                    ui?.setSelectedBusiness?.invoke(null)
+                    val uiLocal: dynamic = js("window.MtanavUI")
+                    if (uiLocal != null && uiLocal.setSelectedBusiness != null) {
+                        js("uiLocal.setSelectedBusiness(null)")
+                    }
                 }
-            })
+            }
+            js("google.maps.event.addListener(infoWindow, 'closeclick', onCloseClick)")
 
-            marker.addListener("mouseover", {
+            val onMouseOver: () -> Unit = {
                 if (selectedBusinessId != bId) {
                     animateMarkerScale(marker, pinUrl, 1.16, 500)
                 }
-            })
+            }
+            js("google.maps.event.addListener(marker, 'mouseover', onMouseOver)")
 
-            marker.addListener("mouseout", {
+            val onMouseOut: () -> Unit = {
                 if (selectedBusinessId != bId) {
                     animateMarkerScale(marker, pinUrl, 1.0, 10)
                 }
-            })
+            }
+            js("google.maps.event.addListener(marker, 'mouseout', onMouseOut)")
 
-            marker.addListener("click", {
+            val onMarkerClick: () -> Unit = {
                 if (selectedBusinessId != bId) {
                     resetSelectedMarker()
                     selectedBusinessId = bId
@@ -468,17 +484,28 @@ class WebNativeMapController(
                 animateMarkerScale(marker, pinUrl, 1.22, 900)
 
                 activeInfoWindow?.close()
-                infoWindow.setContent(ui.buildInfoHtml(bizData))
+                val uiLocal: dynamic = js("window.MtanavUI")
+                if (uiLocal != null && uiLocal.buildInfoHtml != null) {
+                    infoWindow.setContent(uiLocal.buildInfoHtml(bizData))
+                }
                 infoWindow.open(mapInstance, marker)
                 activeInfoWindow = infoWindow
                 onBusinessSelected(business)
-                ui?.setSelectedBusiness?.invoke(bId.toString())
-                ui.onMarkerClick()
+                if (uiLocal != null && uiLocal.setSelectedBusiness != null) {
+                    val bIdStr = bId.toString()
+                    js("uiLocal.setSelectedBusiness(bIdStr)")
+                }
+                if (uiLocal != null && uiLocal.onMarkerClick != null) {
+                    js("uiLocal.onMarkerClick()")
+                }
 
-                val viewCallback: () -> Unit = { onViewShopClicked(bId) }
-                val navCallback: () -> Unit = { onNavigateClicked(business) }
-                ui.wirePopup(bizData, viewCallback, navCallback)
-            })
+                val viewCallback: dynamic = { onViewShopClicked(bId) }
+                val navCallback: dynamic = { onNavigateClicked(business) }
+                if (uiLocal != null && uiLocal.wirePopup != null) {
+                    uiLocal.wirePopup(bizData, viewCallback, navCallback)
+                }
+            }
+            js("google.maps.event.addListener(marker, 'click', onMarkerClick)")
 
             markersMap[business.id] = marker
             markerPinUrlMap[business.id] = pinUrl
@@ -503,7 +530,9 @@ class WebNativeMapController(
                 ApiConfig.log("MAP_WEB", "MAP FIT BOUNDS")
             }
         }
-        ui?.updateNearbyServicesPill?.invoke()
+        if (ui != null && ui.updateNearbyServicesPill != null) {
+            js("ui.updateNearbyServicesPill()")
+        }
     }
 
     override fun focusBusiness(business: MapBusiness) {

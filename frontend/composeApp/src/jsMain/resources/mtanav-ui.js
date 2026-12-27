@@ -721,7 +721,7 @@
     }
 
     function pushMarkers(autoFit) {
-        if (window.mtanavUpdateMapMarkers) {
+        if (typeof window.mtanavUpdateMapMarkers === 'function') {
             var activeMode = state.activeTab === 'all' ? 'home' : state.activeTab;
             window.mtanavUpdateMapMarkers(state.filteredListings, activeMode, autoFit !== false);
         }
@@ -736,7 +736,7 @@
         if (!navigator.geolocation) {
             state.userLat = null; state.userLng = null;
             updateLegendUserDot();
-            if (window.mtanavClearUserLocation) window.mtanavClearUserLocation();
+            if (typeof window.mtanavClearUserLocation === 'function') window.mtanavClearUserLocation();
             if (state.rawListings.length) syncListingsAndMap();
             if (statusCb) statusCb('unsupported');
             return;
@@ -745,17 +745,17 @@
             state.userLat = pos.coords.latitude;
             state.userLng = pos.coords.longitude;
             updateLegendUserDot();
-            if (window.mtanavSetUserLocation) window.mtanavSetUserLocation(state.userLat, state.userLng, t('youAreHere'));
+            if (typeof window.mtanavSetUserLocation === 'function') window.mtanavSetUserLocation(state.userLat, state.userLng, t('youAreHere'));
             if (state.view === 'results' && state.activeTab !== 'all' && !state.userExplicitDistance && state.radiusKm == null) {
                 state.radiusKm = 1;
-                if (window.mtanavMoveCamera) window.mtanavMoveCamera(state.userLat, state.userLng, 15);
+                if (typeof window.mtanavMoveCamera === 'function') window.mtanavMoveCamera(state.userLat, state.userLng, 15);
             }
             if (state.rawListings.length) syncListingsAndMap();
             if (statusCb) statusCb('ok');
         }, function () {
             state.userLat = null; state.userLng = null;
             updateLegendUserDot();
-            if (window.mtanavClearUserLocation) window.mtanavClearUserLocation();
+            if (typeof window.mtanavClearUserLocation === 'function') window.mtanavClearUserLocation();
             if (state.rawListings.length) syncListingsAndMap();
             if (statusCb) statusCb('denied');
         }, { timeout: 10000, enableHighAccuracy: true, maximumAge: 300000 });
@@ -934,7 +934,7 @@
     function activateStreetRadius() {
         if (state.userLat != null && !state.userExplicitDistance) {
             state.radiusKm = 1;
-            if (window.mtanavMoveCamera) window.mtanavMoveCamera(state.userLat, state.userLng, 15);
+            if (typeof window.mtanavMoveCamera === 'function') window.mtanavMoveCamera(state.userLat, state.userLng, 15);
             return false; // do not autoFit
         }
         return true;
@@ -946,13 +946,13 @@
             state.userExplicitDistance = false;
             state.filters.distance = '';
             load(true);
-            setTimeout(function () { if (window.mtanavFitBounds) window.mtanavFitBounds(); }, 150);
+            setTimeout(function () { if (typeof window.mtanavFitBounds === 'function') window.mtanavFitBounds(); }, 150);
             return;
         }
         var km = Number(val);
         state.radiusKm = km;
         state.userExplicitDistance = false;
-        if (state.userLat != null && window.mtanavMoveCamera) {
+        if (state.userLat != null && typeof window.mtanavMoveCamera === 'function') {
             window.mtanavMoveCamera(state.userLat, state.userLng, zoomForRadius(km));
         }
         load(false);
@@ -1049,7 +1049,7 @@
 
     function focusBusiness(id) {
         setSelectedBusiness(id);
-        if (window.mtanavFocusBusiness) window.mtanavFocusBusiness(id);
+        if (typeof window.mtanavFocusBusiness === 'function') window.mtanavFocusBusiness(id);
         if (isMobile()) setSheet('peek');
     }
 
@@ -1342,7 +1342,7 @@
                 state.activeTab = 'all';
                 renderChrome();
                 load(true);
-                setTimeout(function () { if (window.mtanavFitBounds) window.mtanavFitBounds(); }, 180);
+                setTimeout(function () { if (typeof window.mtanavFitBounds === 'function') window.mtanavFitBounds(); }, 180);
             });
         }
 

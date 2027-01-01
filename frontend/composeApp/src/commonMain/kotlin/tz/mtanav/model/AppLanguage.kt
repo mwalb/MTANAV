@@ -38,8 +38,26 @@ object MtanavStrings {
     fun earnMoney(lang: AppLanguage = MtanavLocale.current) =
         if (lang == AppLanguage.SW) "Pata Kipato" else "Earn Money"
 
+    fun publicPlaces(lang: AppLanguage = MtanavLocale.current) =
+        if (lang == AppLanguage.SW) "Maeneo ya Umma" else "Public Places"
+
+    fun publicShort(lang: AppLanguage = MtanavLocale.current) =
+        if (lang == AppLanguage.SW) "Umma" else "Public"
+
+    fun subcategoryLabel(lang: AppLanguage = MtanavLocale.current) =
+        if (lang == AppLanguage.SW) "Aina (Subcategory)" else "Subcategory / Type"
+
+    fun subtypeLabel(lang: AppLanguage = MtanavLocale.current) =
+        if (lang == AppLanguage.SW) "Aina Ndogo (Subtype)" else "Specific Subtype"
+
+    fun loadMore(lang: AppLanguage = MtanavLocale.current) =
+        if (lang == AppLanguage.SW) "Pakia zaidi" else "Load more"
+
+    fun noPublicPlacesWithinKm(km: Int, lang: AppLanguage = MtanavLocale.current) =
+        if (lang == AppLanguage.SW) "Hakuna maeneo ya umma ndani ya km $km" else "No public places found within $km km"
+
     fun searchPlaceholder(lang: AppLanguage = MtanavLocale.current) =
-        if (lang == AppLanguage.SW) "Tafuta bidhaa au huduma..." else "Search products & services..."
+        if (lang == AppLanguage.SW) "Tafuta bidhaa, huduma au maeneo..." else "Search products, services & places..."
 
     fun findAndBuy(lang: AppLanguage = MtanavLocale.current) =
         if (lang == AppLanguage.SW) "TAFUTA & NUNUA" else "FIND & BUY"

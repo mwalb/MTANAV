@@ -1187,6 +1187,64 @@ object MtanavIcons {
         "M6 12v5c3 3 9 3 12 0v-5",
         "M22 10v6"
     )
+    val CatAgriculture: ImageVector = buildOutlineSvgIcon(
+        "CatAgriculture",
+        "M12 22V12",
+        "M12 12C12 7 7 3 2 3c0 5 4 9 10 9z",
+        "M12 15c0-4 4-8 10-8-1 5-4 8-10 8z"
+    )
+    val CatSports: ImageVector = buildOutlineSvgIcon(
+        "CatSports",
+        "M12 2a10 10 0 1 0 0 20 10 10 0 1 0 0-20z",
+        "M12 6l4 3-1.5 4.5h-5L8 9l4-3z",
+        "M12 2v4",
+        "M16 9l5.5-1.5",
+        "M14.5 13.5l3.5 5",
+        "M9.5 13.5l-3.5 5",
+        "M8 9L2.5 7.5"
+    )
+    val CatCatering: ImageVector = buildOutlineSvgIcon(
+        "CatCatering",
+        "M3 2v7c0 1.1 0.9 2 2 2h4a2 2 0 0 0 2-2V2",
+        "M7 2v20",
+        "M21 15V2a5 5 0 0 0-5 5v6c0 1.1 0.9 2 2 2h3v7"
+    )
+    val CatEvents: ImageVector = buildOutlineSvgIcon(
+        "CatEvents",
+        "M9 18V5l12-2v13",
+        "M9 18a3 3 0 1 1-6 0 3 3 0 0 1 6 0z",
+        "M21 16a3 3 0 1 1-6 0 3 3 0 0 1 6 0z"
+    )
+    val CatBeaches: ImageVector = buildOutlineSvgIcon(
+        "CatBeaches",
+        "M2 18c2-2 4-2 6 0s4 2 6 0 4-2 6 0",
+        "M2 14c2-2 4-2 6 0s4 2 6 0 4-2 6 0",
+        "M12 10V3",
+        "M7 8a5 5 0 0 1 10 0"
+    )
+    val CatWorship: ImageVector = buildOutlineSvgIcon(
+        "CatWorship",
+        "M12 2v5",
+        "M9 5h6",
+        "M5 22V10l7-4 7 4v12",
+        "M9 22v-5a3 3 0 0 1 6 0v5"
+    )
+    val CatGovernment: ImageVector = buildOutlineSvgIcon(
+        "CatGovernment",
+        "M3 22h18",
+        "M5 22V10",
+        "M9 22V10",
+        "M15 22V10",
+        "M19 22V10",
+        "M2 10l10-7 10 7H2z"
+    )
+    val CatMarkets: ImageVector = buildOutlineSvgIcon(
+        "CatMarkets",
+        "M3 9l2-5h14l2 5",
+        "M3 9a3 3 0 0 0 6 0 3 3 0 0 0 6 0 3 3 0 0 0 6 0",
+        "M5 12v9h14v-9",
+        "M9 21v-5h6v5"
+    )
 
     fun categoryIcon(categoryId: String): ImageVector = when (categoryId.lowercase()) {
         "electronics" -> CatLaptop
@@ -1198,7 +1256,9 @@ object MtanavIcons {
         "beauty" -> CatSparkles
         "hardware" -> CatHammer
         "auto" -> CatCar
+        "agriculture" -> CatAgriculture
         "stationery" -> CatStationery
+        "sports" -> CatSports
         "financial" -> CatLandmark
         "garage" -> CatWrench
         "salon" -> CatScissors
@@ -1206,9 +1266,16 @@ object MtanavIcons {
         "delivery" -> CatTruck
         "homelaundry" -> CatDroplets
         "printing" -> CatPrinter
+        "catering" -> CatCatering
+        "events" -> CatEvents
         "health" -> CatHeartPulse
         "fundi" -> CatFundi
         "education" -> CatEducation
+        "beaches" -> CatBeaches
+        "schools" -> CatEducation
+        "worship" -> CatWorship
+        "government" -> CatGovernment
+        "markets" -> CatMarkets
         else -> ShoppingBag
     }
 

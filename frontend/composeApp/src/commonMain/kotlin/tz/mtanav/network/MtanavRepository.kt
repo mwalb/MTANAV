@@ -8,6 +8,7 @@ import io.ktor.client.request.*
 import io.ktor.client.statement.*
 import io.ktor.http.*
 import io.ktor.serialization.kotlinx.json.*
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -1080,10 +1081,29 @@ class MtanavRepository(private val baseUrl: String = ApiConfig.getBaseUrl()) {
         listingType: String? = null,
         categoryId: String? = null,
         freeOnly: Boolean? = null,
-        shipsNationwide: Boolean? = null
+        shipsNationwide: Boolean? = null,
+        page: Int = 0,
+        size: Int = 20,
+        lat: Double? = null,
+        lng: Double? = null,
+        radiusKm: Double? = null
     ): List<BusinessMapDto> = withContext(Dispatchers.Default) {
         try {
             val response: ApiResponseWrapper<List<BusinessMapDto>> = client.get("$baseUrl/businesses/map") {
+                parameter("page", page)
+                parameter("size", size)
+                val effLat = lat ?: userLat ?: ApiConfig.DEFAULT_LATITUDE
+                val effLng = lng ?: userLng ?: ApiConfig.DEFAULT_LONGITUDE
+                val effRadius = radiusKm ?: distanceKm
+                parameter("lat", effLat)
+                parameter("lng", effLng)
+                parameter("userLat", effLat)
+                parameter("userLng", effLng)
+                if (effRadius != null) {
+                    parameter("radiusKm", effRadius)
+                    parameter("maxDistanceKm", effRadius)
+                }
+
                 productId?.let { parameter("productId", it) }
                 serviceId?.let { parameter("serviceId", it) }
                 query?.takeIf { it.isNotBlank() }?.let { parameter("query", it) }
@@ -1093,9 +1113,6 @@ class MtanavRepository(private val baseUrl: String = ApiConfig.getBaseUrl()) {
                 subcategory?.takeIf { it.isNotBlank() }?.let { parameter("subcategory", it) }
                 minPrice?.let { parameter("minPrice", it) }
                 maxPrice?.let { parameter("maxPrice", it) }
-                distanceKm?.let { parameter("maxDistanceKm", it) }
-                userLat?.let { parameter("userLat", it) }
-                userLng?.let { parameter("userLng", it) }
                 region?.takeIf { it.isNotBlank() && it != "All Regions" && it != "All Tanzania" }?.let { parameter("region", it) }
                 district?.takeIf { it.isNotBlank() && it != "All Districts" }?.let { parameter("district", it) }
                 neighbourhood?.takeIf { it.isNotBlank() }?.let {
@@ -1119,12 +1136,19 @@ class MtanavRepository(private val baseUrl: String = ApiConfig.getBaseUrl()) {
                 biz.phone?.takeIf { it.isNotBlank() }?.let { businessPhoneCache[biz.id] = it }
             }
             list
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
-            getFallbackMapBusinesses(
-                productId, serviceId, query, categoryId ?: category, subcategory, minPrice, maxPrice, distanceKm,
-                userLat, userLng, region, district, neighbourhood, inStockOnly, verifiedOnly,
+            val effRadius = radiusKm ?: distanceKm
+            val fallback = getFallbackMapBusinesses(
+                productId, serviceId, query, categoryId ?: category, subcategory, minPrice, maxPrice, effRadius,
+                lat ?: userLat, lng ?: userLng, region, district, neighbourhood, inStockOnly, verifiedOnly,
                 promotionsOnly, minRating, availableNow, sort, keywords, listingType, freeOnly, shipsNationwide
             ).filterNot { isLocallyUnpublished(it.id) }
+            val pageSize = if (size <= 0) 20 else size
+            val fromIndex = max(0, page) * pageSize
+            if (fromIndex >= fallback.size) emptyList()
+            else fallback.subList(fromIndex, min(fromIndex + pageSize, fallback.size))
         }
     }
 
@@ -1133,6 +1157,7 @@ class MtanavRepository(private val baseUrl: String = ApiConfig.getBaseUrl()) {
             val normType = dto.type.lowercase().let {
                 when (it) {
                     "service", "services" -> "service"
+                    "public", "public_place", "public_places" -> "public"
                     "both" -> "both"
                     else -> "product"
                 }
@@ -1291,11 +1316,11 @@ class MtanavRepository(private val baseUrl: String = ApiConfig.getBaseUrl()) {
     }
 
     private fun getFallbackQuickServices(): List<CategoryDto> = listOf(
-        CategoryDto(1, "Banking", "🏦", "Commercial Banking & Financial Services"),
-        CategoryDto(2, "Garage", "🔧", "Vehicle Repair & Engine Services"),
-        CategoryDto(9, "Car Wash", "🚗", "Auto Wash & Detailing"),
-        CategoryDto(4, "Salon", "💇", "Hair Styling & Beauty Care"),
-        CategoryDto(7, "Phone Repair", "📱", "Screen & Battery Repairs")
+        CategoryDto(id = 1, entityType = "SERVICE", level = 1, nameEn = "Banking", nameSw = "Benki", name = "Banking", icon = "🏦", description = "Commercial Banking & Financial Services"),
+        CategoryDto(id = 2, entityType = "SERVICE", level = 1, nameEn = "Garage", nameSw = "Gereji", name = "Garage", icon = "🔧", description = "Vehicle Repair & Engine Services"),
+        CategoryDto(id = 9, entityType = "SERVICE", level = 1, nameEn = "Car Wash", nameSw = "Kuosha Gari", name = "Car Wash", icon = "🚗", description = "Auto Wash & Detailing"),
+        CategoryDto(id = 4, entityType = "SERVICE", level = 1, nameEn = "Salon", nameSw = "Saluni", name = "Salon", icon = "💇", description = "Hair Styling & Beauty Care"),
+        CategoryDto(id = 7, entityType = "SERVICE", level = 1, nameEn = "Phone Repair", nameSw = "Fundi Simu", name = "Phone Repair", icon = "📱", description = "Screen & Battery Repairs")
     )
 
     suspend fun getAllProducts(): List<ProductDto> = withContext(Dispatchers.Default) {
@@ -1318,29 +1343,81 @@ class MtanavRepository(private val baseUrl: String = ApiConfig.getBaseUrl()) {
         ProductDto(1, "Spoon", false, "🥄", "Stainless Steel Kitchen Spoons", 1)
     )
 
-    suspend fun getAllServices(): List<CategoryDto> = withContext(Dispatchers.Default) {
+    private val rootCategoriesCache = mutableMapOf<String, List<CategoryDto>>()
+    private val childrenCache = mutableMapOf<Long, List<CategoryDto>>()
+
+    fun getCachedChildren(parentId: Long): List<CategoryDto>? = childrenCache[parentId]
+
+    suspend fun getCategoryRoots(entityType: String = "PRODUCT"): List<CategoryDto> = withContext(Dispatchers.Default) {
+        val key = entityType.trim().uppercase()
+        rootCategoriesCache[key]?.let { return@withContext it }
+
         try {
-            val response: ApiResponseWrapper<List<CategoryDto>> = client.get("$baseUrl/categories/services").body()
-            response.data ?: getFallbackServices()
+            val response: ApiResponseWrapper<List<CategoryDto>> = client.get("$baseUrl/categories/roots") {
+                parameter("entityType", key)
+            }.body()
+            val list = response.data ?: emptyList()
+            if (list.isNotEmpty()) {
+                rootCategoriesCache[key] = list
+            }
+            if (list.isNotEmpty()) list else getFallbackRoots(key)
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
-            getFallbackServices()
+            getFallbackRoots(key)
         }
     }
 
+    suspend fun getCategoryChildren(parentId: Long): List<CategoryDto> = withContext(Dispatchers.Default) {
+        childrenCache[parentId]?.let { return@withContext it }
+
+        try {
+            val response: ApiResponseWrapper<List<CategoryDto>> = client.get("$baseUrl/categories/$parentId/children").body()
+            val list = response.data ?: emptyList()
+            childrenCache[parentId] = list
+            list
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            emptyList()
+        }
+    }
+
+    suspend fun searchCategories(query: String, limit: Int = 15): List<CategoryDto> = withContext(Dispatchers.Default) {
+        val q = query.trim()
+        if (q.length < 2) return@withContext emptyList()
+        try {
+            val response: ApiResponseWrapper<List<CategoryDto>> = client.get("$baseUrl/categories/search") {
+                parameter("q", q)
+                parameter("limit", limit.coerceIn(1, 15))
+            }.body()
+            response.data ?: emptyList()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            emptyList()
+        }
+    }
+
+    private fun getFallbackRoots(entityType: String): List<CategoryDto> {
+        return when (entityType) {
+            "SERVICE" -> MtanavTaxonomy.BroadServiceCategories.mapIndexed { idx, c ->
+                CategoryDto(id = (idx + 13).toLong(), parentId = null, entityType = "SERVICE", level = 1, nameEn = c.nameEn, nameSw = c.nameSw, searchKeywords = c.keywords.joinToString(","))
+            }
+            "PUBLIC" -> MtanavTaxonomy.BroadPublicCategories.mapIndexed { idx, c ->
+                CategoryDto(id = (idx + 25).toLong(), parentId = null, entityType = "PUBLIC", level = 1, nameEn = c.nameEn, nameSw = c.nameSw, searchKeywords = c.keywords.joinToString(","))
+            }
+            else -> MtanavTaxonomy.BroadProductCategories.mapIndexed { idx, c ->
+                CategoryDto(id = (idx + 1).toLong(), parentId = null, entityType = "PRODUCT", level = 1, nameEn = c.nameEn, nameSw = c.nameSw, searchKeywords = c.keywords.joinToString(","))
+            }
+        }
+    }
+
+    suspend fun getAllServices(): List<CategoryDto> = getCategoryRoots("SERVICE")
+
     suspend fun getServices(): List<CategoryDto> = getAllServices()
 
-    private fun getFallbackServices(): List<CategoryDto> = listOf(
-        CategoryDto(2, "Garage", "🔧", "Vehicle Maintenance & Repair"),
-        CategoryDto(9, "Car Wash", "🚗", "Car Washing & Auto Detailing"),
-        CategoryDto(4, "Salon", "💇", "Hair Styling & Beauty Treatment"),
-        CategoryDto(7, "Phone Repair", "📱", "Smartphone Hardware & Screen Repair"),
-        CategoryDto(1, "Banking", "🏦", "Commercial Banking & Financial Services"),
-        CategoryDto(5, "Medical", "🏥", "Clinics, Pharmacies & Outpatient Care"),
-        CategoryDto(6, "Printing", "🖨", "Document Printing, Scanning & Binding"),
-        CategoryDto(8, "Barber", "✂️", "Haircuts, Shaving & Men Grooming"),
-        CategoryDto(10, "Tailoring", "👗", "Custom Tailoring & Apparel Alterations"),
-        CategoryDto(3, "Washing", "🧺", "Laundry, Dry Cleaning & Fabric Care")
-    )
+    private fun getFallbackServices(): List<CategoryDto> = getFallbackRoots("SERVICE")
 
     suspend fun getBusinessProducts(
         businessId: Long,
@@ -1561,7 +1638,8 @@ class MtanavRepository(private val baseUrl: String = ApiConfig.getBaseUrl()) {
         deliveryFee: Double? = null,
         isPublished: Boolean? = null,
         condition: String? = null,
-        specs: List<ProductSpecDto>? = null
+        specs: List<ProductSpecDto>? = null,
+        subcategory: String? = null
     ): BusinessProductDto = withContext(Dispatchers.Default) {
         val cleanSpecs = specs?.filter { it.key.isNotBlank() && it.value.isNotBlank() }
         val prevOverlay = productOverlayCache["$businessId:$productId"]
@@ -1580,6 +1658,7 @@ class MtanavRepository(private val baseUrl: String = ApiConfig.getBaseUrl()) {
                             price = price,
                             isNegotiable = isNegotiable,
                             category = category,
+                            subcategory = subcategory,
                             availableQuantity = stock,
                             deliveryFee = deliveryFee,
                             description = description,
@@ -1631,6 +1710,7 @@ class MtanavRepository(private val baseUrl: String = ApiConfig.getBaseUrl()) {
                 availabilityStatus = if (stock <= 0) "OUT_OF_STOCK" else "IN_STOCK",
                 isNegotiable = isNegotiable,
                 category = category ?: old.category,
+                subcategory = subcategory ?: old.subcategory,
                 deliveryFee = deliveryFee ?: old.deliveryFee,
                 imageUrl = imageUrl ?: old.imageUrl,
                 variants = variants,
@@ -1653,6 +1733,7 @@ class MtanavRepository(private val baseUrl: String = ApiConfig.getBaseUrl()) {
                 availabilityStatus = if (stock <= 0) "OUT_OF_STOCK" else "IN_STOCK",
                 isNegotiable = isNegotiable,
                 category = category,
+                subcategory = subcategory,
                 deliveryFee = deliveryFee,
                 imageUrl = imageUrl,
                 variants = variants,
@@ -1765,7 +1846,8 @@ class MtanavRepository(private val baseUrl: String = ApiConfig.getBaseUrl()) {
         businessId: Long = 0L,
         isNegotiable: Boolean = false,
         category: String? = null,
-        imageUrl: String? = null
+        imageUrl: String? = null,
+        subcategory: String? = null
     ): BusinessServiceDto = withContext(Dispatchers.Default) {
         if (businessId > 0L && !authToken.isNullOrBlank() && authToken != "mock-jwt-token") {
             val httpResponse = try {
@@ -1778,6 +1860,7 @@ class MtanavRepository(private val baseUrl: String = ApiConfig.getBaseUrl()) {
                             price = price,
                             isNegotiable = isNegotiable,
                             category = category,
+                            subcategory = subcategory,
                             durationMinutes = durationMinutes,
                             description = description,
                             imageUrl = imageUrl,
@@ -1807,6 +1890,7 @@ class MtanavRepository(private val baseUrl: String = ApiConfig.getBaseUrl()) {
                 serviceIcon = serviceIcon ?: old.serviceIcon,
                 isNegotiable = isNegotiable,
                 category = category ?: old.category,
+                subcategory = subcategory ?: old.subcategory,
                 imageUrl = imageUrl ?: old.imageUrl
             )
             mockServices[idx] = updated
@@ -1825,6 +1909,7 @@ class MtanavRepository(private val baseUrl: String = ApiConfig.getBaseUrl()) {
                 available = true,
                 isNegotiable = isNegotiable,
                 category = category,
+                subcategory = subcategory,
                 imageUrl = imageUrl
             )
         }
@@ -3497,7 +3582,12 @@ class MtanavRepository(private val baseUrl: String = ApiConfig.getBaseUrl()) {
             BusinessMapDto(12, "Ubungo Fundi Electrical & Solar Solutions", -6.7950, 39.2010, "Morogoro Road, Ubungo Maji", "Dar es Salaam", "Ubungo", "Ubungo Service Hub", "B-02", 4.6, 26, null, "House Wiring & Solar", 150000.0, phone = "+255711000012", type = "service", category = "fundi", categories = listOf("fundi", "hardware"), verified = true),
             BusinessMapDto(13, "Mwenge Express Bodaboda & Courier Cargo", -6.7650, 39.2290, "Mwenge ITA Road, Mwenge", "Dar es Salaam", "Kinondoni", "Mwenge Rider Terminal", "Bay 3", 4.7, 50, null, "Parcel Delivery", 5000.0, phone = "+255711000013", type = "service", category = "delivery", categories = listOf("delivery"), verified = true),
             BusinessMapDto(14, "Mlimani Vocational & Tech Training Center", -6.7760, 39.2180, "University Road, Survey, Mlimani", "Dar es Salaam", "Ubungo", "Survey Academy Complex", "Block A", 4.8, 40, null, "Driving & Coding Course", 180000.0, phone = "+255711000014", type = "service", category = "education", categories = listOf("education"), verified = true),
-            BusinessMapDto(15, "Kariakoo Utensils & Stainless Steel Mart", -6.8170, 39.2740, "Msimbazi Street / Nyamwezi, Kariakoo", "Dar es Salaam", "Ilala", "Msimbazi Trade Plaza", "S-04", 4.7, 37, null, "Cookware & Sufuria", 95000.0, phone = "+255711000015", type = "product", category = "home", categories = listOf("home", "food"), verified = true)
+            BusinessMapDto(15, "Kariakoo Utensils & Stainless Steel Mart", -6.8170, 39.2740, "Msimbazi Street / Nyamwezi, Kariakoo", "Dar es Salaam", "Ilala", "Msimbazi Trade Plaza", "S-04", 4.7, 37, null, "Cookware & Sufuria", 95000.0, phone = "+255711000015", type = "product", category = "home", categories = listOf("home", "food"), verified = true),
+            BusinessMapDto(101, "Coco Beach (Fukwe za Umma Oysterbay)", -6.7510, 39.2770, "Toure Drive, Oysterbay", "Dar es Salaam", "Kinondoni", "Oysterbay Beachfront", null, 4.7, 128, null, "Public Beach", null, supportsDelivery = false, supportsPickup = false, phone = null, type = "public", category = "beaches", categories = listOf("beaches"), verified = true),
+            BusinessMapDto(102, "University of Dar es Salaam (UDSM)", -6.7810, 39.2055, "University Road, Ubungo", "Dar es Salaam", "Ubungo", "Mlimani Main Campus", null, 4.8, 210, null, "Chuo Kikuu", null, supportsDelivery = false, supportsPickup = false, phone = null, type = "public", category = "schools", categories = listOf("schools"), verified = true),
+            BusinessMapDto(103, "St. Joseph Catholic Cathedral", -6.8178, 39.2892, "Sokoine Drive, Posta", "Dar es Salaam", "Ilala", "Cathedral Grounds", null, 4.9, 95, null, "Kanisa Katoliki", null, supportsDelivery = false, supportsPickup = false, phone = null, type = "public", category = "worship", categories = listOf("worship"), verified = true),
+            BusinessMapDto(104, "Magufuli Bus Terminal (Stendi Kuu) & NIDA Hub", -6.7885, 39.1325, "Morogoro Road, Mbezi Luis", "Dar es Salaam", "Ubungo", "Magufuli Terminal", null, 4.5, 160, null, "Stendi & Government Services", null, supportsDelivery = false, supportsPickup = false, phone = null, type = "public", category = "government", categories = listOf("government"), verified = true),
+            BusinessMapDto(105, "Kariakoo Main Market (Soko Kuu)", -6.8191, 39.2764, "Sikukuu & Swahili Street, Kariakoo", "Dar es Salaam", "Ilala", "Soko Kuu Complex", null, 4.6, 305, null, "Soko Kuu", null, supportsDelivery = false, supportsPickup = false, phone = null, type = "public", category = "markets", categories = listOf("markets"), verified = true)
         )
 
         val keywordTags = mapOf(
@@ -3599,6 +3689,7 @@ class MtanavRepository(private val baseUrl: String = ApiConfig.getBaseUrl()) {
             when (it) {
                 "products", "product" -> "product"
                 "services", "service" -> "service"
+                "public", "public_place", "public_places" -> "public"
                 else -> it
             }
         }
@@ -3606,6 +3697,8 @@ class MtanavRepository(private val baseUrl: String = ApiConfig.getBaseUrl()) {
             filtered = filtered.filter { it.type == "product" || it.type == "both" }
         } else if (reqType == "service") {
             filtered = filtered.filter { it.type == "service" || it.type == "both" }
+        } else if (reqType == "public") {
+            filtered = filtered.filter { it.type == "public" }
         }
         if (!category.isNullOrBlank()) {
             val catId = category.trim().lowercase()

@@ -9,7 +9,7 @@
 
     var I18N = {
         en: {
-            products: 'Products', services: 'Services', promotions: 'Deals & Offers', jobs: 'Local Jobs', earn: 'Earn Money',
+            products: 'Products', services: 'Services', publicPlaces: 'Public Places', publicShort: 'Public', loadMore: 'Load more', promotions: 'Deals & Offers', jobs: 'Local Jobs', earn: 'Earn Money',
             search: 'Search products, services, shops...',
             findBuy: 'FIND & BUY', opportunities: 'OPPORTUNITIES (FURSA)',
             filter: 'Filter', signIn: 'Sign in / Register', myAccount: 'My Account', ownerDashboard: 'My Shop', adminPanel: 'Admin Panel', back: 'Back',
@@ -39,7 +39,7 @@
             msgNoItem: 'Hello, I saw {shop} on CAMPNAV. Is it still available?'
         },
         sw: {
-            products: 'Bidhaa', services: 'Huduma', promotions: 'Ofa & Punguzo', jobs: 'Kazi', earn: 'Pata Kipato',
+            products: 'Bidhaa', services: 'Huduma', publicPlaces: 'Maeneo ya Umma', publicShort: 'Umma', loadMore: 'Pakia zaidi', promotions: 'Ofa & Punguzo', jobs: 'Kazi', earn: 'Pata Kipato',
             search: 'Tafuta bidhaa, huduma, maduka...',
             findBuy: 'TAFUTA & NUNUA', opportunities: 'FURSA',
             filter: 'Chuja', signIn: 'Ingia / Jisajili', myAccount: 'Akaunti Yangu', ownerDashboard: 'Duka Langu', adminPanel: 'Paneli ya Admin', back: 'Rudi',
@@ -94,7 +94,16 @@
         homelaundry: catSvg('<path d="M7 16.3c2.2 0 4-1.83 4-4.05 0-1.16-.57-2.26-1.71-3.19S7.29 6.75 7 5.3c-.29 1.45-1.14 2.84-2.29 3.76S3 11.1 3 12.25c0 2.22 1.8 4.05 4 4.05z"></path><path d="M12.56 6.6A10.97 10.97 0 0 0 14 3.02c.5 2.5 2 4.9 4 6.5s3 3.5 3 5.5a6.98 6.98 0 0 1-11.91 4.97"></path>'),
         printing: catSvg('<polyline points="6 9 6 2 18 2 18 9"></polyline><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"></path><rect x="6" y="14" width="12" height="8"></rect>'),
         fundi: catSvg('<path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"></path><line x1="3" y1="3" x2="8" y2="8"></line>'),
-        education: catSvg('<path d="M22 10l-10-5L2 10l10 5 10-5z"></path><path d="M6 12v5c3 3 9 3 12 0v-5"></path><line x1="22" y1="10" x2="22" y2="16"></line>')
+        education: catSvg('<path d="M22 10l-10-5L2 10l10 5 10-5z"></path><path d="M6 12v5c3 3 9 3 12 0v-5"></path><line x1="22" y1="10" x2="22" y2="16"></line>'),
+        agriculture: catSvg('<path d="M12 22V12"></path><path d="M12 12C12 7 7 3 2 3c0 5 4 9 10 9z"></path><path d="M12 15c0-4 4-8 10-8-1 5-4 8-10 8z"></path>'),
+        sports: catSvg('<circle cx="12" cy="12" r="10"></circle><path d="M12 6l4 3-1.5 4.5h-5L8 9l4-3z"></path>'),
+        catering: catSvg('<path d="M3 2v7c0 1.1.9 2 2 2h4a2 2 0 0 0 2-2V2"></path><path d="M7 2v20"></path><path d="M21 15V2a5 5 0 0 0-5 5v6c0 1.1.9 2 2 2h3v7"></path>'),
+        events: catSvg('<path d="M9 18V5l12-2v13"></path><circle cx="6" cy="18" r="3"></circle><circle cx="18" cy="16" r="3"></circle>'),
+        beaches: catSvg('<path d="M2 18c2-2 4-2 6 0s4 2 6 0 4-2 6 0"></path><path d="M12 10V3"></path><path d="M7 8a5 5 0 0 1 10 0"></path>'),
+        schools: catSvg('<path d="M22 10l-10-5L2 10l10 5 10-5z"></path><path d="M6 12v5c3 3 9 3 12 0v-5"></path>'),
+        worship: catSvg('<path d="M12 2v5"></path><path d="M9 5h6"></path><path d="M5 22V10l7-4 7 4v12"></path>'),
+        government: catSvg('<path d="M3 22h18"></path><path d="M5 22V10"></path><path d="M9 22V10"></path><path d="M15 22V10"></path><path d="M19 22V10"></path><path d="M2 10l10-7 10 7H2z"></path>'),
+        markets: catSvg('<path d="M3 9l2-5h14l2 5"></path><path d="M5 12v9h14v-9"></path><path d="M9 21v-5h6v5"></path>')
     };
 
     // 10 Product categories + 10 Service categories, each with Level-2 subcategories
@@ -162,12 +171,24 @@
             { id: 'education', icon: CAT_ICONS.education, en: 'Education & Training', sw: 'Elimu & Mafunzo',
               kw: ['education', 'elimu', 'training', 'mafunzo', 'tuition', 'tutor', 'driving', 'udreva', 'course'],
               subs: [['driving', 'Driving', 'Udreva'], ['computer', 'Computer', 'Kompyuta'], ['tuition', 'Tuition', 'Masomo'], ['languages', 'Languages', 'Lugha'], ['vocational', 'Skills', 'Ufundi']] }
+        ],
+        public: [
+            { id: 'beaches', icon: CAT_ICONS.beaches, en: 'Beaches, Leisure & Refreshment Areas', sw: 'Fukwe, Starehe na Mapumziko',
+              kw: ['beaches', 'fukwe', 'pwani', 'resort', 'baa', 'park', 'bustani', 'gym', 'cinema', 'makumbusho'], subs: [] },
+            { id: 'schools', icon: CAT_ICONS.schools, en: 'Schools, Colleges & Universities', sw: 'Shule, Vyuo na Elimu',
+              kw: ['schools', 'shule', 'chuo kikuu', 'university', 'college', 'chekechea', 'sekondari', 'veta', 'maktaba'], subs: [] },
+            { id: 'worship', icon: CAT_ICONS.worship, en: 'Places of Worship', sw: 'Nyumba za Ibada',
+              kw: ['worship', 'ibada', 'kanisa', 'church', 'msikiti', 'mosque', 'kkkt', 'catholic', 'madrasa'], subs: [] },
+            { id: 'government', icon: CAT_ICONS.government, en: 'Government & Public Services', sw: 'Huduma za Serikali na Umma',
+              kw: ['government', 'serikali', 'nida', 'tra', 'rita', 'polisi', 'tanesco', 'dawasa', 'posta', 'stendi', 'sgr'], subs: [] },
+            { id: 'markets', icon: CAT_ICONS.markets, en: 'Markets & Shopping Centers', sw: 'Masoko na Maduka Makubwa',
+              kw: ['markets', 'soko', 'soko kuu', 'soko la samaki', 'ferry', 'mnada', 'machinga complex', 'mlimani city', 'mall'], subs: [] }
         ]
     };
 
     var SERVICE_CAT_IDS = {
         health: true, garage: true, salon: true, repair: true, financial: true,
-        delivery: true, homelaundry: true, printing: true, fundi: true, education: true
+        delivery: true, homelaundry: true, printing: true, catering: true, events: true, fundi: true, education: true
     };
 
     var TZ_REGIONS = {
@@ -251,7 +272,12 @@
         { id: 22, type: 'product', category: 'fashion', categories: ['fashion'], verified: true, verificationStatus: 'VERIFIED', shipsNationwide: true, name: 'Dodoma Capital Fashion & Textiles', latitude: -6.1630, longitude: 35.7516, address: 'Nyerere Road, Dodoma City', city: 'Dodoma', region: 'Dodoma City', rating: 4.6, reviewCount: 19, matchingItemName: 'Kitenge & Shoes', startingPrice: 38000, phone: '+255711000022', tags: ['fashion', 'clothes', 'shoes', 'dodoma'] },
         { id: 23, type: 'product', category: 'food', categories: ['food'], verified: true, verificationStatus: 'VERIFIED', shipsNationwide: true, name: 'Mbeya Highlands Agro & Groceries', latitude: -8.9094, longitude: 33.4608, address: 'Mwanjelwa Market, Mbeya City', city: 'Mbeya', region: 'Mbeya City', rating: 4.9, reviewCount: 41, matchingItemName: 'Kyela Super Rice', startingPrice: 3200, phone: '+255711000023', tags: ['food', 'rice', 'mchele', 'groceries', 'mbeya'] },
         { id: 24, type: 'product', category: 'beauty', categories: ['beauty', 'food'], verified: true, verificationStatus: 'VERIFIED', shipsNationwide: true, name: 'Stone Town Spice & Beauty Boutique', latitude: -6.1659, longitude: 39.2026, address: 'Darajani Street, Stone Town, Zanzibar', city: 'Zanzibar', region: 'Mjini Magharibi', rating: 4.8, reviewCount: 39, matchingItemName: 'Spices & Skincare', startingPrice: 18000, phone: '+255711000024', tags: ['beauty', 'spices', 'skincare', 'zanzibar'] },
-        { id: 25, type: 'both', category: 'hardware', categories: ['hardware', 'printing'], verified: true, verificationStatus: 'VERIFIED', shipsNationwide: false, name: 'Morogoro Msamvu Hardware & Printing Hub', latitude: -6.8278, longitude: 37.6591, address: 'Madaraka Road, Morogoro Municipal', city: 'Morogoro', region: 'Morogoro Municipal', rating: 4.5, reviewCount: 18, matchingItemName: 'Hardware & Printing', startingPrice: 15000, phone: '+255711000025', tags: ['hardware', 'printing', 'morogoro'] }
+        { id: 25, type: 'both', category: 'hardware', categories: ['hardware', 'printing'], verified: true, verificationStatus: 'VERIFIED', shipsNationwide: false, name: 'Morogoro Msamvu Hardware & Printing Hub', latitude: -6.8278, longitude: 37.6591, address: 'Madaraka Road, Morogoro Municipal', city: 'Morogoro', region: 'Morogoro Municipal', rating: 4.5, reviewCount: 18, matchingItemName: 'Hardware & Printing', startingPrice: 15000, phone: '+255711000025', tags: ['hardware', 'printing', 'morogoro'] },
+        { id: 101, type: 'public', category: 'beaches', categories: ['beaches'], verified: true, verificationStatus: 'VERIFIED', shipsNationwide: false, name: 'Coco Beach (Fukwe za Umma Oysterbay)', latitude: -6.7510, longitude: 39.2770, address: 'Toure Drive, Oysterbay', city: 'Dar es Salaam', region: 'Kinondoni', rating: 4.7, reviewCount: 128, matchingItemName: 'Public Beach', startingPrice: null, phone: '', tags: ['beach', 'fukwe', 'pwani'] },
+        { id: 102, type: 'public', category: 'schools', categories: ['schools'], verified: true, verificationStatus: 'VERIFIED', shipsNationwide: false, name: 'University of Dar es Salaam (UDSM)', latitude: -6.7810, longitude: 39.2055, address: 'University Road, Ubungo', city: 'Dar es Salaam', region: 'Ubungo', rating: 4.8, reviewCount: 210, matchingItemName: 'Chuo Kikuu', startingPrice: null, phone: '', tags: ['university', 'chuo kikuu', 'shule'] },
+        { id: 103, type: 'public', category: 'worship', categories: ['worship'], verified: true, verificationStatus: 'VERIFIED', shipsNationwide: false, name: 'St. Joseph Catholic Cathedral', latitude: -6.8178, longitude: 39.2892, address: 'Sokoine Drive, Posta', city: 'Dar es Salaam', region: 'Ilala', rating: 4.9, reviewCount: 95, matchingItemName: 'Kanisa Katoliki', startingPrice: null, phone: '', tags: ['church', 'kanisa', 'ibada'] },
+        { id: 104, type: 'public', category: 'government', categories: ['government'], verified: true, verificationStatus: 'VERIFIED', shipsNationwide: false, name: 'Magufuli Bus Terminal (Stendi Kuu) & NIDA Hub', latitude: -6.7885, longitude: 39.1325, address: 'Morogoro Road, Mbezi Luis', city: 'Dar es Salaam', region: 'Ubungo', rating: 4.5, reviewCount: 160, matchingItemName: 'Stendi & Government Services', startingPrice: null, phone: '', tags: ['stendi', 'nida', 'tra', 'government'] },
+        { id: 105, type: 'public', category: 'markets', categories: ['markets'], verified: true, verificationStatus: 'VERIFIED', shipsNationwide: false, name: 'Kariakoo Main Market (Soko Kuu)', latitude: -6.8191, longitude: 39.2764, address: 'Sikukuu & Swahili Street, Kariakoo', city: 'Dar es Salaam', region: 'Ilala', rating: 4.6, reviewCount: 305, matchingItemName: 'Soko Kuu', startingPrice: null, phone: '', tags: ['market', 'soko kuu', 'soko'] }
     ];
 
     var DEFAULT_FILTERS = {
@@ -268,7 +294,8 @@
         kind: 'products',
         context: { type: 'all' },   // all | category | search
         selectedSubcat: 'all',
-        radiusKm: null,             // active street-level radius (1, 3, 5, or null for Show All)
+        selectedSubtype: 'all',
+        radiusKm: 1,                // default 1km radius
         userExplicitDistance: false,
         pendingFocusId: null,       // focus nearest pin after search suggestion tap
         filters: clone(DEFAULT_FILTERS),
@@ -277,8 +304,15 @@
         filteredListings: [],
         usingFallback: false,
         selectedBusinessId: null,
+        page: 0,
+        size: 20,
+        hasMore: false,
+        loadingMore: false,
         loading: false, error: false
     };
+    var rootsCache = {};
+    var childrenCache = {};
+    var searchAbortCtrl = null;
     var reqSeq = 0;
     var bound = false;
     var mapRef = null;
@@ -567,12 +601,105 @@
 
     function buildPinUrl(pinKind) { return pinKind === 'service' ? PIN_URL_CACHE.service : PIN_URL_CACHE.product; }
     function buildUserLocationUrl() { return USER_LOC_URL; }
+    function resolveSlug(nameEn, entityType) {
+        var n = String(nameEn || '').toLowerCase();
+        var et = String(entityType || 'PRODUCT').toUpperCase();
+        if (et === 'PUBLIC') {
+            if (n.indexOf('beach') !== -1 || n.indexOf('leisure') !== -1) return 'beaches';
+            if (n.indexOf('school') !== -1 || n.indexOf('universit') !== -1) return 'schools';
+            if (n.indexOf('worship') !== -1) return 'worship';
+            if (n.indexOf('government') !== -1) return 'government';
+            if (n.indexOf('market') !== -1 || n.indexOf('shopping') !== -1) return 'markets';
+            return 'government';
+        }
+        if (et === 'SERVICE') {
+            if (n.indexOf('fundi') !== -1 || n.indexOf('home repair') !== -1) return 'fundi';
+            if (n.indexOf('financial') !== -1 || n.indexOf('wakala') !== -1) return 'financial';
+            if (n.indexOf('health') !== -1 || n.indexOf('medical') !== -1) return 'health';
+            if (n.indexOf('garage') !== -1 || n.indexOf('car wash') !== -1) return 'garage';
+            if (n.indexOf('beauty') !== -1 || n.indexOf('salon') !== -1) return 'salon';
+            if (n.indexOf('transport') !== -1 || n.indexOf('delivery') !== -1) return 'delivery';
+            if (n.indexOf('phone') !== -1 && n.indexOf('repair') !== -1) return 'repair';
+            if (n.indexOf('printing') !== -1 || n.indexOf('document') !== -1) return 'printing';
+            if (n.indexOf('food') !== -1 || n.indexOf('catering') !== -1) return 'catering';
+            if (n.indexOf('laundry') !== -1 || n.indexOf('cleaning') !== -1) return 'homelaundry';
+            if (n.indexOf('event') !== -1 || n.indexOf('media') !== -1) return 'events';
+            if (n.indexOf('education') !== -1 || n.indexOf('real estate') !== -1) return 'education';
+            return 'garage';
+        }
+        if (n.indexOf('phone') !== -1 || n.indexOf('tablet') !== -1) return 'phones';
+        if (n.indexOf('electronic') !== -1 || n.indexOf('computer') !== -1) return 'electronics';
+        if (n.indexOf('fashion') !== -1 || n.indexOf('clothing') !== -1) return 'fashion';
+        if (n.indexOf('food') !== -1 || n.indexOf('grocer') !== -1) return 'food';
+        if (n.indexOf('home') !== -1 || n.indexOf('kitchen') !== -1) return 'home';
+        if (n.indexOf('furniture') !== -1) return 'furniture';
+        if (n.indexOf('hardware') !== -1 || n.indexOf('building') !== -1) return 'hardware';
+        if (n.indexOf('health') !== -1 || n.indexOf('beauty') !== -1) return 'beauty';
+        if (n.indexOf('vehicle') !== -1 || n.indexOf('auto') !== -1) return 'auto';
+        if (n.indexOf('agriculture') !== -1 || n.indexOf('livestock') !== -1) return 'agriculture';
+        if (n.indexOf('stationery') !== -1 || n.indexOf('office') !== -1) return 'stationery';
+        if (n.indexOf('sport') !== -1 || n.indexOf('baby') !== -1) return 'sports';
+        return 'home';
+    }
+
+    function kindToEntityType(kind) {
+        if (kind === 'services') return 'SERVICE';
+        if (kind === 'public') return 'PUBLIC';
+        return 'PRODUCT';
+    }
+
+    function ensureRoots(kind) {
+        var et = kindToEntityType(kind);
+        if (rootsCache[et]) return Promise.resolve(rootsCache[et]);
+        return fetch(cfg.apiBase + '/categories/roots?entityType=' + encodeURIComponent(et))
+            .then(function (r) { return r.json(); })
+            .then(function (j) {
+                var rows = (j && Array.isArray(j.data)) ? j.data : [];
+                if (rows.length) {
+                    var mapped = rows.map(function (c) {
+                        var slug = resolveSlug(c.nameEn, c.entityType || et);
+                        return {
+                            id: slug,
+                            dbId: c.id,
+                            entityType: c.entityType || et,
+                            icon: CAT_ICONS[slug] || CAT_ICONS.home,
+                            en: c.nameEn,
+                            sw: c.nameSw || c.nameEn,
+                            kw: c.searchKeywords ? c.searchKeywords.split(',').map(function (k) { return k.trim(); }).filter(Boolean) : [],
+                            subs: []
+                        };
+                    });
+                    rootsCache[et] = mapped;
+                    CATS[kind] = mapped;
+                    return mapped;
+                }
+                return CATS[kind] || [];
+            })
+            .catch(function () { return CATS[kind] || []; });
+    }
+
+    function ensureChildren(parentId) {
+        if (parentId == null) return Promise.resolve([]);
+        var key = String(parentId);
+        if (childrenCache[key]) return Promise.resolve(childrenCache[key]);
+        return fetch(cfg.apiBase + '/categories/' + encodeURIComponent(key) + '/children')
+            .then(function (r) { return r.json(); })
+            .then(function (j) {
+                var rows = (j && Array.isArray(j.data)) ? j.data : [];
+                childrenCache[key] = rows;
+                return rows;
+            })
+            .catch(function () { return []; });
+    }
+
     function resolvePinKind(b) {
         var bType = b && b.type ? String(b.type).toLowerCase() : 'product';
+        if (bType === 'public') return 'public';
         if (bType === 'service') return 'service';
         if (bType === 'product') return 'product';
         if (state.activeTab === 'services') return 'service';
         if (state.activeTab === 'products') return 'product';
+        if (state.activeTab === 'public') return 'public';
         var cat = b && b.category ? String(b.category).toLowerCase() : '';
         return SERVICE_CAT_IDS[cat] ? 'service' : 'product';
     }
@@ -586,14 +713,19 @@
         });
     }
 
-    function buildParams() {
+    function buildParams(pageOverride) {
         var c = state.context, f = state.filters, p = [];
+        var pageNum = pageOverride != null ? pageOverride : (state.page || 0);
+        p.push('page=' + pageNum);
+        p.push('size=' + (state.size || 20));
         if (state.view === 'results' && c.type !== 'search' && state.activeTab !== 'all') {
-            p.push('type=' + (state.activeTab === 'services' ? 'service' : 'product'));
+            p.push('type=' + (state.activeTab === 'services' ? 'service' : (state.activeTab === 'public' ? 'public' : 'product')));
         }
         if (c.type === 'category') {
-            p.push('category=' + encodeURIComponent(c.id));
-            if (state.selectedSubcat && state.selectedSubcat !== 'all') {
+            p.push('category=' + encodeURIComponent(c.dbId != null ? String(c.dbId) : c.id));
+            if (state.selectedSubtype && state.selectedSubtype !== 'all') {
+                p.push('subcategory=' + encodeURIComponent(state.selectedSubtype));
+            } else if (state.selectedSubcat && state.selectedSubcat !== 'all') {
                 p.push('subcategory=' + encodeURIComponent(state.selectedSubcat));
             }
             if (c.keywords && c.keywords.length) p.push('keywords=' + encodeURIComponent(c.keywords.join(',')));
@@ -604,11 +736,14 @@
         if (f.district) p.push('district=' + encodeURIComponent(f.district));
         if (f.area) p.push('area=' + encodeURIComponent(f.area));
         var effKm = state.userExplicitDistance ? (f.distance || '') : (state.radiusKm != null ? String(state.radiusKm) : '');
-        if (effKm || (state.userLat != null && state.userLng != null)) {
-            var refC = getActiveRadiusCenter();
-            p.push('userLat=' + refC.lat);
-            p.push('userLng=' + refC.lng);
-            if (effKm) p.push('maxDistanceKm=' + effKm);
+        var refC = getActiveRadiusCenter();
+        p.push('lat=' + refC.lat);
+        p.push('lng=' + refC.lng);
+        p.push('userLat=' + refC.lat);
+        p.push('userLng=' + refC.lng);
+        if (effKm) {
+            p.push('radiusKm=' + effKm);
+            p.push('maxDistanceKm=' + effKm);
         }
         if (f.minPrice) p.push('minPrice=' + f.minPrice);
         if (f.maxPrice) p.push('maxPrice=' + f.maxPrice);
@@ -630,6 +765,7 @@
         if (state.view === 'results' && c.type !== 'search' && state.activeTab !== 'all') {
             if (state.activeTab === 'products') list = list.filter(function (b) { return b.type === 'product' || b.type === 'both'; });
             else if (state.activeTab === 'services') list = list.filter(function (b) { return b.type === 'service' || b.type === 'both'; });
+            else if (state.activeTab === 'public') list = list.filter(function (b) { return b.type === 'public'; });
         }
 
         if (c.type === 'category' && c.id) {
@@ -789,27 +925,50 @@
         }
     }
 
-    function load(autoFitOverride) {
+    function load(autoFitOverride, pageOverride, append) {
         var seq = ++reqSeq;
-        state.loading = true;
-        state.error = false;
+        var targetPage = pageOverride != null ? pageOverride : 0;
+        if (append) {
+            state.loadingMore = true;
+        } else {
+            state.loading = true;
+            state.error = false;
+        }
         renderList();
         window.mtanavUiOwnsMarkers = true;
 
-        fetch(cfg.apiBase + '/businesses/map' + (buildParams() ? '?' + buildParams() : ''))
+        fetch(cfg.apiBase + '/businesses/map?' + buildParams(targetPage))
             .then(function (r) { return r.json(); })
             .then(function (json) {
                 if (seq !== reqSeq) return;
                 state.usingFallback = false;
-                state.rawListings = (json && Array.isArray(json.data)) ? json.data : [];
+                var rows = (json && Array.isArray(json.data)) ? json.data : [];
+                state.page = targetPage;
+                state.hasMore = rows.length >= (state.size || 20);
+                if (append) {
+                    var seen = {};
+                    state.rawListings.forEach(function (x) { seen[String(x.id)] = true; });
+                    rows.forEach(function (x) {
+                        if (!seen[String(x.id)]) {
+                            seen[String(x.id)] = true;
+                            state.rawListings.push(x);
+                        }
+                    });
+                } else {
+                    state.rawListings = rows;
+                }
                 state.loading = false;
+                state.loadingMore = false;
                 syncListingsAndMap(autoFitOverride);
             })
             .catch(function () {
                 if (seq !== reqSeq) return;
                 state.usingFallback = true;
+                state.page = 0;
+                state.hasMore = false;
                 state.rawListings = FALLBACK_BUSINESSES.slice();
                 state.loading = false;
+                state.loadingMore = false;
                 state.error = false;
                 syncListingsAndMap(autoFitOverride);
             });
@@ -937,7 +1096,10 @@
             }
             return;
         }
-        box.innerHTML = state.filteredListings.map(cardHtml).join('');
+        var loadMoreHtml = state.hasMore
+            ? '<button type="button" class="btn-gold" style="width:100%;margin-top:8px;" data-act="load-more"' + (state.loadingMore ? ' disabled' : '') + '>' + esc(state.loadingMore ? t('loading') : t('loadMore')) + '</button>'
+            : '';
+        box.innerHTML = state.filteredListings.map(cardHtml).join('') + loadMoreHtml;
         hydratePhones();
     }
 
@@ -950,40 +1112,67 @@
 
     function renderCategories() {
         var grid = $('cat-grid');
-        var cats = CATS[state.kind];
+        var cats = CATS[state.kind] || [];
         var activeId = state.context.type === 'category' ? state.context.id : null;
         grid.innerHTML = cats.map(function (c) {
             return '<button type="button" class="cat-tile' + (c.id === activeId ? ' active' : '') + '" data-cat="' + c.id + '">' +
-                '<span class="cat-ico">' + c.icon + '</span><span class="cat-name">' + esc(catName(c)) + '</span></button>';
+                '<span class="cat-ico">' + (c.icon || CAT_ICONS.home) + '</span><span class="cat-name">' + esc(catName(c)) + '</span></button>';
         }).join('');
         renderSubcategories();
     }
 
     function renderSubcategories() {
         var strip = $('subcat-pills');
+        var stStrip = $('subtype-pills');
         if (!strip) return;
         if (state.context.type !== 'category' || !state.context.id) {
             strip.classList.remove('show');
             strip.innerHTML = '';
+            if (stStrip) { stStrip.classList.remove('show'); stStrip.innerHTML = ''; }
             return;
         }
-        var cat = CATS[state.kind].filter(function (c) { return c.id === state.context.id; })[0];
-        if (!cat || !cat.subs || !cat.subs.length) {
+        var cat = (CATS[state.kind] || []).filter(function (c) { return c.id === state.context.id; })[0];
+        var cachedL2 = (cat && cat.dbId != null && childrenCache[String(cat.dbId)]) || [];
+        if (cachedL2.length) {
+            var htmlDb = '<button type="button" class="subcat-pill' + (state.selectedSubcat === 'all' ? ' active' : '') + '" data-sub="all">' + esc(t('allLabel')) + '</button>';
+            cachedL2.forEach(function (s) {
+                var lbl = state.lang === 'sw' ? (s.nameSw || s.nameEn) : s.nameEn;
+                htmlDb += '<button type="button" class="subcat-pill' + (String(state.selectedSubcat) === String(s.id) ? ' active' : '') + '" data-sub="' + esc(String(s.id)) + '">' + esc(lbl) + '</button>';
+            });
+            strip.innerHTML = htmlDb;
+            strip.classList.add('show');
+        } else if (cat && cat.subs && cat.subs.length) {
+            var html = '<button type="button" class="subcat-pill' + (state.selectedSubcat === 'all' ? ' active' : '') + '" data-sub="all">' + esc(t('allLabel')) + '</button>';
+            cat.subs.forEach(function (s) {
+                html += '<button type="button" class="subcat-pill' + (state.selectedSubcat === s[0] ? ' active' : '') + '" data-sub="' + esc(s[0]) + '">' + esc(subName(s)) + '</button>';
+            });
+            strip.innerHTML = html;
+            strip.classList.add('show');
+        } else {
             strip.classList.remove('show');
             strip.innerHTML = '';
-            return;
         }
-        var html = '<button type="button" class="subcat-pill' + (state.selectedSubcat === 'all' ? ' active' : '') + '" data-sub="all">' + esc(t('allLabel')) + '</button>';
-        cat.subs.forEach(function (s) {
-            html += '<button type="button" class="subcat-pill' + (state.selectedSubcat === s[0] ? ' active' : '') + '" data-sub="' + esc(s[0]) + '">' + esc(subName(s)) + '</button>';
-        });
-        strip.innerHTML = html;
-        strip.classList.add('show');
+
+        if (stStrip) {
+            var cachedL3 = (state.selectedSubcat && state.selectedSubcat !== 'all' && childrenCache[String(state.selectedSubcat)]) || [];
+            if (cachedL3.length) {
+                var stHtml = '';
+                cachedL3.forEach(function (s) {
+                    var lbl = state.lang === 'sw' ? (s.nameSw || s.nameEn) : s.nameEn;
+                    stHtml += '<button type="button" class="subcat-pill' + (String(state.selectedSubtype) === String(s.id) ? ' active' : '') + '" data-subtype="' + esc(String(s.id)) + '">' + esc(lbl) + '</button>';
+                });
+                stStrip.innerHTML = stHtml;
+                stStrip.classList.add('show');
+            } else {
+                stStrip.classList.remove('show');
+                stStrip.innerHTML = '';
+            }
+        }
     }
 
     function renderChrome() {
         var title = $('results-title');
-        if (title) title.textContent = state.activeTab === 'all' ? t('allLabel') : (state.kind === 'services' ? t('services') : t('products'));
+        if (title) title.textContent = state.activeTab === 'all' ? t('allLabel') : (state.kind === 'services' ? t('services') : (state.kind === 'public' ? t('publicPlaces') : t('products')));
         Array.prototype.forEach.call(document.querySelectorAll('#kind-seg button'), function (b) {
             b.classList.toggle('active', b.getAttribute('data-kind') === state.activeTab);
         });
@@ -1116,34 +1305,49 @@
 
     function openKind(kind, expandSheet) {
         state.activeTab = kind === 'all' ? 'all' : kind;
-        if (kind === 'products' || kind === 'services') state.kind = kind;
+        if (kind === 'products' || kind === 'services' || kind === 'public') state.kind = kind;
         state.view = 'results';
         state.context = { type: 'all' };
         state.selectedSubcat = 'all';
+        state.selectedSubtype = 'all';
         state.selectedBusinessId = null;
-        if (state.activeTab === 'services') state.filters.inStock = false;
-        else if (state.activeTab === 'products') state.filters.freeOnly = false;
+        if (state.activeTab === 'services' || state.activeTab === 'public') state.filters.inStock = false;
+        if (state.activeTab === 'products' || state.activeTab === 'public') state.filters.freeOnly = false;
         $('search-input').value = '';
         var autoFit = state.activeTab === 'all' ? true : activateStreetRadius();
         if (state.activeTab === 'all') {
             state.radiusKm = null;
             state.userExplicitDistance = false;
         }
-        renderChrome(); renderCategories();
+        renderChrome();
+        renderCategories();
+        if (kind === 'products' || kind === 'services' || kind === 'public') {
+            ensureRoots(kind).then(function () {
+                if (state.kind === kind) renderCategories();
+            });
+        }
         load(autoFit);
         if (expandSheet && isMobile()) setSheet('half');
     }
 
     function selectCategory(id) {
-        var cat = CATS[state.kind].filter(function (c) { return c.id === id; })[0];
+        var cat = (CATS[state.kind] || []).filter(function (c) { return c.id === id; })[0];
         if (!cat) return;
         state.activeTab = state.kind;
         state.selectedBusinessId = null;
         state.selectedSubcat = 'all';
+        state.selectedSubtype = 'all';
         if (state.context.type === 'category' && state.context.id === id) {
             state.context = { type: 'all' };
         } else {
-            state.context = { type: 'category', id: id, label: catName(cat), keywords: cat.kw };
+            state.context = { type: 'category', id: id, dbId: cat.dbId, label: catName(cat), keywords: cat.kw };
+            if (cat.dbId != null) {
+                ensureChildren(cat.dbId).then(function () {
+                    if (state.context.type === 'category' && state.context.dbId === cat.dbId) {
+                        renderSubcategories();
+                    }
+                });
+            }
         }
         $('search-input').value = '';
         state.view = 'results';
@@ -1155,6 +1359,22 @@
 
     function selectSubcategory(subId) {
         state.selectedSubcat = subId || 'all';
+        state.selectedSubtype = 'all';
+        state.selectedBusinessId = null;
+        renderSubcategories();
+        if (subId && subId !== 'all' && /^\d+$/.test(String(subId))) {
+            ensureChildren(subId).then(function () {
+                if (String(state.selectedSubcat) === String(subId)) {
+                    renderSubcategories();
+                }
+            });
+        }
+        var autoFit = activateStreetRadius();
+        load(autoFit);
+    }
+
+    function selectSubtype(subtypeId) {
+        state.selectedSubtype = (String(state.selectedSubtype) === String(subtypeId)) ? 'all' : (subtypeId || 'all');
         state.selectedBusinessId = null;
         renderSubcategories();
         var autoFit = activateStreetRadius();
@@ -1324,21 +1544,54 @@
         handle.addEventListener('pointercancel', end);
     }
 
-    // Unified Search (Products, Services, Shops, Categories — EN & SW)
+    // Unified Search (Products, Services, Shops, Public Categories — EN & SW, 300ms debounce + AbortController)
     function bindSearch() {
         var input = $('search-input');
         var box = $('suggestions');
         input.addEventListener('input', function () {
             var q = input.value.trim();
             if (suggestTimer) clearTimeout(suggestTimer);
+            if (searchAbortCtrl) {
+                try { searchAbortCtrl.abort(); } catch (e) {}
+                searchAbortCtrl = null;
+            }
             if (q.length < 2) { box.style.display = 'none'; return; }
             suggestTimer = setTimeout(function () {
+                var ctrl = typeof AbortController === 'function' ? new AbortController() : null;
+                searchAbortCtrl = ctrl;
+                var fetchOpts = ctrl ? { signal: ctrl.signal } : {};
                 var localCats = findCategoryMatches(q);
-                fetch(cfg.apiBase + '/search/suggestions?q=' + encodeURIComponent(q))
+                var catSearchPromise = fetch(cfg.apiBase + '/categories/search?q=' + encodeURIComponent(q) + '&limit=15', fetchOpts)
                     .then(function (r) { return r.json(); })
-                    .then(function (j) { renderSuggestions((j && j.data) ? j.data : [], localCats); })
-                    .catch(function () { renderSuggestions([], localCats); });
-            }, 180);
+                    .then(function (j) {
+                        var rows = (j && Array.isArray(j.data)) ? j.data : [];
+                        return rows.map(function (c) {
+                            return {
+                                id: c.id,
+                                type: 'CATEGORY',
+                                name: state.lang === 'sw' ? (c.nameSw || c.nameEn) : c.nameEn,
+                                businessName: (c.entityType || 'PRODUCT') + ':' + c.id + ':' + (c.level || 1)
+                            };
+                        });
+                    })
+                    .catch(function (err) {
+                        if (err && err.name === 'AbortError') return null;
+                        return [];
+                    });
+                var sugPromise = fetch(cfg.apiBase + '/search/suggestions?q=' + encodeURIComponent(q), fetchOpts)
+                    .then(function (r) { return r.json(); })
+                    .then(function (j) { return (j && Array.isArray(j.data)) ? j.data : []; })
+                    .catch(function (err) {
+                        if (err && err.name === 'AbortError') return null;
+                        return [];
+                    });
+                Promise.all([sugPromise, catSearchPromise]).then(function (results) {
+                    if (results[0] === null || results[1] === null) return; // aborted
+                    var otherItems = results[0].filter(function (it) { return String(it.type || '').toUpperCase() !== 'CATEGORY'; });
+                    var catItems = results[1].length ? results[1] : results[0].filter(function (it) { return String(it.type || '').toUpperCase() === 'CATEGORY'; });
+                    renderSuggestions(otherItems.concat(catItems), localCats);
+                });
+            }, 300);
         });
         input.addEventListener('keydown', function (e) {
             if (e.key === 'Enter') { e.stopPropagation(); runSearch(input.value); input.blur(); }
@@ -1352,8 +1605,8 @@
     function findCategoryMatches(q) {
         var lower = q.toLowerCase();
         var matches = [];
-        ['products', 'services'].forEach(function (kind) {
-            CATS[kind].forEach(function (c) {
+        ['products', 'services', 'public'].forEach(function (kind) {
+            (CATS[kind] || []).forEach(function (c) {
                 var hay = [c.en, c.sw].concat(c.kw || []).join(' ').toLowerCase();
                 if (hay.indexOf(lower) !== -1 && matches.length < 4) {
                     matches.push({ type: 'CATEGORY', name: catName(c), kind: kind, catId: c.id });
@@ -1385,7 +1638,8 @@
             var list = groups[pair[0]];
             if (!list || !list.length) return;
             html += '<div class="suggest-group-head">' + esc(pair[1]) + '</div>';
-            list.slice(0, 4).forEach(function (it) {
+            var maxItems = pair[0] === 'CATEGORY' ? 15 : 4;
+            list.slice(0, maxItems).forEach(function (it) {
                 var text = it.name || it.text || '';
                 var meta = '';
                 if (pair[0] === 'PRODUCT' || pair[0] === 'SERVICE') {
@@ -1410,11 +1664,25 @@
                 var catSpec = child.getAttribute('data-cat-spec');
                 if (catSpec) {
                     var parts = catSpec.split(':');
-                    var kindRaw = parts[0].toLowerCase().indexOf('service') !== -1 ? 'services' : 'products';
+                    var kindToken = parts[0].toLowerCase();
+                    var kindRaw = kindToken.indexOf('service') !== -1 ? 'services' : (kindToken.indexOf('public') !== -1 ? 'public' : 'products');
+                    var catIdOrNum = parts[1] || '';
+                    var lvl = parts[2] ? Number(parts[2]) : 1;
+                    $('suggestions').style.display = 'none';
+                    if (lvl > 1) {
+                        var textQ = child.getAttribute('data-text');
+                        $('search-input').value = textQ;
+                        runSearch(textQ, null);
+                        return;
+                    }
                     state.kind = kindRaw;
                     state.context = { type: 'all' };
-                    $('suggestions').style.display = 'none';
-                    selectCategory(parts[1]);
+                    ensureRoots(kindRaw).then(function () {
+                        var resolved = (CATS[kindRaw] || []).filter(function (c) {
+                            return String(c.dbId) === String(catIdOrNum) || c.id === catIdOrNum;
+                        })[0];
+                        selectCategory(resolved ? resolved.id : catIdOrNum);
+                    });
                     return;
                 }
                 var text = child.getAttribute('data-text');
@@ -1432,6 +1700,7 @@
         });
         $('nav-products').addEventListener('click', function () { openKind('products'); });
         $('nav-services').addEventListener('click', function () { openKind('services'); });
+        if ($('nav-public')) $('nav-public').addEventListener('click', function () { openKind('public'); });
         $('nav-promotions').addEventListener('click', function () { cfg.onPromotions(); });
         $('nav-jobs').addEventListener('click', function () { cfg.onJobs(); });
         $('nav-earn').addEventListener('click', function () { cfg.onEarn(); });
@@ -1460,6 +1729,13 @@
                 if (pill) selectSubcategory(pill.getAttribute('data-sub'));
             });
         }
+        var subtypeStrip = $('subtype-pills');
+        if (subtypeStrip) {
+            subtypeStrip.addEventListener('click', function (e) {
+                var pill = e.target.closest('.subcat-pill');
+                if (pill) selectSubtype(pill.getAttribute('data-subtype'));
+            });
+        }
         $('reset-chip').addEventListener('click', resetAll);
 
         $('results-list').addEventListener('click', function (e) {
@@ -1476,6 +1752,7 @@
                 var id = act.getAttribute('data-id');
                 if (a === 'retry') { load(); return; }
                 if (a === 'reset') { resetAll(); return; }
+                if (a === 'load-more') { load(false, (state.page || 0) + 1, true); return; }
                 var biz = state.filteredListings.filter(function (x) { return String(x.id) === id; })[0];
                 if (!biz) return;
                 if (a === 'wa') {

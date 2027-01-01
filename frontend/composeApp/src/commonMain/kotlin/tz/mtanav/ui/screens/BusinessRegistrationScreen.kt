@@ -19,6 +19,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
 import tz.mtanav.model.AppLanguage
+import tz.mtanav.model.CategoryDto
 import tz.mtanav.model.CreateBusinessRequest
 import tz.mtanav.model.MtanavLocale
 import tz.mtanav.model.MtanavStrings
@@ -47,6 +48,43 @@ fun BusinessRegistrationScreen(
     var supportsDelivery by remember { mutableStateOf(true) }
     var supportsPickup by remember { mutableStateOf(true) }
     var shipsNationwide by remember { mutableStateOf(false) }
+
+    // Lazy-loaded cascading taxonomy category picker state
+    val taxonomyEntityType = when (businessType) {
+        "Service Provider" -> "SERVICE"
+        "Public Place" -> "PUBLIC"
+        else -> "PRODUCT"
+    }
+    var majorCategories by remember { mutableStateOf<List<CategoryDto>>(emptyList()) }
+    var typeCategories by remember { mutableStateOf<List<CategoryDto>>(emptyList()) }
+    var subtypeCategories by remember { mutableStateOf<List<CategoryDto>>(emptyList()) }
+    var selectedMajor by remember { mutableStateOf<CategoryDto?>(null) }
+    var selectedType by remember { mutableStateOf<CategoryDto?>(null) }
+    var selectedSubtype by remember { mutableStateOf<CategoryDto?>(null) }
+    var majorMenuExpanded by remember { mutableStateOf(false) }
+    var typeMenuExpanded by remember { mutableStateOf(false) }
+    var subtypeMenuExpanded by remember { mutableStateOf(false) }
+
+    LaunchedEffect(taxonomyEntityType) {
+        majorCategories = repository.getCategoryRoots(taxonomyEntityType)
+        selectedMajor = null
+        selectedType = null
+        selectedSubtype = null
+        typeCategories = emptyList()
+        subtypeCategories = emptyList()
+    }
+    LaunchedEffect(selectedMajor?.id) {
+        val majorId = selectedMajor?.id
+        typeCategories = if (majorId != null) repository.getCategoryChildren(majorId) else emptyList()
+        selectedType = null
+        selectedSubtype = null
+        subtypeCategories = emptyList()
+    }
+    LaunchedEffect(selectedType?.id) {
+        val typeId = selectedType?.id
+        subtypeCategories = if (typeId != null) repository.getCategoryChildren(typeId) else emptyList()
+        selectedSubtype = null
+    }
 
     var region by remember { mutableStateOf("Dar es Salaam") }
     var district by remember { mutableStateOf("Ilala") }
@@ -272,21 +310,154 @@ fun BusinessRegistrationScreen(
                                 val typeOptions = listOf(
                                     "Shop / Products" to (if (language == AppLanguage.SW) "Bidhaa" else "Products"),
                                     "Service Provider" to (if (language == AppLanguage.SW) "Huduma" else "Services"),
-                                    "Both Shop & Service" to (if (language == AppLanguage.SW) "Zote Mbili" else "Both")
+                                    "Both Shop & Service" to (if (language == AppLanguage.SW) "Zote Mbili" else "Both"),
+                                    "Public Place" to MtanavStrings.publicShort(language)
                                 )
-                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                                    typeOptions.forEach { (key, label) ->
-                                        val isSelected = businessType == key
-                                        Button(
-                                            onClick = { businessType = key },
-                                            colors = ButtonDefaults.buttonColors(
-                                                containerColor = if (isSelected) AuthPrimaryGreen else AppBackground,
-                                                contentColor = if (isSelected) SurfaceWhite else TextPrimary
-                                            ),
-                                            shape = RoundedCornerShape(10.dp),
-                                            modifier = Modifier.weight(1f)
+                                Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                                    typeOptions.chunked(2).forEach { rowItems ->
+                                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                                            rowItems.forEach { (key, label) ->
+                                                val isSelected = businessType == key
+                                                Button(
+                                                    onClick = { businessType = key },
+                                                    colors = ButtonDefaults.buttonColors(
+                                                        containerColor = if (isSelected) AuthPrimaryGreen else AppBackground,
+                                                        contentColor = if (isSelected) SurfaceWhite else TextPrimary
+                                                    ),
+                                                    shape = RoundedCornerShape(10.dp),
+                                                    modifier = Modifier.weight(1f)
+                                                ) {
+                                                    Text(label, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+
+                                Spacer(modifier = Modifier.height(14.dp))
+
+                                // Lazy-loaded 3-level Tanzania Taxonomy Category Picker
+                                Text(
+                                    text = if (language == AppLanguage.SW) "Kundi Kuu (Category)" else "Category",
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = TextSecondary
+                                )
+                                Spacer(modifier = Modifier.height(6.dp))
+                                Box(modifier = Modifier.fillMaxWidth()) {
+                                    OutlinedButton(
+                                        onClick = { majorMenuExpanded = true },
+                                        shape = RoundedCornerShape(10.dp),
+                                        border = BorderStroke(1.dp, Border),
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
                                         ) {
-                                            Text(label, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                            Text(
+                                                text = selectedMajor?.label(language)
+                                                    ?: if (language == AppLanguage.SW) "Chagua kundi..." else "Select major category...",
+                                                color = if (selectedMajor != null) TextPrimary else TextSecondary,
+                                                fontSize = 13.sp,
+                                                fontWeight = if (selectedMajor != null) FontWeight.Bold else FontWeight.Normal
+                                            )
+                                            Icon(MtanavIcons.FilterList, contentDescription = null, tint = AuthPrimaryGreen, modifier = Modifier.size(16.dp))
+                                        }
+                                    }
+                                    DropdownMenu(
+                                        expanded = majorMenuExpanded,
+                                        onDismissRequest = { majorMenuExpanded = false }
+                                    ) {
+                                        majorCategories.forEach { cat ->
+                                            DropdownMenuItem(
+                                                text = { Text(cat.label(language), fontWeight = FontWeight.Medium) },
+                                                onClick = {
+                                                    selectedMajor = cat
+                                                    majorMenuExpanded = false
+                                                }
+                                            )
+                                        }
+                                    }
+                                }
+
+                                if (selectedMajor != null && typeCategories.isNotEmpty()) {
+                                    Spacer(modifier = Modifier.height(8.dp))
+                                    Box(modifier = Modifier.fillMaxWidth()) {
+                                        OutlinedButton(
+                                            onClick = { typeMenuExpanded = true },
+                                            shape = RoundedCornerShape(10.dp),
+                                            border = BorderStroke(1.dp, Border),
+                                            modifier = Modifier.fillMaxWidth()
+                                        ) {
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                Text(
+                                                    text = selectedType?.label(language) ?: MtanavStrings.subcategoryLabel(language),
+                                                    color = if (selectedType != null) TextPrimary else TextSecondary,
+                                                    fontSize = 12.5.sp,
+                                                    fontWeight = if (selectedType != null) FontWeight.SemiBold else FontWeight.Normal
+                                                )
+                                                Icon(MtanavIcons.FilterList, contentDescription = null, tint = AuthPrimaryGreen, modifier = Modifier.size(15.dp))
+                                            }
+                                        }
+                                        DropdownMenu(
+                                            expanded = typeMenuExpanded,
+                                            onDismissRequest = { typeMenuExpanded = false }
+                                        ) {
+                                            typeCategories.forEach { cat ->
+                                                DropdownMenuItem(
+                                                    text = { Text(cat.label(language)) },
+                                                    onClick = {
+                                                        selectedType = cat
+                                                        typeMenuExpanded = false
+                                                    }
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+
+                                if (selectedType != null && subtypeCategories.isNotEmpty()) {
+                                    Spacer(modifier = Modifier.height(8.dp))
+                                    Box(modifier = Modifier.fillMaxWidth()) {
+                                        OutlinedButton(
+                                            onClick = { subtypeMenuExpanded = true },
+                                            shape = RoundedCornerShape(10.dp),
+                                            border = BorderStroke(1.dp, Border),
+                                            modifier = Modifier.fillMaxWidth()
+                                        ) {
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                Text(
+                                                    text = selectedSubtype?.label(language) ?: MtanavStrings.subtypeLabel(language),
+                                                    color = if (selectedSubtype != null) TextPrimary else TextSecondary,
+                                                    fontSize = 12.5.sp,
+                                                    fontWeight = if (selectedSubtype != null) FontWeight.SemiBold else FontWeight.Normal
+                                                )
+                                                Icon(MtanavIcons.FilterList, contentDescription = null, tint = AuthPrimaryGreen, modifier = Modifier.size(15.dp))
+                                            }
+                                        }
+                                        DropdownMenu(
+                                            expanded = subtypeMenuExpanded,
+                                            onDismissRequest = { subtypeMenuExpanded = false }
+                                        ) {
+                                            subtypeCategories.forEach { cat ->
+                                                DropdownMenuItem(
+                                                    text = { Text(cat.label(language)) },
+                                                    onClick = {
+                                                        selectedSubtype = cat
+                                                        subtypeMenuExpanded = false
+                                                    }
+                                                )
+                                            }
                                         }
                                     }
                                 }
@@ -617,9 +788,15 @@ fun BusinessRegistrationScreen(
                                                             .joinToString(", ")
                                                         val e164Phone = toE164TzPhone(phoneDigits)
                                                         val regionCenter = TanzaniaRegions.findByName(region)
+                                                        val taxonomySummary = listOfNotNull(selectedMajor?.nameEn, selectedType?.nameEn, selectedSubtype?.nameEn)
+                                                            .joinToString(" > ")
+                                                        val fullDescription = listOfNotNull(
+                                                            description.trim().ifBlank { null },
+                                                            taxonomySummary.takeIf { it.isNotBlank() }?.let { "Category: $it" }
+                                                        ).joinToString(" • ").ifBlank { null }
                                                         val req = CreateBusinessRequest(
                                                             name = businessName.trim(),
-                                                            description = description.trim().ifBlank { null },
+                                                            description = fullDescription,
                                                             phone = e164Phone,
                                                             email = null,
                                                             supportsDelivery = supportsDelivery,

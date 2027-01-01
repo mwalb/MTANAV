@@ -1909,6 +1909,43 @@ private fun OwnerProductsAndServicesContent(
     var negotiableInput by remember { mutableStateOf(false) }
     var selectedCategory by remember { mutableStateOf(MtanavTaxonomy.BroadProductCategories.first().nameEn) }
     var categoryMenuExpanded by remember { mutableStateOf(false) }
+    var taxonomyRoots by remember { mutableStateOf<List<CategoryDto>>(emptyList()) }
+    var taxonomyTypes by remember { mutableStateOf<List<CategoryDto>>(emptyList()) }
+    var taxonomySubtypes by remember { mutableStateOf<List<CategoryDto>>(emptyList()) }
+    var selectedMajorDto by remember { mutableStateOf<CategoryDto?>(null) }
+    var selectedTypeDto by remember { mutableStateOf<CategoryDto?>(null) }
+    var selectedSubtypeDto by remember { mutableStateOf<CategoryDto?>(null) }
+    var typeMenuExpanded by remember { mutableStateOf(false) }
+    var subtypeMenuExpanded by remember { mutableStateOf(false) }
+
+    LaunchedEffect(showCreateModal, listingType) {
+        if (showCreateModal) {
+            val roots = repository.getCategoryRoots(listingType)
+            taxonomyRoots = roots
+            val matched = roots.firstOrNull { it.nameEn.equals(selectedCategory, ignoreCase = true) }
+            selectedMajorDto = matched
+            if (matched != null) {
+                taxonomyTypes = repository.getCategoryChildren(matched.id)
+            } else {
+                taxonomyTypes = emptyList()
+                taxonomySubtypes = emptyList()
+                selectedTypeDto = null
+                selectedSubtypeDto = null
+            }
+        }
+    }
+    LaunchedEffect(selectedMajorDto?.id) {
+        val majorId = selectedMajorDto?.id
+        taxonomyTypes = if (majorId != null) repository.getCategoryChildren(majorId) else emptyList()
+        selectedTypeDto = null
+        selectedSubtypeDto = null
+        taxonomySubtypes = emptyList()
+    }
+    LaunchedEffect(selectedTypeDto?.id) {
+        val typeId = selectedTypeDto?.id
+        taxonomySubtypes = if (typeId != null) repository.getCategoryChildren(typeId) else emptyList()
+        selectedSubtypeDto = null
+    }
 
     // Smart Key Specs (Optional)
     var conditionSpec by remember { mutableStateOf("New") }
@@ -2735,9 +2772,11 @@ private fun OwnerProductsAndServicesContent(
                             }
                         }
 
-                        // 4. Category (Simple Dropdown)
+                        // 4. Category (Lazy-loaded 3-level Tanzania Taxonomy Picker)
                         Box(modifier = Modifier.fillMaxWidth()) {
-                            val selectedDisplay = categoryOptions.firstOrNull { it.nameEn == selectedCategory }?.label(language) ?: selectedCategory
+                            val selectedDisplay = selectedMajorDto?.label(language)
+                                ?: categoryOptions.firstOrNull { it.nameEn == selectedCategory }?.label(language)
+                                ?: selectedCategory
                             OutlinedButton(
                                 onClick = { categoryMenuExpanded = true },
                                 shape = RoundedCornerShape(8.dp),
@@ -2771,14 +2810,107 @@ private fun OwnerProductsAndServicesContent(
                                 expanded = categoryMenuExpanded,
                                 onDismissRequest = { categoryMenuExpanded = false }
                             ) {
-                                categoryOptions.forEach { cat ->
-                                    DropdownMenuItem(
-                                        text = { Text(cat.label(language), fontWeight = FontWeight.Medium) },
-                                        onClick = {
-                                            selectedCategory = cat.nameEn
-                                            categoryMenuExpanded = false
-                                        }
-                                    )
+                                if (taxonomyRoots.isNotEmpty()) {
+                                    taxonomyRoots.forEach { cat ->
+                                        DropdownMenuItem(
+                                            text = { Text(cat.label(language), fontWeight = FontWeight.Medium) },
+                                            onClick = {
+                                                selectedMajorDto = cat
+                                                selectedCategory = cat.nameEn
+                                                categoryMenuExpanded = false
+                                            }
+                                        )
+                                    }
+                                } else {
+                                    categoryOptions.forEach { cat ->
+                                        DropdownMenuItem(
+                                            text = { Text(cat.label(language), fontWeight = FontWeight.Medium) },
+                                            onClick = {
+                                                selectedCategory = cat.nameEn
+                                                categoryMenuExpanded = false
+                                            }
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        if (taxonomyTypes.isNotEmpty()) {
+                            Box(modifier = Modifier.fillMaxWidth()) {
+                                OutlinedButton(
+                                    onClick = { typeMenuExpanded = true },
+                                    shape = RoundedCornerShape(8.dp),
+                                    border = BorderStroke(1.dp, Border),
+                                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = selectedTypeDto?.label(language) ?: MtanavStrings.subcategoryLabel(language),
+                                            fontSize = 12.5.sp,
+                                            fontWeight = if (selectedTypeDto != null) FontWeight.Bold else FontWeight.Normal,
+                                            color = if (selectedTypeDto != null) TextPrimary else TextSecondary
+                                        )
+                                        Icon(MtanavIcons.FilterList, contentDescription = null, tint = AuthPrimaryGreen, modifier = Modifier.size(16.dp))
+                                    }
+                                }
+                                DropdownMenu(
+                                    expanded = typeMenuExpanded,
+                                    onDismissRequest = { typeMenuExpanded = false }
+                                ) {
+                                    taxonomyTypes.forEach { cat ->
+                                        DropdownMenuItem(
+                                            text = { Text(cat.label(language)) },
+                                            onClick = {
+                                                selectedTypeDto = cat
+                                                typeMenuExpanded = false
+                                            }
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        if (taxonomySubtypes.isNotEmpty()) {
+                            Box(modifier = Modifier.fillMaxWidth()) {
+                                OutlinedButton(
+                                    onClick = { subtypeMenuExpanded = true },
+                                    shape = RoundedCornerShape(8.dp),
+                                    border = BorderStroke(1.dp, Border),
+                                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = selectedSubtypeDto?.label(language) ?: MtanavStrings.subtypeLabel(language),
+                                            fontSize = 12.5.sp,
+                                            fontWeight = if (selectedSubtypeDto != null) FontWeight.Bold else FontWeight.Normal,
+                                            color = if (selectedSubtypeDto != null) TextPrimary else TextSecondary
+                                        )
+                                        Icon(MtanavIcons.FilterList, contentDescription = null, tint = AuthPrimaryGreen, modifier = Modifier.size(16.dp))
+                                    }
+                                }
+                                DropdownMenu(
+                                    expanded = subtypeMenuExpanded,
+                                    onDismissRequest = { subtypeMenuExpanded = false }
+                                ) {
+                                    taxonomySubtypes.forEach { cat ->
+                                        DropdownMenuItem(
+                                            text = { Text(cat.label(language)) },
+                                            onClick = {
+                                                selectedSubtypeDto = cat
+                                                subtypeMenuExpanded = false
+                                            }
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -3020,6 +3152,7 @@ private fun OwnerProductsAndServicesContent(
                             }
                             coroutineScope.launch {
                                 business?.let { b ->
+                                    val chosenSubcategory = selectedSubtypeDto?.nameEn ?: selectedTypeDto?.nameEn
                                     if (listingType == "PRODUCT") {
                                         val editId = editingProductId
                                         if (editId != null) {
@@ -3037,7 +3170,8 @@ private fun OwnerProductsAndServicesContent(
                                                 deliveryFee = deliveryFeeInput.replace(",", "").toDoubleOrNull(),
                                                 isPublished = publishNow,
                                                 condition = conditionSpec.ifBlank { null },
-                                                specs = assembledSpecs
+                                                specs = assembledSpecs,
+                                                subcategory = chosenSubcategory
                                             )
                                         } else {
                                             repository.createProduct(
@@ -3052,6 +3186,7 @@ private fun OwnerProductsAndServicesContent(
                                                 imageUrl = photoDataUrl,
                                                 category = selectedCategory,
                                                 deliveryFee = deliveryFeeInput.replace(",", "").toDoubleOrNull(),
+                                                subcategory = chosenSubcategory,
                                                 isPublished = publishNow,
                                                 condition = conditionSpec.ifBlank { null },
                                                 specs = assembledSpecs
@@ -3070,7 +3205,8 @@ private fun OwnerProductsAndServicesContent(
                                                 businessId = b.id,
                                                 isNegotiable = negotiableInput,
                                                 category = selectedCategory,
-                                                imageUrl = photoDataUrl
+                                                imageUrl = photoDataUrl,
+                                                subcategory = chosenSubcategory
                                             )
                                         } else {
                                             repository.createService(
@@ -3083,7 +3219,8 @@ private fun OwnerProductsAndServicesContent(
                                                 serviceIcon = photoDataUrl,
                                                 isNegotiable = negotiableInput,
                                                 category = selectedCategory,
-                                                imageUrl = photoDataUrl
+                                                imageUrl = photoDataUrl,
+                                                subcategory = chosenSubcategory
                                             )
                                         }
                                     }

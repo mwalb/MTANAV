@@ -2,9 +2,7 @@ package tz.mtanav.category;
 
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
-import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.bind.annotation.*;
 import tz.mtanav.common.ApiResponse;
 
 import java.util.List;
@@ -16,13 +14,22 @@ public class CategoryController {
 
     private final CategoryService categoryService;
 
-    @GetMapping("/products")
-    public ResponseEntity<ApiResponse<List<CategoryDto>>> getProductCategories() {
-        return ResponseEntity.ok(ApiResponse.success(categoryService.getProductCategories()));
+    @GetMapping("/roots")
+    public ResponseEntity<ApiResponse<List<CategoryDto>>> getRoots(
+            @RequestParam(defaultValue = "PRODUCT") String entityType) {
+        return ResponseEntity.ok(ApiResponse.success(categoryService.getRootCategories(entityType)));
     }
 
-    @GetMapping("/services")
-    public ResponseEntity<ApiResponse<List<CategoryDto>>> getServiceCategories() {
-        return ResponseEntity.ok(ApiResponse.success(categoryService.getServiceCategories()));
+    @GetMapping("/{parentId}/children")
+    public ResponseEntity<ApiResponse<List<CategoryDto>>> getChildren(
+            @PathVariable Long parentId) {
+        return ResponseEntity.ok(ApiResponse.success(categoryService.getChildren(parentId)));
+    }
+
+    @GetMapping("/search")
+    public ResponseEntity<ApiResponse<List<CategoryDto>>> search(
+            @RequestParam(defaultValue = "") String q,
+            @RequestParam(defaultValue = "15") int limit) {
+        return ResponseEntity.ok(ApiResponse.success(categoryService.searchCategories(q, limit)));
     }
 }

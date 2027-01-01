@@ -23,6 +23,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import tz.mtanav.model.*
 import tz.mtanav.network.MtanavRepository
@@ -72,6 +74,14 @@ fun Sidebar(
     activeRadiusKm: Int? = null,
     onExpandRadius: (Int?) -> Unit = {},
     onRegionSelected: (String?) -> Unit = {},
+    productCategories: List<BroadCategory> = MtanavTaxonomy.BroadProductCategories,
+    serviceCategories: List<BroadCategory> = MtanavTaxonomy.BroadServiceCategories,
+    publicCategories: List<BroadCategory> = MtanavTaxonomy.BroadPublicCategories,
+    level2Children: List<SubCategory> = emptyList(),
+    level3Children: List<SubCategory> = emptyList(),
+    hasMorePages: Boolean = false,
+    isLoadingMore: Boolean = false,
+    onLoadMore: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     var suggestions by remember { mutableStateOf<List<SearchSuggestionDto>>(emptyList()) }
@@ -83,8 +93,24 @@ fun Sidebar(
         if (trimmed.length >= 2) {
             isSuggestionsLoading = true
             showSuggestions = true
-            delay(260)
-            suggestions = repository.getSearchSuggestions(trimmed)
+            delay(300)
+            val combined = coroutineScope {
+                val catDeferred = async { repository.searchCategories(trimmed, limit = 15) }
+                val sugDeferred = async { repository.getSearchSuggestions(trimmed) }
+                val catItems = catDeferred.await().map { cat ->
+                    SearchSuggestionDto(
+                        id = cat.id,
+                        name = cat.label(language),
+                        type = "CATEGORY",
+                        businessName = "${cat.entityType ?: "PRODUCT"}:${cat.id}:${cat.level ?: 1}:${cat.parentId ?: ""}",
+                        availabilityStatus = "AVAILABLE",
+                        targetId = cat.id
+                    )
+                }
+                val otherItems = sugDeferred.await().filterNot { it.type.equals("CATEGORY", ignoreCase = true) }
+                if (catItems.isNotEmpty()) otherItems + catItems else otherItems + sugDeferred.await().filter { it.type.equals("CATEGORY", ignoreCase = true) }
+            }
+            suggestions = combined
             isSuggestionsLoading = false
         } else {
             suggestions = emptyList()
@@ -269,10 +295,11 @@ fun Sidebar(
                                     "CATEGORY" to MtanavStrings.groupCategories(language)
                                 )
                                 grouped.forEach { (typeKey, headerLabel) ->
+                                    val maxItems = if (typeKey == "CATEGORY") 15 else 4
                                     val groupItems = suggestions.filter {
                                         it.type.equals(typeKey, ignoreCase = true) ||
                                             (typeKey == "BUSINESS" && it.type.equals("SHOP", ignoreCase = true))
-                                    }.take(4)
+                                    }.take(maxItems)
                                     if (groupItems.isNotEmpty()) {
                                         Text(
                                             text = headerLabel.uppercase(),
@@ -432,6 +459,7 @@ fun Sidebar(
 
             is SidebarMode.AllProducts,
             is SidebarMode.AllServices,
+            is SidebarMode.AllPublicPlaces,
             is SidebarMode.ProductResults,
             is SidebarMode.ServiceResults,
             is SidebarMode.QueryResults -> {
@@ -471,6 +499,7 @@ fun Sidebar(
                     val heading = when (sidebarMode) {
                         is SidebarMode.AllProducts -> MtanavStrings.products(language)
                         is SidebarMode.AllServices -> MtanavStrings.services(language)
+                        is SidebarMode.AllPublicPlaces -> MtanavStrings.publicPlaces(language)
                         is SidebarMode.ProductResults -> sidebarMode.productName
                         is SidebarMode.ServiceResults -> sidebarMode.serviceName
                         is SidebarMode.QueryResults -> "\"${sidebarMode.query}\""
@@ -524,50 +553,122 @@ fun Sidebar(
                     Spacer(modifier = Modifier.height(10.dp))
 
                     // Broad icon-first categories (no subtitles)
+                    val activeProductCats = remember(productCategories, businesses) {
+                        filterActiveCategoriesInRegion(productCategories, businesses)
+                    }
+                    val activeServiceCats = remember(serviceCategories, businesses) {
+                        filterActiveCategoriesInRegion(serviceCategories, businesses)
+                    }
+
                     when (sidebarMode) {
                         is SidebarMode.AllProducts -> {
                             BroadCategoryGrid(
-                                categories = MtanavTaxonomy.BroadProductCategories,
+                                categories = activeProductCats,
                                 selectedCategory = sidebarMode.selectedCategory,
                                 language = language,
                                 onCategoryClick = { cat ->
                                     val next = if (sidebarMode.selectedCategory?.id == cat.id) null else cat
-                                    onModeChange(SidebarMode.AllProducts(next, null))
+                                    onModeChange(SidebarMode.AllProducts(next, null, null))
                                 }
                             )
                             sidebarMode.selectedCategory?.let { selCat ->
-                                Spacer(modifier = Modifier.height(8.dp))
-                                SubCategoryPillsRow(
-                                    category = selCat,
-                                    selectedSubcategory = sidebarMode.selectedSubcategory,
-                                    language = language,
-                                    onSubcategorySelected = { subId ->
-                                        onModeChange(SidebarMode.AllProducts(selCat, subId))
-                                    }
-                                )
+                                if (level2Children.isNotEmpty()) {
+                                    Spacer(modifier = Modifier.height(8.dp))
+                                    SubCategoryPillsRow(
+                                        category = selCat,
+                                        selectedSubcategory = sidebarMode.selectedSubcategory,
+                                        language = language,
+                                        items = level2Children,
+                                        onSubcategorySelected = { subId ->
+                                            onModeChange(SidebarMode.AllProducts(selCat, subId, null))
+                                        }
+                                    )
+                                }
+                                if (sidebarMode.selectedSubcategory != null && level3Children.isNotEmpty()) {
+                                    Spacer(modifier = Modifier.height(6.dp))
+                                    SubTypePillsRow(
+                                        items = level3Children,
+                                        selectedSubtype = sidebarMode.selectedSubtype,
+                                        language = language,
+                                        onSubtypeSelected = { stId ->
+                                            onModeChange(SidebarMode.AllProducts(selCat, sidebarMode.selectedSubcategory, stId))
+                                        }
+                                    )
+                                }
                             }
                             Spacer(modifier = Modifier.height(12.dp))
                         }
                         is SidebarMode.AllServices -> {
                             BroadCategoryGrid(
-                                categories = MtanavTaxonomy.BroadServiceCategories,
+                                categories = activeServiceCats,
                                 selectedCategory = sidebarMode.selectedCategory,
                                 language = language,
                                 onCategoryClick = { cat ->
                                     val next = if (sidebarMode.selectedCategory?.id == cat.id) null else cat
-                                    onModeChange(SidebarMode.AllServices(next, null))
+                                    onModeChange(SidebarMode.AllServices(next, null, null))
                                 }
                             )
                             sidebarMode.selectedCategory?.let { selCat ->
-                                Spacer(modifier = Modifier.height(8.dp))
-                                SubCategoryPillsRow(
-                                    category = selCat,
-                                    selectedSubcategory = sidebarMode.selectedSubcategory,
-                                    language = language,
-                                    onSubcategorySelected = { subId ->
-                                        onModeChange(SidebarMode.AllServices(selCat, subId))
-                                    }
-                                )
+                                if (level2Children.isNotEmpty()) {
+                                    Spacer(modifier = Modifier.height(8.dp))
+                                    SubCategoryPillsRow(
+                                        category = selCat,
+                                        selectedSubcategory = sidebarMode.selectedSubcategory,
+                                        language = language,
+                                        items = level2Children,
+                                        onSubcategorySelected = { subId ->
+                                            onModeChange(SidebarMode.AllServices(selCat, subId, null))
+                                        }
+                                    )
+                                }
+                                if (sidebarMode.selectedSubcategory != null && level3Children.isNotEmpty()) {
+                                    Spacer(modifier = Modifier.height(6.dp))
+                                    SubTypePillsRow(
+                                        items = level3Children,
+                                        selectedSubtype = sidebarMode.selectedSubtype,
+                                        language = language,
+                                        onSubtypeSelected = { stId ->
+                                            onModeChange(SidebarMode.AllServices(selCat, sidebarMode.selectedSubcategory, stId))
+                                        }
+                                    )
+                                }
+                            }
+                            Spacer(modifier = Modifier.height(12.dp))
+                        }
+                        is SidebarMode.AllPublicPlaces -> {
+                            BroadCategoryGrid(
+                                categories = activeServiceCats,
+                                selectedCategory = sidebarMode.selectedCategory,
+                                language = language,
+                                onCategoryClick = { cat ->
+                                    val next = if (sidebarMode.selectedCategory?.id == cat.id) null else cat
+                                    onModeChange(SidebarMode.AllServices(next, null, null))
+                                }
+                            )
+                            sidebarMode.selectedCategory?.let { selCat ->
+                                if (level2Children.isNotEmpty()) {
+                                    Spacer(modifier = Modifier.height(8.dp))
+                                    SubCategoryPillsRow(
+                                        category = selCat,
+                                        selectedSubcategory = sidebarMode.selectedSubcategory,
+                                        language = language,
+                                        items = level2Children,
+                                        onSubcategorySelected = { subId ->
+                                            onModeChange(SidebarMode.AllServices(selCat, subId, null))
+                                        }
+                                    )
+                                }
+                                if (sidebarMode.selectedSubcategory != null && level3Children.isNotEmpty()) {
+                                    Spacer(modifier = Modifier.height(6.dp))
+                                    SubTypePillsRow(
+                                        items = level3Children,
+                                        selectedSubtype = sidebarMode.selectedSubtype,
+                                        language = language,
+                                        onSubtypeSelected = { stId ->
+                                            onModeChange(SidebarMode.AllServices(selCat, sidebarMode.selectedSubcategory, stId))
+                                        }
+                                    )
+                                }
                             }
                             Spacer(modifier = Modifier.height(12.dp))
                         }
@@ -577,6 +678,7 @@ fun Sidebar(
                     val isFiltered = activeFilterCount > 0 ||
                         (sidebarMode as? SidebarMode.AllProducts)?.selectedCategory != null ||
                         (sidebarMode as? SidebarMode.AllServices)?.selectedCategory != null ||
+                        (sidebarMode as? SidebarMode.AllPublicPlaces)?.selectedCategory != null ||
                         sidebarMode is SidebarMode.QueryResults ||
                         sidebarMode is SidebarMode.ProductResults ||
                         sidebarMode is SidebarMode.ServiceResults
@@ -619,6 +721,7 @@ fun Sidebar(
                                     onClearFilters()
                                     if (sidebarMode is SidebarMode.AllProducts) onModeChange(SidebarMode.AllProducts(null))
                                     else if (sidebarMode is SidebarMode.AllServices) onModeChange(SidebarMode.AllServices(null))
+                                    else if (sidebarMode is SidebarMode.AllPublicPlaces) onModeChange(SidebarMode.AllPublicPlaces(null))
                                 }
                             ) {
                                 Text(
@@ -683,6 +786,7 @@ fun Sidebar(
                                     onClearFilters()
                                     if (sidebarMode is SidebarMode.AllProducts) onModeChange(SidebarMode.AllProducts(null))
                                     else if (sidebarMode is SidebarMode.AllServices) onModeChange(SidebarMode.AllServices(null))
+                                    else if (sidebarMode is SidebarMode.AllPublicPlaces) onModeChange(SidebarMode.AllPublicPlaces(null))
                                 },
                                 showClearHint = isFiltered
                             )
@@ -710,6 +814,27 @@ fun Sidebar(
                                         onNavigateClicked = { onNavigateClicked(biz) },
                                         onViewShopClicked = { onViewShopClicked(biz.id) }
                                     )
+                                }
+                                if (hasMorePages) {
+                                    Spacer(modifier = Modifier.height(6.dp))
+                                    OutlinedButton(
+                                        onClick = onLoadMore,
+                                        enabled = !isLoadingMore,
+                                        shape = RoundedCornerShape(10.dp),
+                                        border = BorderStroke(1.dp, SidebarAccent.copy(alpha = 0.7f)),
+                                        modifier = Modifier.fillMaxWidth().height(40.dp)
+                                    ) {
+                                        if (isLoadingMore) {
+                                            CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = SidebarAccent)
+                                        } else {
+                                            Text(
+                                                text = MtanavStrings.loadMore(language),
+                                                color = SidebarAccent,
+                                                fontSize = 12.5.sp,
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -947,4 +1072,23 @@ private fun AccountFooter(
             }
         }
     }
+}
+
+private fun filterActiveCategoriesInRegion(
+    categories: List<BroadCategory>,
+    businesses: List<MapBusiness>
+): List<BroadCategory> {
+    if (businesses.isEmpty()) return categories
+    val activeList = categories.filter { cat ->
+        val catId = cat.id.lowercase()
+        businesses.any { b ->
+            val bCat = b.category?.lowercase() ?: ""
+            val bCats = b.categories.map { it.lowercase() }
+            bCat == catId || catId in bCats ||
+                b.name.contains(catId, ignoreCase = true) ||
+                (b.description != null && b.description.contains(catId, ignoreCase = true))
+        }
+    }
+    return if (activeList.isNotEmpty()) activeList else categories
+}
 }

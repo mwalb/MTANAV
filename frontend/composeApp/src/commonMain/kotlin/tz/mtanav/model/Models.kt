@@ -21,10 +21,24 @@ data class AuthResponse(
 @Serializable
 data class CategoryDto(
     val id: Long,
-    val name: String,
+    val parentId: Long? = null,
+    val entityType: String? = null,
+    val level: Int? = null,
+    val nameEn: String = "",
+    val nameSw: String = "",
+    val searchKeywords: String? = null,
+    val name: String? = null,
     val icon: String? = null,
     val description: String? = null
-)
+) {
+    fun label(lang: AppLanguage = MtanavLocale.current): String {
+        return if (lang == AppLanguage.SW) {
+            nameSw.ifBlank { nameEn.ifBlank { name ?: "" } }
+        } else {
+            nameEn.ifBlank { nameSw.ifBlank { name ?: "" } }
+        }
+    }
+}
 
 @Serializable
 data class ProductDto(

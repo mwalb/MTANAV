@@ -6,6 +6,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import tz.mtanav.admin.AuditLog;
 import tz.mtanav.admin.AuditLogRepository;
+import tz.mtanav.category.Category;
+import tz.mtanav.category.CategoryRepository;
 import tz.mtanav.product.BusinessProduct;
 import tz.mtanav.product.BusinessProductRepository;
 import tz.mtanav.product.Product;
@@ -42,6 +44,7 @@ public class BusinessService {
     private final AuditLogRepository auditLogRepository;
     private final BusinessSettingsRepository businessSettingsRepository;
     private final PromotionRepository promotionRepository;
+    private final CategoryRepository categoryRepository;
 
     @Value("${mtanav.photo.free-limit:5}")
     private int freePhotoLimit = 5;
@@ -51,6 +54,7 @@ public class BusinessService {
 
     public static final Map<String, List<String>> PRODUCT_CATEGORY_KEYWORDS = buildProductCategoryKeywords();
     public static final Map<String, List<String>> SERVICE_CATEGORY_KEYWORDS = buildServiceCategoryKeywords();
+    public static final Map<String, List<String>> PUBLIC_CATEGORY_KEYWORDS = buildPublicCategoryKeywords();
     public static final Map<String, String> SWAHILI_SEARCH_SYNONYMS = buildSwahiliSynonyms();
 
     @Transactional(readOnly = true)
@@ -213,6 +217,25 @@ public class BusinessService {
         String requestedSubcategory = subcategory != null && !subcategory.trim().isEmpty() && !"all".equalsIgnoreCase(subcategory.trim())
                 ? subcategory.trim().toLowerCase()
                 : null;
+        Category resolvedCategoryEntity = resolveCategoryEntity(requestedCategory);
+        Set<String> resolvedCategorySlugs = new LinkedHashSet<>();
+        Set<String> resolvedCategoryTerms = new LinkedHashSet<>();
+        if (resolvedCategoryEntity != null) {
+            String slug = mapCategoryEntityToSlug(resolvedCategoryEntity);
+            if (slug != null) resolvedCategorySlugs.add(slug);
+            addCategoryTerms(resolvedCategoryEntity, resolvedCategoryTerms);
+            requestedCategory = slug != null ? slug : requestedCategory;
+        }
+        Category resolvedSubcategoryEntity = resolveCategoryEntity(requestedSubcategory);
+        Set<String> resolvedSubcategoryTerms = new LinkedHashSet<>();
+        if (resolvedSubcategoryEntity != null) {
+            addCategoryTerms(resolvedSubcategoryEntity, resolvedSubcategoryTerms);
+            if (resolvedSubcategoryEntity.getLevel() != null && resolvedSubcategoryEntity.getLevel() == 2) {
+                for (Category child : categoryRepository.findByParentIdOrderByIdAsc(resolvedSubcategoryEntity.getId())) {
+                    addCategoryTerms(child, resolvedSubcategoryTerms);
+                }
+            }
+        }
         boolean effectiveInStockOnly = Boolean.TRUE.equals(inStockOnly) && !"service".equals(requestedType);
         boolean effectiveVerifiedOnly = Boolean.TRUE.equals(verifiedOnly);
 
@@ -322,7 +345,7 @@ public class BusinessService {
             }
 
             if (requestedSubcategory != null) {
-                boolean matchesSub = matchesSubcategory(b, requestedSubcategory, businessProducts, businessServices);
+                boolean matchesSub = matchesSubcategory(b, requestedSubcategory, resolvedSubcategoryTerms, businessProducts, businessServices);
                 if (!matchesSub) continue;
             }
 
@@ -331,6 +354,7 @@ public class BusinessService {
         }
 
         // Apply remaining filters with AND logic
+        final String effectiveRequestedCategory = requestedCategory;
         dtoList = dtoList.stream().filter(dto -> {
             if (requestedType != null) {
                 String dtoType = dto.getType() != null ? dto.getType().toLowerCase() : "product";
@@ -340,12 +364,24 @@ public class BusinessService {
                 if ("service".equals(requestedType) && !dtoType.equals("service") && !dtoType.equals("both")) {
                     return false;
                 }
+                if ("public".equals(requestedType) && !dtoType.equals("public")) {
+                    return false;
+                }
             }
-            if (requestedCategory != null) {
-                boolean matchesPrimary = dto.getCategory() != null && dto.getCategory().equalsIgnoreCase(requestedCategory);
+            if (effectiveRequestedCategory != null) {
+                boolean matchesPrimary = dto.getCategory() != null && (
+                        dto.getCategory().equalsIgnoreCase(effectiveRequestedCategory) ||
+                                resolvedCategorySlugs.stream().anyMatch(s -> s.equalsIgnoreCase(dto.getCategory())));
                 boolean matchesAny = dto.getCategories() != null && dto.getCategories().stream()
-                        .anyMatch(c -> c != null && c.equalsIgnoreCase(requestedCategory));
-                if (!matchesPrimary && !matchesAny) {
+                        .anyMatch(c -> c != null && (
+                                c.equalsIgnoreCase(effectiveRequestedCategory) ||
+                                        resolvedCategorySlugs.stream().anyMatch(s -> s.equalsIgnoreCase(c))));
+                boolean matchesTerms = !resolvedCategoryTerms.isEmpty() && (
+                        resolvedCategoryTerms.stream().anyMatch(t ->
+                                (dto.getName() != null && dto.getName().toLowerCase().contains(t)) ||
+                                        (dto.getMatchingItemName() != null && dto.getMatchingItemName().toLowerCase().contains(t)) ||
+                                        (dto.getCategory() != null && dto.getCategory().toLowerCase().contains(t))));
+                if (!matchesPrimary && !matchesAny && !matchesTerms) {
                     return false;
                 }
             }
@@ -370,7 +406,8 @@ public class BusinessService {
                     return false;
                 }
             }
-            if (maxDistanceKm != null && userLat != null && userLng != null) {
+            boolean isGovCategory = "government".equalsIgnoreCase(effectiveRequestedCategory);
+            if (!isGovCategory && maxDistanceKm != null && userLat != null && userLng != null) {
                 double dist = calculateDistanceKm(userLat, userLng, dto.getLatitude(), dto.getLongitude());
                 if (dist > maxDistanceKm) {
                     return false;
@@ -478,23 +515,129 @@ public class BusinessService {
                 break;
         }
 
+        if ("government".equalsIgnoreCase(effectiveRequestedCategory)) {
+            if (userLat != null && userLng != null) {
+                final double finalLat = userLat;
+                final double finalLng = userLng;
+                dtoList.sort(Comparator.comparingDouble(a -> calculateDistanceKm(finalLat, finalLng, a.getLatitude(), a.getLongitude())));
+            }
+            if (dtoList.size() > 5) {
+                dtoList = new ArrayList<>(dtoList.subList(0, 5));
+            }
+        }
+
         return dtoList;
+    }
+
+    @Transactional(readOnly = true)
+    public List<BusinessMapDto> getMapBusinesses(
+            Long productId, Long serviceId, String query, BigDecimal minPrice, BigDecimal maxPrice,
+            Double minRating, Double maxDistanceKm, Double userLat, Double userLng, String region,
+            String district, String area, Boolean verifiedOnly, Boolean inStockOnly, Boolean freeOnly,
+            Boolean hasPromotions, Boolean availableNow, String sort, List<String> keywords,
+            String type, String category, String subcategory, Boolean shipsNationwide,
+            int page, int size) {
+        
+        List<BusinessMapDto> allResults = getMapBusinesses(
+                productId, serviceId, query, minPrice, maxPrice, minRating, maxDistanceKm, userLat, userLng,
+                region, district, area, verifiedOnly, inStockOnly, freeOnly, hasPromotions, availableNow, sort,
+                keywords, type, category, subcategory, shipsNationwide);
+        
+        int pageSize = size <= 0 ? 20 : size;
+        int pageNum = Math.max(page, 0);
+        int fromIndex = pageNum * pageSize;
+        if (fromIndex >= allResults.size()) {
+            return Collections.emptyList();
+        }
+        int toIndex = Math.min(fromIndex + pageSize, allResults.size());
+        return allResults.subList(fromIndex, toIndex);
     }
 
     private int compareVerified(BusinessMapDto a, BusinessMapDto b) {
         return Boolean.compare(b.isVerified(), a.isVerified());
     }
 
+    private Category resolveCategoryEntity(String raw) {
+        if (raw == null || raw.isBlank()) return null;
+        try {
+            long id = Long.parseLong(raw.trim());
+            return categoryRepository.findById(id).orElse(null);
+        } catch (NumberFormatException ignored) {
+            String lower = raw.trim().toLowerCase();
+            return categoryRepository.findAll().stream()
+                    .filter(c -> c.getNameEn().equalsIgnoreCase(lower) || c.getNameSw().equalsIgnoreCase(lower))
+                    .findFirst()
+                    .orElse(null);
+        }
+    }
+
+    private void addCategoryTerms(Category c, Set<String> terms) {
+        if (c == null) return;
+        if (c.getNameEn() != null && c.getNameEn().trim().length() >= 3) {
+            terms.add(c.getNameEn().trim().toLowerCase());
+        }
+        if (c.getNameSw() != null && c.getNameSw().trim().length() >= 3) {
+            terms.add(c.getNameSw().trim().toLowerCase());
+        }
+        if (c.getSearchKeywords() != null) {
+            for (String kw : c.getSearchKeywords().split(",")) {
+                String clean = kw.trim().toLowerCase();
+                if (clean.length() >= 3) terms.add(clean);
+            }
+        }
+    }
+
+    private String mapCategoryEntityToSlug(Category c) {
+        if (c == null) return null;
+        String name = (c.getNameEn() != null ? c.getNameEn() : "").toLowerCase();
+        String type = c.getEntityType() != null ? c.getEntityType().toUpperCase() : "PRODUCT";
+        if ("SERVICE".equals(type) || "PUBLIC".equals(type)) {
+            if (name.contains("market") || name.contains("shopping")) return "markets";
+            if (name.contains("government") || name.contains("public service")) return "government";
+            if (name.contains("school") || name.contains("universit") || name.contains("college")) return "schools";
+            if (name.contains("worship") || name.contains("church") || name.contains("mosque")) return "worship";
+            if (name.contains("beach") || name.contains("leisure") || name.contains("refreshment")) return "beaches";
+            if (name.contains("fundi") || name.contains("home repair")) return "fundi";
+            if (name.contains("financial") || name.contains("wakala") || name.contains("mobile money")) return "financial";
+            if (name.contains("health") || name.contains("medical")) return "health";
+            if (name.contains("garage") || name.contains("car wash") || name.contains("roadside")) return "garage";
+            if (name.contains("beauty") || name.contains("salon") || name.contains("grooming")) return "salon";
+            if (name.contains("transport") || name.contains("delivery") || name.contains("logistics")) return "delivery";
+            if (name.contains("phone") && name.contains("repair")) return "repair";
+            if (name.contains("printing") || name.contains("document")) return "printing";
+            if (name.contains("food") || name.contains("catering") || name.contains("hospitality")) return "catering";
+            if (name.contains("laundry") || name.contains("cleaning")) return "homelaundry";
+            if (name.contains("event") || name.contains("media") || name.contains("entertainment")) return "events";
+            if (name.contains("education") || name.contains("real estate")) return "education";
+            return null;
+        }
+        if (name.contains("phone") || name.contains("tablet")) return "phones";
+        if (name.contains("electronic") || name.contains("computer")) return "electronics";
+        if (name.contains("fashion") || name.contains("clothing") || name.contains("footwear")) return "fashion";
+        if (name.contains("food") || name.contains("grocer") || name.contains("produce")) return "food";
+        if (name.contains("home") || name.contains("kitchen") || name.contains("appliance")) return "home";
+        if (name.contains("furniture")) return "furniture";
+        if (name.contains("hardware") || name.contains("building") || name.contains("construction")) return "hardware";
+        if (name.contains("health") || name.contains("pharmacy") || name.contains("beauty")) return "beauty";
+        if (name.contains("vehicle") || name.contains("motorcycle") || name.contains("auto")) return "auto";
+        if (name.contains("agriculture") || name.contains("livestock")) return "agriculture";
+        if (name.contains("stationery") || name.contains("book") || name.contains("office")) return "stationery";
+        if (name.contains("sport") || name.contains("baby")) return "sports";
+        return null;
+    }
+
     private boolean matchesSubcategory(
             Business b,
             String subLower,
+            Set<String> resolvedTerms,
             List<BusinessProduct> products,
             List<BusinessServiceEntity> services) {
         String subTerm = subLower.replace("_", " ").replace("-", " ");
         String syn = SWAHILI_SEARCH_SYNONYMS.getOrDefault(subLower, null);
         String bText = ((b.getName() != null ? b.getName() : "") + " " +
                 (b.getDescription() != null ? b.getDescription() : "")).toLowerCase();
-        if (bText.contains(subTerm) || (syn != null && bText.contains(syn))) {
+        if (bText.contains(subTerm) || (syn != null && bText.contains(syn)) ||
+                (resolvedTerms != null && resolvedTerms.stream().anyMatch(bText::contains))) {
             return true;
         }
         for (BusinessProduct bp : products) {
@@ -502,7 +645,8 @@ public class BusinessService {
                     (bp.getCategory() != null ? bp.getCategory() : "") + " " +
                     (bp.getProduct() != null && bp.getProduct().getName() != null ? bp.getProduct().getName() : "") + " " +
                     (bp.getDescription() != null ? bp.getDescription() : "")).toLowerCase();
-            if (hay.contains(subTerm) || (syn != null && hay.contains(syn))) {
+            if (hay.contains(subTerm) || (syn != null && hay.contains(syn)) ||
+                    (resolvedTerms != null && resolvedTerms.stream().anyMatch(hay::contains))) {
                 return true;
             }
         }
@@ -511,7 +655,8 @@ public class BusinessService {
                     (bs.getCategory() != null ? bs.getCategory() : "") + " " +
                     (bs.getService() != null && bs.getService().getName() != null ? bs.getService().getName() : "") + " " +
                     (bs.getDescription() != null ? bs.getDescription() : "")).toLowerCase();
-            if (hay.contains(subTerm) || (syn != null && hay.contains(syn))) {
+            if (hay.contains(subTerm) || (syn != null && hay.contains(syn)) ||
+                    (resolvedTerms != null && resolvedTerms.stream().anyMatch(hay::contains))) {
                 return true;
             }
         }
@@ -828,6 +973,7 @@ public class BusinessService {
         String normalized = type.trim().toLowerCase();
         if (normalized.equals("products") || normalized.equals("product")) return "product";
         if (normalized.equals("services") || normalized.equals("service")) return "service";
+        if (normalized.equals("public") || normalized.equals("public_place") || normalized.equals("public_places")) return "public";
         if (normalized.equals("both")) return "both";
         return null;
     }
@@ -840,18 +986,26 @@ public class BusinessService {
         if (hasProducts) return "product";
         String text = ((b.getName() != null ? b.getName() : "") + " " +
                 (b.getDescription() != null ? b.getDescription() : "")).toLowerCase();
+        List<String> publicTerms = List.of(
+                "beach", "fukwe", "pwani", "university", "chuo kikuu", "primary school", "secondary school",
+                "shule ya msingi", "sekondari", "church", "kanisa", "mosque", "msikiti", "nida", "tra",
+                "rita", "stendi", "bus terminal", "kituo cha polisi", "police station", "halmashauri",
+                "soko kuu", "soko la samaki", "mnada", "machinga complex"
+        );
         List<String> serviceTerms = List.of(
-                "garage", "gereji", "car wash", "salon", "saluni", "barber", "wakala", "bank", "financial",
+                "garage", "gereji", "car wash", "salon", "saluni", "barber", "kinyozi", "wakala", "bank", "financial",
                 "clinic", "hospital", "pharmacy", "duka la dawa", "laundry", "dobi", "printing",
-                "repair", "fundi", "delivery", "bodaboda", "plumber", "school", "training", "tuition"
+                "repair", "fundi", "delivery", "bodaboda", "plumber", "school", "training", "tuition", "catering"
         );
         List<String> productTerms = List.of(
                 "shop", "duka", "store", "electronics", "household", "kitchen", "furniture", "samani",
                 "hardware", "fashion", "shoes", "viatu", "grocery", "groceries", "supermarket",
-                "boutique", "phones", "simu", "stationery", "books", "vitabu"
+                "boutique", "phones", "simu", "stationery", "books", "vitabu", "kilimo", "pembejeo"
         );
+        boolean mentionsPublic = publicTerms.stream().anyMatch(text::contains);
         boolean mentionsService = serviceTerms.stream().anyMatch(text::contains);
         boolean mentionsProduct = productTerms.stream().anyMatch(text::contains);
+        if (mentionsPublic && !mentionsProduct && !mentionsService) return "public";
         if (mentionsService && mentionsProduct) return "both";
         if (mentionsService) return "service";
         return "product";
@@ -859,31 +1013,45 @@ public class BusinessService {
 
     private static Map<String, List<String>> buildProductCategoryKeywords() {
         Map<String, List<String>> m = new LinkedHashMap<>();
-        m.put("phones", List.of("phone", "simu", "smartphone", "charger", "chaja", "earphone", "iphone", "samsung", "tecno", "infinix", "case", "screen protector", "powerbank", "accessory", "accessories"));
-        m.put("electronics", List.of("laptop", "computer", "kompyuta", "tv", "television", "speaker", "radio", "tablet", "headphone", "camera", "cable", "electronic", "elektroniki", "fridge", "microwave", "router"));
-        m.put("fashion", List.of("shoe", "viatu", "sneaker", "cloth", "nguo", "shirt", "shati", "dress", "gauni", "trouser", "jeans", "bag", "mkoba", "watch", "saa", "jewelry", "fashion", "mavazi"));
-        m.put("home", List.of("spoon", "kijiko", "pan", "pot", "sufuria", "cookware", "utensil", "plate", "sahani", "cup", "kikombe", "kitchen", "jikoni", "bedding", "shuka", "blender", "household"));
-        m.put("furniture", List.of("furniture", "samani", "bed", "kitanda", "sofa", "chair", "kiti", "table", "meza", "wardrobe", "kabati", "mattress", "godoro", "desk", "shelf"));
-        m.put("food", List.of("rice", "mchele", "maize", "mahindi", "unga", "flour", "bean", "maharage", "sugar", "sukari", "oil", "mafuta", "spice", "viungo", "grocery", "groceries", "tea", "chai", "food", "chakula", "drink"));
-        m.put("beauty", List.of("cosmetic", "vipodozi", "makeup", "lotion", "perfume", "manukato", "hair", "nywele", "wig", "soap", "sabuni", "skincare", "beauty", "urembo"));
-        m.put("hardware", List.of("cement", "saruji", "paint", "rangi", "nail", "msumari", "tool", "vifaa", "pipe", "bomba", "electrical", "wire", "waya", "hammer", "nyundo", "hardware", "ujenzi", "bati", "mabati", "timber", "mbao"));
-        m.put("auto", List.of("spare", "spea", "tyre", "tire", "tairi", "engine", "battery", "betri", "motor", "bodaboda", "brake", "filter", "oil", "auto part", "magari"));
-        m.put("stationery", List.of("stationery", "book", "vitabu", "pen", "kalamu", "notebook", "daftari", "paper", "karatasi", "bag", "uniform", "sare", "ink", "toner", "office supply"));
+        m.put("phones", List.of("phone", "simu", "smartphone", "charger", "chaja", "earphone", "iphone", "samsung", "tecno", "infinix", "case", "screen protector", "powerbank", "accessory", "accessories", "viswaswadu", "tablet", "ipad"));
+        m.put("electronics", List.of("laptop", "computer", "kompyuta", "tv", "television", "speaker", "radio", "tablet", "headphone", "camera", "cable", "electronic", "elektroniki", "fridge", "microwave", "router", "solar", "sola", "decoder", "subwoofer"));
+        m.put("fashion", List.of("shoe", "viatu", "sneaker", "raba", "cloth", "nguo", "shirt", "shati", "dress", "gauni", "trouser", "jeans", "bag", "mkoba", "watch", "saa", "jewelry", "fashion", "mavazi", "vitenge", "kitenge", "khanga", "mitumba", "ndala"));
+        m.put("home", List.of("spoon", "kijiko", "pan", "pot", "sufuria", "cookware", "utensil", "plate", "sahani", "cup", "kikombe", "kitchen", "jikoni", "bedding", "shuka", "blender", "household", "jokofu", "chandarua", "godoro"));
+        m.put("furniture", List.of("furniture", "samani", "bed", "kitanda", "sofa", "makochi", "chair", "kiti", "table", "meza", "wardrobe", "kabati", "mattress", "godoro", "desk", "shelf"));
+        m.put("food", List.of("rice", "mchele", "maize", "mahindi", "sembe", "dona", "unga", "flour", "bean", "maharage", "sugar", "sukari", "oil", "mafuta", "spice", "viungo", "grocery", "groceries", "tea", "chai", "food", "chakula", "drink", "dagaa", "mkaa", "oryx", "taifa gas"));
+        m.put("beauty", List.of("cosmetic", "vipodozi", "makeup", "lotion", "perfume", "manukato", "hair", "nywele", "wig", "mawigi", "rasta", "soap", "sabuni", "skincare", "beauty", "urembo", "dawa", "pharmacy", "pampers", "herbal"));
+        m.put("hardware", List.of("cement", "saruji", "paint", "rangi", "nail", "msumari", "tool", "vifaa", "pipe", "bomba", "electrical", "wire", "waya", "hammer", "nyundo", "hardware", "ujenzi", "bati", "mabati", "timber", "mbao", "nondo", "vigae", "simtank", "matofali"));
+        m.put("auto", List.of("spare", "spea", "vipuri", "tyre", "tire", "tairi", "engine", "battery", "betri", "motor", "bodaboda", "bajaji", "brake", "filter", "oil", "auto part", "magari", "pikipiki"));
+        m.put("agriculture", List.of("kilimo", "agriculture", "mifugo", "livestock", "pembejeo", "mbegu", "mbolea", "vifaranga", "seed", "fertilizer", "pesticide", "sprayer", "incubator"));
+        m.put("stationery", List.of("stationery", "book", "vitabu", "pen", "kalamu", "notebook", "daftari", "madaftari", "paper", "karatasi", "bag", "uniform", "sare", "ink", "toner", "office supply", "ream"));
+        m.put("sports", List.of("sport", "michezo", "jersey", "jezi", "simba", "yanga", "football", "mpira", "gym", "stroller", "toy", "vinyago", "balloon", "party"));
         return m;
     }
 
     private static Map<String, List<String>> buildServiceCategoryKeywords() {
         Map<String, List<String>> m = new LinkedHashMap<>();
-        m.put("health", List.of("medical", "health", "afya", "clinic", "kliniki", "pharmacy", "duka la dawa", "dawa", "hospital", "hospitali", "lab", "maabara", "dental", "meno", "optician"));
-        m.put("garage", List.of("mechanic", "fundi gari", "garage", "gereji", "car wash", "tire", "tairi", "vulcanizing", "panja", "oil change", "alignment", "auto"));
-        m.put("salon", List.of("salon", "saluni", "barber", "kinyozi", "hair", "nywele", "spa", "massage", "nail", "kucha", "braids", "makeup"));
-        m.put("repair", List.of("phone repair", "fundi simu", "computer repair", "laptop repair", "fundi kompyuta", "it support", "screen replacement", "micro soldering"));
-        m.put("financial", List.of("financial", "fedha", "banking", "bank", "benki", "wakala", "mpesa", "m-pesa", "tigopesa", "mixx", "airtel money", "halopesa", "money", "microfinance", "insurance", "bima", "accounting"));
-        m.put("delivery", List.of("delivery", "usafirishaji", "bodaboda", "bajaji", "cargo", "mizigo", "moving", "kuhama", "truck", "canter", "courier"));
-        m.put("homelaundry", List.of("washing", "laundry", "dobi", "dry clean", "tailoring", "cherehani", "fundi nguo", "cleaning", "usafi", "carpet", "ironing"));
-        m.put("printing", List.of("printing", "uchapishaji", "graphic", "design", "copy", "photocopy", "scanning", "binding", "branding", "banner", "internet cafe"));
-        m.put("fundi", List.of("fundi", "plumber", "bomba", "electrician", "umeme", "carpenter", "seremala", "painter", "rangi", "mason", "ujenzi", "welder", "chomelea", "ac repair", "fridge repair", "roofing"));
-        m.put("education", List.of("education", "elimu", "training", "mafunzo", "tuition", "tutor", "driving", "udreva", "computer class", "language", "english", "swahili", "course", "school"));
+        m.put("health", List.of("medical", "health", "afya", "clinic", "kliniki", "pharmacy", "duka la dawa", "dawa", "hospital", "hospitali", "lab", "maabara", "dental", "meno", "optician", "zahanati", "macho"));
+        m.put("garage", List.of("mechanic", "fundi gari", "fundi magari", "garage", "gereji", "car wash", "tire", "tairi", "vulcanizing", "panja", "fundi pacha", "oil change", "alignment", "auto", "breakdown", "towing"));
+        m.put("salon", List.of("salon", "saluni", "barber", "kinyozi", "hair", "nywele", "spa", "massage", "nail", "kucha", "braids", "kusuka", "makeup", "hina", "tailoring", "fundi cherehani"));
+        m.put("repair", List.of("phone repair", "fundi simu", "computer repair", "laptop repair", "fundi kompyuta", "it support", "screen replacement", "micro soldering", "cctv", "wifi"));
+        m.put("financial", List.of("financial", "fedha", "banking", "bank", "benki", "wakala", "mpesa", "m-pesa", "tigopesa", "mixx", "airtel money", "halopesa", "crdb", "nmb", "selcom", "money", "microfinance", "insurance", "bima", "accounting"));
+        m.put("delivery", List.of("delivery", "usafirishaji", "bodaboda", "bajaji", "cargo", "mizigo", "moving", "kuhama", "truck", "canter", "kirikuu", "courier", "car rental", "clearing"));
+        m.put("homelaundry", List.of("washing", "laundry", "dobi", "dry clean", "tailoring", "cherehani", "fundi nguo", "cleaning", "usafi", "carpet", "ironing", "fumigation", "bustani", "septic"));
+        m.put("printing", List.of("printing", "uchapishaji", "graphic", "design", "copy", "photocopy", "fotokopi", "scanning", "binding", "branding", "banner", "internet cafe", "nida", "rita", "brela", "heslb"));
+        m.put("catering", List.of("catering", "mama ntilie", "mgahawa", "restaurant", "nyama choma", "chips", "cafe", "bakery", "cake", "keki", "hotel", "lodge", "guest house", "hostel"));
+        m.put("events", List.of("event", "sherehe", "dj", "sound", "mahema", "tent rental", "decoration", "mapambo", "hall", "ukumbi", "photography", "videography", "drone", "studio"));
+        m.put("fundi", List.of("fundi", "plumber", "bomba", "fundi bomba", "electrician", "umeme", "fundi umeme", "carpenter", "seremala", "painter", "rangi", "mason", "mjenzi", "ujenzi", "welder", "chomelea", "ac repair", "fridge repair", "fundi friji", "roofing"));
+        m.put("education", List.of("education", "elimu", "training", "mafunzo", "tuition", "tutor", "driving", "udreva", "udereva", "computer class", "language", "english", "swahili", "course", "school", "dalali", "real estate", "advocate", "wakili", "walinzi"));
+        return m;
+    }
+
+    private static Map<String, List<String>> buildPublicCategoryKeywords() {
+        Map<String, List<String>> m = new LinkedHashMap<>();
+        m.put("beaches", List.of("beach", "fukwe", "pwani", "resort", "baa", "bar", "lounge", "park", "bustani", "swimming pool", "gym", "cinema", "museum", "makumbusho", "bongoyo", "mbudya"));
+        m.put("schools", List.of("school", "shule", "university", "chuo kikuu", "college", "chuo", "chekechea", "sekondari", "veta", "maktaba", "library", "udsm", "udom"));
+        m.put("worship", List.of("church", "kanisa", "makanisa", "mosque", "msikiti", "misikiti", "madrasa", "ibada", "catholic", "kkkt", "sda", "temple"));
+        m.put("government", List.of("government", "serikali", "nida", "tra", "rita", "uhamiaji", "brela", "mahakama", "polisi", "police", "zimamoto", "tanesco", "dawasa", "posta", "halmashauri", "stendi", "mwendokasi", "sgr", "tazara", "kivuko", "airport"));
+        m.put("markets", List.of("market", "soko", "masoko", "soko kuu", "soko la samaki", "ferry", "mnada", "machinga complex", "mall", "mlimani city", "aura mall", "gsm mall", "supermarket"));
         return m;
     }
 
@@ -928,6 +1096,16 @@ public class BusinessService {
             List<BusinessServiceEntity> services) {
         Set<String> matched = new LinkedHashSet<>();
         String nameText = b.getName() != null ? b.getName().toLowerCase() : "";
+
+        if ("public".equals(businessType)) {
+            for (Map.Entry<String, List<String>> entry : PUBLIC_CATEGORY_KEYWORDS.entrySet()) {
+                if (entry.getValue().stream().anyMatch(nameText::contains)) {
+                    matched.add(entry.getKey());
+                }
+            }
+            if (matched.isEmpty()) matched.add("government");
+            return new ArrayList<>(matched);
+        }
 
         if ("service".equals(businessType) || "both".equals(businessType)) {
             String serviceText = (services != null ? services : List.<BusinessServiceEntity>of()).stream()

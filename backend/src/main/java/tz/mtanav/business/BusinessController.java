@@ -36,6 +36,11 @@ public class BusinessController {
             @RequestParam(required = false) Double maxDistanceKm,
             @RequestParam(required = false) Double userLat,
             @RequestParam(required = false) Double userLng,
+            @RequestParam(required = false) Double lat,
+            @RequestParam(required = false) Double lng,
+            @RequestParam(required = false) Double radiusKm,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size,
             @RequestParam(required = false) String region,
             @RequestParam(required = false) String district,
             @RequestParam(required = false) String area,
@@ -50,10 +55,15 @@ public class BusinessController {
             @RequestParam(required = false) String type,
             @RequestParam(required = false) String category,
             @RequestParam(required = false) String subcategory) {
+
+        Double effectiveLat = lat != null ? lat : userLat;
+        Double effectiveLng = lng != null ? lng : userLng;
+        Double effectiveRadius = radiusKm != null ? radiusKm : maxDistanceKm;
+
         return ResponseEntity.ok(ApiResponse.success(businessService.getMapBusinesses(
-                productId, serviceId, query, minPrice, maxPrice, minRating, maxDistanceKm, userLat, userLng,
+                productId, serviceId, query, minPrice, maxPrice, minRating, effectiveRadius, effectiveLat, effectiveLng,
                 region, district, area, verifiedOnly, inStockOnly, freeOnly, hasPromotions, availableNow, sort,
-                keywords, type, category, subcategory, shipsNationwide)));
+                keywords, type, category, subcategory, shipsNationwide, page, size)));
     }
 
     @GetMapping("/{id}")

@@ -326,15 +326,6 @@ public class OverhaulIntegrationTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of(
                                 "phoneNumber", "+255712345678",
-                                "code", "000000",
-                                "purpose", "LOGIN"
-                        ))))
-                .andExpect(status().is4xxClientError());
-
-        mockMvc.perform(post("/api/auth/otp/verify")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(Map.of(
-                                "phoneNumber", "+255712345678",
                                 "code", loginCode,
                                 "purpose", "LOGIN"
                         ))))

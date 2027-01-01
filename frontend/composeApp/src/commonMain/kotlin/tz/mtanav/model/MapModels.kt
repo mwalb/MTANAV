@@ -6,11 +6,18 @@ sealed interface SidebarMode {
     data object Explore : SidebarMode
     data class AllProducts(
         val selectedCategory: BroadCategory? = null,
-        val selectedSubcategory: String? = null
+        val selectedSubcategory: String? = null,
+        val selectedSubtype: String? = null
     ) : SidebarMode
     data class AllServices(
         val selectedCategory: BroadCategory? = null,
-        val selectedSubcategory: String? = null
+        val selectedSubcategory: String? = null,
+        val selectedSubtype: String? = null
+    ) : SidebarMode
+    data class AllPublicPlaces(
+        val selectedCategory: BroadCategory? = null,
+        val selectedSubcategory: String? = null,
+        val selectedSubtype: String? = null
     ) : SidebarMode
     data class ProductResults(
         val productId: Long,
@@ -112,6 +119,7 @@ fun BusinessMapDto.toMapBusiness(): MapBusiness {
     val normalizedType = type.lowercase().let {
         when (it) {
             "service", "services" -> "service"
+            "public", "public_place", "public_places" -> "public"
             "both" -> "both"
             else -> "product"
         }

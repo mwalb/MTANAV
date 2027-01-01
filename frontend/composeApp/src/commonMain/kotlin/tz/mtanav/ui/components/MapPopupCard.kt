@@ -21,6 +21,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import tz.mtanav.model.AppLanguage
 import tz.mtanav.model.BroadCategory
+import tz.mtanav.model.SubCategory
 import tz.mtanav.model.MapBusiness
 import tz.mtanav.model.MtanavStrings
 import tz.mtanav.theme.SurfaceWhite
@@ -611,36 +612,41 @@ fun SubCategoryPillsRow(
     selectedSubcategory: String?,
     language: AppLanguage,
     onSubcategorySelected: (String?) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    items: List<SubCategory> = category.subcategories,
+    showAllChip: Boolean = true
 ) {
+    if (items.isEmpty()) return
     Row(
         modifier = modifier
             .fillMaxWidth()
             .horizontalScroll(rememberScrollState()),
         horizontalArrangement = Arrangement.spacedBy(6.dp)
     ) {
-        val isAll = selectedSubcategory.isNullOrBlank()
-        Surface(
-            shape = RoundedCornerShape(999.dp),
-            color = if (isAll) BrandGoldRich else SurfaceWhite.copy(alpha = 0.1f),
-            border = BorderStroke(1.dp, if (isAll) BrandGoldRich else SurfaceWhite.copy(alpha = 0.25f)),
-            modifier = Modifier.clickable { onSubcategorySelected(null) }
-        ) {
-            Text(
-                text = MtanavStrings.allLabel(language),
-                fontSize = 11.5.sp,
-                fontWeight = if (isAll) FontWeight.ExtraBold else FontWeight.Bold,
-                color = if (isAll) BrandGreenDark else SurfaceWhite,
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
-            )
+        if (showAllChip) {
+            val isAll = selectedSubcategory.isNullOrBlank()
+            Surface(
+                shape = RoundedCornerShape(999.dp),
+                color = if (isAll) BrandGoldRich else SurfaceWhite.copy(alpha = 0.1f),
+                border = BorderStroke(1.dp, if (isAll) BrandGoldRich else SurfaceWhite.copy(alpha = 0.25f)),
+                modifier = Modifier.clickable { onSubcategorySelected(null) }
+            ) {
+                Text(
+                    text = MtanavStrings.allLabel(language),
+                    fontSize = 11.5.sp,
+                    fontWeight = if (isAll) FontWeight.ExtraBold else FontWeight.Bold,
+                    color = if (isAll) BrandGreenDark else SurfaceWhite,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
+                )
+            }
         }
-        category.subcategories.forEach { sub ->
+        items.forEach { sub ->
             val active = selectedSubcategory.equals(sub.id, ignoreCase = true)
             Surface(
                 shape = RoundedCornerShape(999.dp),
                 color = if (active) BrandGoldRich else SurfaceWhite.copy(alpha = 0.1f),
                 border = BorderStroke(1.dp, if (active) BrandGoldRich else SurfaceWhite.copy(alpha = 0.25f)),
-                modifier = Modifier.clickable { onSubcategorySelected(sub.id) }
+                modifier = Modifier.clickable { onSubcategorySelected(if (active && !showAllChip) null else sub.id) }
             ) {
                 Text(
                     text = sub.label(language),
@@ -649,6 +655,42 @@ fun SubCategoryPillsRow(
                     color = if (active) BrandGreenDark else SurfaceWhite,
                     maxLines = 1,
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun SubTypePillsRow(
+    items: List<SubCategory>,
+    selectedSubtype: String?,
+    language: AppLanguage,
+    onSubtypeSelected: (String?) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    if (items.isEmpty()) return
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(5.dp)
+    ) {
+        items.forEach { sub ->
+            val active = selectedSubtype.equals(sub.id, ignoreCase = true)
+            Surface(
+                shape = RoundedCornerShape(999.dp),
+                color = if (active) SurfaceWhite else SurfaceWhite.copy(alpha = 0.08f),
+                border = BorderStroke(1.dp, if (active) BrandGold else SurfaceWhite.copy(alpha = 0.2f)),
+                modifier = Modifier.clickable { onSubtypeSelected(if (active) null else sub.id) }
+            ) {
+                Text(
+                    text = sub.label(language),
+                    fontSize = 10.5.sp,
+                    fontWeight = if (active) FontWeight.ExtraBold else FontWeight.SemiBold,
+                    color = if (active) BrandGreenDark else SurfaceWhite.copy(alpha = 0.9f),
+                    maxLines = 1,
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                 )
             }
         }
@@ -856,7 +898,7 @@ private fun CategoryIconTile(
             modifier = Modifier.padding(horizontal = 4.dp, vertical = 9.dp)
         ) {
             Icon(
-                imageVector = MtanavIcons.categoryIcon(category.id),
+                imageVector = MtanavIcons.categoryIcon(category.icon.ifBlank { category.id }),
                 contentDescription = category.label(language),
                 tint = if (isSelected) activeBrightGold else softGold,
                 modifier = Modifier.size(21.dp)

@@ -22,4 +22,10 @@ public class RegisterRequest {
     private String phoneNumber;
 
     private String role; // CUSTOMER or BUSINESS_OWNER
+
+    private String shopName;
+    private String areaStreet;
+    private String city;
+    private Double latitude;
+    private Double longitude;
 }

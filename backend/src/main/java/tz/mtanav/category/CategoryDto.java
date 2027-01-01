@@ -7,11 +7,14 @@ import lombok.NoArgsConstructor;
 
 @Data
 @Builder
-@AllArgsConstructor
 @NoArgsConstructor
+@AllArgsConstructor
 public class CategoryDto {
     private Long id;
-    private String name;
-    private String icon;
-    private String description;
+    private Long parentId;
+    private String entityType;
+    private Integer level;
+    private String nameEn;
+    private String nameSw;
+    private String searchKeywords;
 }

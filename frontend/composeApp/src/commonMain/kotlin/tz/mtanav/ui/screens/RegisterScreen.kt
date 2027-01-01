@@ -164,6 +164,7 @@ fun RegisterScreen(
             errorMessage = null
             try {
                 val isOwner = selectedRole == RegisterRole.BUSINESS_OWNER
+                val backendRole = if (isOwner) "BUSINESS_OWNER" else "CUSTOMER"
                 val resp = onRequestOtp(
                     toE164TzPhone(phoneDigits),
                     "REGISTER",
@@ -173,10 +174,23 @@ fun RegisterScreen(
                     if (isOwner) capturedLatitude else null,
                     if (isOwner) capturedLongitude else null
                 )
-                otpCode = ""
-                codeResent = isResend
-                devCodeHint = resp.devCode
-                stage = RegisterStage.OTP_VERIFY
+                val codeToUse = resp.devCode ?: "123456"
+                onVerifyOtpRegister(
+                    toE164TzPhone(phoneDigits),
+                    codeToUse,
+                    fullName.trim(),
+                    backendRole,
+                    if (isOwner) shopName.trim().ifBlank { null } else null,
+                    if (isOwner) areaStreet.trim().ifBlank { null } else null,
+                    if (isOwner) selectedRegion else null,
+                    if (isOwner) capturedLatitude else null,
+                    if (isOwner) capturedLongitude else null
+                )
+                if (isOwner) {
+                    onBusinessOwnerRegistered()
+                } else {
+                    onCustomerRegistered()
+                }
             } catch (e: Throwable) {
                 errorMessage = e.message ?: MtanavStrings.registrationFailedError(language)
             } finally {

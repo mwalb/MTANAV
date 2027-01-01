@@ -1,12 +1,15 @@
 package tz.mtanav.search;
 
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import tz.mtanav.business.Business;
 import tz.mtanav.business.BusinessRepository;
 import tz.mtanav.business.BusinessService;
 import tz.mtanav.business.VerificationStatus;
+import tz.mtanav.category.Category;
+import tz.mtanav.category.CategoryRepository;
 import tz.mtanav.product.BusinessProduct;
 import tz.mtanav.product.BusinessProductRepository;
 import tz.mtanav.product.ProductService;
@@ -25,6 +28,7 @@ public class SearchService {
     private final BusinessServiceRepository businessServiceRepository;
     private final BusinessRepository businessRepository;
     private final ProductService productService;
+    private final CategoryRepository categoryRepository;
 
     @Transactional(readOnly = true)
     public List<SearchSuggestionDto> getSearchSuggestions(String query) {
@@ -123,32 +127,59 @@ public class SearchService {
                         .targetId(b.getId())
                         .build()));
 
-        // 4. CATEGORIES (up to 3 matching EN/SW category keywords)
-        int catCount = 0;
-        for (Map.Entry<String, List<String>> e : BusinessService.PRODUCT_CATEGORY_KEYWORDS.entrySet()) {
-            if (catCount >= 3) break;
-            if (e.getKey().contains(q) || e.getValue().stream().anyMatch(k -> k.contains(q) || q.contains(k))) {
+        // 4. CATEGORIES (up to 5 from the Tanzania taxonomy table, falling back to keyword maps)
+        List<Category> dbCategories = categoryRepository.searchCategories(q, PageRequest.of(0, 5));
+        if (!dbCategories.isEmpty()) {
+            for (Category c : dbCategories) {
                 suggestions.add(SearchSuggestionDto.builder()
-                        .id((long) (1000 + catCount))
-                        .name(formatCategoryLabel(e.getKey()))
+                        .id(c.getId())
+                        .name(c.getNameEn())
                         .type("CATEGORY")
-                        .businessName("PRODUCT:" + e.getKey())
+                        .businessName(c.getEntityType() + ":" + c.getId() + ":" + c.getLevel() + ":" + (c.getParentId() != null ? c.getParentId() : ""))
                         .availabilityStatus("AVAILABLE")
+                        .targetId(c.getId())
                         .build());
-                catCount++;
             }
-        }
-        for (Map.Entry<String, List<String>> e : BusinessService.SERVICE_CATEGORY_KEYWORDS.entrySet()) {
-            if (catCount >= 4) break;
-            if (e.getKey().contains(q) || e.getValue().stream().anyMatch(k -> k.contains(q) || q.contains(k))) {
-                suggestions.add(SearchSuggestionDto.builder()
-                        .id((long) (2000 + catCount))
-                        .name(formatCategoryLabel(e.getKey()))
-                        .type("CATEGORY")
-                        .businessName("SERVICE:" + e.getKey())
-                        .availabilityStatus("AVAILABLE")
-                        .build());
-                catCount++;
+        } else {
+            int catCount = 0;
+            for (Map.Entry<String, List<String>> e : BusinessService.PRODUCT_CATEGORY_KEYWORDS.entrySet()) {
+                if (catCount >= 3) break;
+                if (e.getKey().contains(q) || e.getValue().stream().anyMatch(k -> k.contains(q) || q.contains(k))) {
+                    suggestions.add(SearchSuggestionDto.builder()
+                            .id((long) (1000 + catCount))
+                            .name(formatCategoryLabel(e.getKey()))
+                            .type("CATEGORY")
+                            .businessName("PRODUCT:" + e.getKey())
+                            .availabilityStatus("AVAILABLE")
+                            .build());
+                    catCount++;
+                }
+            }
+            for (Map.Entry<String, List<String>> e : BusinessService.SERVICE_CATEGORY_KEYWORDS.entrySet()) {
+                if (catCount >= 4) break;
+                if (e.getKey().contains(q) || e.getValue().stream().anyMatch(k -> k.contains(q) || q.contains(k))) {
+                    suggestions.add(SearchSuggestionDto.builder()
+                            .id((long) (2000 + catCount))
+                            .name(formatCategoryLabel(e.getKey()))
+                            .type("CATEGORY")
+                            .businessName("SERVICE:" + e.getKey())
+                            .availabilityStatus("AVAILABLE")
+                            .build());
+                    catCount++;
+                }
+            }
+            for (Map.Entry<String, List<String>> e : BusinessService.PUBLIC_CATEGORY_KEYWORDS.entrySet()) {
+                if (catCount >= 5) break;
+                if (e.getKey().contains(q) || e.getValue().stream().anyMatch(k -> k.contains(q) || q.contains(k))) {
+                    suggestions.add(SearchSuggestionDto.builder()
+                            .id((long) (3000 + catCount))
+                            .name(formatCategoryLabel(e.getKey()))
+                            .type("CATEGORY")
+                            .businessName("PUBLIC:" + e.getKey())
+                            .availabilityStatus("AVAILABLE")
+                            .build());
+                    catCount++;
+                }
             }
         }
 
@@ -158,25 +189,34 @@ public class SearchService {
     private String formatCategoryLabel(String id) {
         return switch (id) {
             case "phones" -> "Phones & Accessories";
-            case "electronics" -> "Electronics";
-            case "fashion" -> "Fashion & Shoes";
+            case "electronics" -> "Electronics & Computers";
+            case "fashion" -> "Fashion & Footwear";
             case "home" -> "Home & Kitchen";
             case "furniture" -> "Furniture";
             case "food" -> "Food & Groceries";
-            case "beauty" -> "Beauty & Cosmetics";
+            case "beauty" -> "Health & Beauty";
             case "hardware" -> "Hardware & Building";
-            case "auto" -> "Auto Parts";
-            case "stationery" -> "Stationery & Books";
-            case "health" -> "Health & Pharmacy";
-            case "garage" -> "Garage & Car Wash";
-            case "salon" -> "Salon & Barber";
+            case "auto" -> "Vehicles & Auto Parts";
+            case "agriculture" -> "Agriculture & Livestock";
+            case "stationery" -> "Stationery & Office";
+            case "sports" -> "Sports & Baby Gear";
+            case "garage" -> "Auto Garage & Car Wash";
+            case "salon" -> "Beauty & Salon";
             case "repair" -> "Phone & PC Repair";
             case "financial" -> "Financial & Wakala";
-            case "delivery" -> "Delivery & Bodaboda";
+            case "delivery" -> "Transport & Delivery";
             case "homelaundry" -> "Home & Laundry";
-            case "printing" -> "Printing & Tech";
-            case "fundi" -> "Fundi & Repairs";
-            case "education" -> "Education & Training";
+            case "printing" -> "Printing & Documents";
+            case "catering" -> "Food & Catering";
+            case "events" -> "Events & Media";
+            case "health" -> "Health & Medical";
+            case "fundi" -> "Fundi & Home Repairs";
+            case "education" -> "Education & Real Estate";
+            case "beaches" -> "Beaches & Refreshment Areas";
+            case "schools" -> "Schools & Universities";
+            case "worship" -> "Places of Worship";
+            case "government" -> "Government & Public Services";
+            case "markets" -> "Markets & Shopping Centers";
             default -> id;
         };
     }

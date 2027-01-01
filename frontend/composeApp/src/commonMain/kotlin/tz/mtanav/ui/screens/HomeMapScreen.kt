@@ -27,6 +27,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import tz.mtanav.model.*
@@ -74,13 +76,20 @@ fun HomeMapScreen(
     var showFilterModal by remember { mutableStateOf(false) }
 
     var allProducts by remember { mutableStateOf<List<ProductDto>>(emptyList()) }
-    var allServices by remember { mutableStateOf<List<CategoryDto>>(emptyList()) }
+    var productRoots by remember { mutableStateOf<List<BroadCategory>>(emptyList()) }
+    var serviceRoots by remember { mutableStateOf<List<BroadCategory>>(emptyList()) }
+    var publicRoots by remember { mutableStateOf<List<BroadCategory>>(emptyList()) }
+    var level2Children by remember { mutableStateOf<List<SubCategory>>(emptyList()) }
+    var level3Children by remember { mutableStateOf<List<SubCategory>>(emptyList()) }
 
     var rawBusinesses by remember { mutableStateOf<List<MapBusiness>>(emptyList()) }
+    var currentPage by remember { mutableStateOf(0) }
+    var hasMorePages by remember { mutableStateOf(false) }
+    var isLoadingMore by remember { mutableStateOf(false) }
     var selectedBusiness by remember { mutableStateOf<MapBusiness?>(null) }
     var userLocation by remember { mutableStateOf<Pair<Double, Double>?>(null) }
     var focusRequestTick by remember { mutableStateOf(0) }
-    var activeRadiusKm by remember { mutableStateOf<Int?>(null) }
+    var activeRadiusKm by remember { mutableStateOf<Int?>(if (initialFocusBusinessId != null) null else 1) }
     var userExplicitDistance by remember { mutableStateOf(false) }
     var cameraTarget by remember { mutableStateOf<Triple<Double, Double, Float>?>(null) }
     var cameraTargetTick by remember { mutableStateOf(0) }
@@ -110,21 +119,24 @@ fun HomeMapScreen(
     val filteredListings = remember(rawBusinesses, sidebarMode, filterState, userLocation, activeRadiusKm, userExplicitDistance) {
         val isServicesMode = sidebarMode is SidebarMode.AllServices || sidebarMode is SidebarMode.ServiceResults
         val isProductsMode = sidebarMode is SidebarMode.AllProducts || sidebarMode is SidebarMode.ProductResults
-        val selectedCatId = when (val m = sidebarMode) {
+        val isPublicMode = sidebarMode is SidebarMode.AllPublicPlaces
+        val selectedCatSlug = when (val m = sidebarMode) {
             is SidebarMode.AllProducts -> m.selectedCategory?.id?.lowercase()
             is SidebarMode.AllServices -> m.selectedCategory?.id?.lowercase()
+            is SidebarMode.AllPublicPlaces -> m.selectedCategory?.id?.lowercase()
             else -> null
         }
+        val isGovCategory = selectedCatSlug == "government"
 
         var list = rawBusinesses
         if (isProductsMode) {
             list = list.filter { it.type == "product" || it.type == "both" }
-        } else if (isServicesMode) {
-            list = list.filter { it.type == "service" || it.type == "both" }
+        } else if (isServicesMode || isPublicMode) {
+            list = list.filter { it.type == "service" || it.type == "both" || it.type == "public" }
         }
-        if (selectedCatId != null) {
+        if (selectedCatSlug != null) {
             list = list.filter { b ->
-                b.category?.lowercase() == selectedCatId || b.categories.any { it.lowercase() == selectedCatId }
+                b.category?.lowercase() == selectedCatSlug || b.categories.any { it.lowercase() == selectedCatSlug }
             }
         }
         if (isServicesMode && filterState.freeOnly) {
@@ -142,11 +154,16 @@ fun HomeMapScreen(
             }
         }
         val refCenter = resolveRadiusCenter(filterState)
-        val maxDistKm = if (userExplicitDistance) filterState.distanceKm else activeRadiusKm?.toDouble()
+        val maxDistKm = if (isGovCategory) null else (if (userExplicitDistance) filterState.distanceKm else activeRadiusKm?.toDouble())
         if (maxDistKm != null) {
             list = list.filter { b ->
                 calculateDistanceKm(refCenter.first, refCenter.second, b.latitude, b.longitude) <= maxDistKm
             }
+        }
+        if (isGovCategory) {
+            list = list.sortedBy {
+                calculateDistanceKm(refCenter.first, refCenter.second, it.latitude, it.longitude)
+            }.take(5)
         }
         val loc = userLocation
         when (filterState.sortOption) {
@@ -177,6 +194,7 @@ fun HomeMapScreen(
     val activeListingMode = when (sidebarMode) {
         is SidebarMode.AllProducts, is SidebarMode.ProductResults -> "product"
         is SidebarMode.AllServices, is SidebarMode.ServiceResults -> "service"
+        is SidebarMode.AllPublicPlaces -> "public"
         else -> "all"
     }
     val isServicesFilterMode = activeListingMode == "service"
@@ -211,11 +229,17 @@ fun HomeMapScreen(
 
     fun loadBusinesses(
         mode: SidebarMode = sidebarMode,
-        filters: FilterState = filterState
+        filters: FilterState = filterState,
+        page: Int = 0,
+        append: Boolean = false
     ) {
         coroutineScope.launch {
-            isLoading = true
-            error = null
+            if (append) {
+                isLoadingMore = true
+            } else {
+                isLoading = true
+                error = null
+            }
             try {
                 var productId: Long? = null
                 var serviceId: Long? = null
@@ -227,12 +251,17 @@ fun HomeMapScreen(
                 when (mode) {
                     is SidebarMode.AllProducts -> {
                         listingType = "product"
-                        categoryId = mode.selectedCategory?.id
+                        categoryId = mode.selectedCategory?.dbId?.toString() ?: mode.selectedCategory?.id
                         keywords = mode.selectedCategory?.keywords
                     }
                     is SidebarMode.AllServices -> {
                         listingType = "service"
-                        categoryId = mode.selectedCategory?.id
+                        categoryId = mode.selectedCategory?.dbId?.toString() ?: mode.selectedCategory?.id
+                        keywords = mode.selectedCategory?.keywords
+                    }
+                    is SidebarMode.AllPublicPlaces -> {
+                        listingType = "public"
+                        categoryId = mode.selectedCategory?.dbId?.toString() ?: mode.selectedCategory?.id
                         keywords = mode.selectedCategory?.keywords
                     }
                     is SidebarMode.ProductResults -> {
@@ -252,13 +281,16 @@ fun HomeMapScreen(
                 }
 
                 val subFromMode = when (mode) {
-                    is SidebarMode.AllProducts -> mode.selectedSubcategory
-                    is SidebarMode.AllServices -> mode.selectedSubcategory
+                    is SidebarMode.AllProducts -> mode.selectedSubtype ?: mode.selectedSubcategory
+                    is SidebarMode.AllServices -> mode.selectedSubtype ?: mode.selectedSubcategory
+                    is SidebarMode.AllPublicPlaces -> mode.selectedSubtype ?: mode.selectedSubcategory
                     else -> null
                 }
 
+                val isGovCategory = categoryId == "government" || categoryId == "Government & Public Services" ||
+                    (mode as? SidebarMode.AllServices)?.selectedCategory?.id == "government"
                 val refCenter = resolveRadiusCenter(filters)
-                val effDistanceKm = if (userExplicitDistance) filters.distanceKm else activeRadiusKm?.toDouble()
+                val effDistanceKm = if (isGovCategory) null else (if (userExplicitDistance) filters.distanceKm else activeRadiusKm?.toDouble())
 
                 val dtos = repository.getMapBusinesses(
                     productId = filters.productId ?: productId,
@@ -269,12 +301,12 @@ fun HomeMapScreen(
                     minPrice = filters.minPrice,
                     maxPrice = filters.maxPrice,
                     distanceKm = effDistanceKm,
-                    userLat = if (effDistanceKm != null || userLocation != null) refCenter.first else null,
-                    userLng = if (effDistanceKm != null || userLocation != null) refCenter.second else null,
+                    userLat = refCenter.first,
+                    userLng = refCenter.second,
                     region = filters.region,
                     district = filters.district,
                     neighbourhood = filters.neighbourhood,
-                    inStockOnly = if (listingType == "service") false else filters.inStockOnly,
+                    inStockOnly = if (listingType == "service" || listingType == "public") false else filters.inStockOnly,
                     verifiedOnly = filters.verifiedOnly,
                     promotionsOnly = filters.promotionsOnly,
                     minRating = filters.minRating,
@@ -283,28 +315,40 @@ fun HomeMapScreen(
                     listingType = listingType,
                     categoryId = categoryId,
                     freeOnly = if (listingType == "service") filters.freeOnly else false,
-                    shipsNationwide = filters.tumaMkoaniOnly.takeIf { it }
+                    shipsNationwide = filters.tumaMkoaniOnly.takeIf { it },
+                    page = page,
+                    size = 20,
+                    lat = refCenter.first,
+                    lng = refCenter.second,
+                    radiusKm = effDistanceKm
                 )
 
                 val mapped = dtos.map { it.toMapBusiness() }
-                rawBusinesses = mapped
-                val focusTargetId = pendingFocusId
-                pendingFocusId = null
-                if (focusTargetId != null) {
-                    val match = mapped.firstOrNull { it.id == focusTargetId } ?: mapped.firstOrNull()
-                    if (match != null) {
-                        selectedBusiness = match
-                        focusRequestTick++
+                currentPage = page
+                hasMorePages = dtos.size >= 20
+                if (append) {
+                    rawBusinesses = (rawBusinesses + mapped).distinctBy { it.id }
+                } else {
+                    rawBusinesses = mapped
+                    val focusTargetId = pendingFocusId
+                    pendingFocusId = null
+                    if (focusTargetId != null) {
+                        val match = mapped.firstOrNull { it.id == focusTargetId } ?: mapped.firstOrNull()
+                        if (match != null) {
+                            selectedBusiness = match
+                            focusRequestTick++
+                        } else {
+                            selectedBusiness = null
+                        }
                     } else {
                         selectedBusiness = null
                     }
-                } else {
-                    selectedBusiness = null
                 }
             } catch (e: Exception) {
-                error = MtanavStrings.failedToLoad(language)
+                if (!append) error = MtanavStrings.failedToLoad(language)
             } finally {
                 isLoading = false
+                isLoadingMore = false
             }
         }
     }
@@ -403,8 +447,8 @@ fun HomeMapScreen(
             onError = { userLocation = null }
         )
         try {
+            // Do NOT fetch categories/subcategories on startup; load roots strictly on demand.
             allProducts = repository.getAllProducts()
-            allServices = repository.getAllServices()
             loadBusinesses(SidebarMode.Explore, filterState)
         } catch (e: Exception) {
             error = MtanavStrings.failedToLoad(language)
@@ -430,12 +474,78 @@ fun HomeMapScreen(
         }
     }
 
+    // Lazy-load category roots on tab open and children on demand (backed by repository.childrenCache)
+    LaunchedEffect(sidebarMode) {
+        when (val m = sidebarMode) {
+            is SidebarMode.AllProducts -> {
+                if (productRoots.isEmpty()) {
+                    productRoots = repository.getCategoryRoots("PRODUCT").map { it.toBroadCategory() }
+                }
+                val majorId = m.selectedCategory?.dbId
+                level2Children = if (majorId != null) {
+                    repository.getCategoryChildren(majorId).map { it.toSubCategory() }
+                } else emptyList()
+                val typeId = m.selectedSubcategory?.toLongOrNull()
+                level3Children = if (typeId != null) {
+                    repository.getCategoryChildren(typeId).map { it.toSubCategory() }
+                } else emptyList()
+            }
+            is SidebarMode.AllServices -> {
+                if (serviceRoots.isEmpty()) {
+                    serviceRoots = repository.getCategoryRoots("SERVICE").map { it.toBroadCategory() }
+                }
+                val majorId = m.selectedCategory?.dbId
+                level2Children = if (majorId != null) {
+                    repository.getCategoryChildren(majorId).map { it.toSubCategory() }
+                } else emptyList()
+                val typeId = m.selectedSubcategory?.toLongOrNull()
+                level3Children = if (typeId != null) {
+                    repository.getCategoryChildren(typeId).map { it.toSubCategory() }
+                } else emptyList()
+            }
+            is SidebarMode.AllPublicPlaces -> {
+                if (publicRoots.isEmpty()) {
+                    publicRoots = repository.getCategoryRoots("PUBLIC").map { it.toBroadCategory() }
+                }
+                val majorId = m.selectedCategory?.dbId
+                level2Children = if (majorId != null) {
+                    repository.getCategoryChildren(majorId).map { it.toSubCategory() }
+                } else emptyList()
+                val typeId = m.selectedSubcategory?.toLongOrNull()
+                level3Children = if (typeId != null) {
+                    repository.getCategoryChildren(typeId).map { it.toSubCategory() }
+                } else emptyList()
+            }
+            else -> {
+                level2Children = emptyList()
+                level3Children = emptyList()
+            }
+        }
+    }
+
     LaunchedEffect(searchQuery) {
         val trimmed = searchQuery.trim()
         if (trimmed.length >= 2) {
             isMobileSuggestionsLoading = true
-            delay(260)
-            mobileSuggestions = repository.getSearchSuggestions(trimmed)
+            delay(300)
+            val combined = coroutineScope {
+                val catDeferred = async { repository.searchCategories(trimmed, limit = 15) }
+                val sugDeferred = async { repository.getSearchSuggestions(trimmed) }
+                val catItems = catDeferred.await().map { cat ->
+                    SearchSuggestionDto(
+                        id = cat.id,
+                        name = cat.label(language),
+                        type = "CATEGORY",
+                        businessName = "${cat.entityType ?: "PRODUCT"}:${cat.id}:${cat.level ?: 1}:${cat.parentId ?: ""}",
+                        availabilityStatus = "AVAILABLE",
+                        targetId = cat.id
+                    )
+                }
+                val rawSugs = sugDeferred.await()
+                val otherItems = rawSugs.filterNot { it.type.equals("CATEGORY", ignoreCase = true) }
+                if (catItems.isNotEmpty()) otherItems + catItems else rawSugs
+            }
+            mobileSuggestions = combined
             isMobileSuggestionsLoading = false
         } else {
             mobileSuggestions = emptyList()
@@ -450,16 +560,11 @@ fun HomeMapScreen(
         showMobileSuggestions = false
 
         val matchingProduct = allProducts.firstOrNull { it.name.equals(q, ignoreCase = true) }
-        val matchingService = allServices.firstOrNull { it.name.equals(q, ignoreCase = true) }
 
         val newMode = when {
             matchingProduct != null -> SidebarMode.ProductResults(
                 productId = matchingProduct.id,
                 productName = matchingProduct.name
-            )
-            matchingService != null -> SidebarMode.ServiceResults(
-                serviceId = matchingService.id,
-                serviceName = matchingService.name
             )
             else -> SidebarMode.QueryResults(query = q)
         }
@@ -503,14 +608,39 @@ fun HomeMapScreen(
             }
             "CATEGORY" -> {
                 val spec = suggestion.businessName ?: ""
-                val isSvc = spec.startsWith("SERVICE", ignoreCase = true)
-                val catId = spec.substringAfter(":", "").lowercase()
-                val cats = if (isSvc) MtanavTaxonomy.BroadServiceCategories else MtanavTaxonomy.BroadProductCategories
-                val matched = cats.firstOrNull { it.id.equals(catId, true) }
-                val newMode = if (isSvc) SidebarMode.AllServices(matched) else SidebarMode.AllProducts(matched)
-                sidebarMode = newMode
-                activateStreetRadiusIfNeeded()
-                loadBusinesses(newMode, filterState)
+                val parts = spec.split(":")
+                val entityType = parts.getOrNull(0)?.uppercase() ?: "PRODUCT"
+                val idOrSlug = parts.getOrNull(1) ?: ""
+                val level = parts.getOrNull(2)?.toIntOrNull() ?: 1
+                val parsedId = idOrSlug.toLongOrNull()
+
+                if (parsedId != null && level > 1) {
+                    val newMode = SidebarMode.QueryResults(query = suggestion.name)
+                    searchQuery = suggestion.name
+                    sidebarMode = newMode
+                    activateStreetRadiusIfNeeded()
+                    loadBusinesses(newMode, filterState)
+                } else {
+                    val slug = idOrSlug.lowercase()
+                    val pool = when (entityType) {
+                        "SERVICE" -> serviceRoots.ifEmpty { MtanavTaxonomy.BroadServiceCategories }
+                        "PUBLIC" -> publicRoots.ifEmpty { MtanavTaxonomy.BroadPublicCategories }
+                        else -> productRoots.ifEmpty { MtanavTaxonomy.BroadProductCategories }
+                    }
+                    val matched = pool.firstOrNull {
+                        (parsedId != null && it.dbId == parsedId) ||
+                            it.id.equals(slug, true) ||
+                            it.nameEn.equals(suggestion.name, true)
+                    }
+                    val newMode = when (entityType) {
+                        "SERVICE" -> SidebarMode.AllServices(matched)
+                        "PUBLIC" -> SidebarMode.AllPublicPlaces(matched)
+                        else -> SidebarMode.AllProducts(matched)
+                    }
+                    sidebarMode = newMode
+                    activateStreetRadiusIfNeeded()
+                    loadBusinesses(newMode, filterState)
+                }
             }
             else -> {
                 searchQuery = suggestion.name
@@ -525,6 +655,7 @@ fun HomeMapScreen(
             is SidebarMode.ServiceResults -> SidebarMode.AllServices()
             is SidebarMode.AllProducts -> SidebarMode.Explore
             is SidebarMode.AllServices -> SidebarMode.Explore
+            is SidebarMode.AllPublicPlaces -> SidebarMode.Explore
             is SidebarMode.QueryResults -> SidebarMode.Explore
             SidebarMode.Explore -> SidebarMode.Explore
         }
@@ -536,6 +667,7 @@ fun HomeMapScreen(
     val activeFilterTitle = when (val mode = sidebarMode) {
         is SidebarMode.AllProducts -> mode.selectedCategory?.label(language) ?: MtanavStrings.products(language)
         is SidebarMode.AllServices -> mode.selectedCategory?.label(language) ?: MtanavStrings.services(language)
+        is SidebarMode.AllPublicPlaces -> mode.selectedCategory?.label(language) ?: MtanavStrings.publicPlaces(language)
         is SidebarMode.ProductResults -> mode.productName
         is SidebarMode.ServiceResults -> mode.serviceName
         is SidebarMode.QueryResults -> mode.query
@@ -613,6 +745,7 @@ fun HomeMapScreen(
                         val resetMode = when (sidebarMode) {
                             is SidebarMode.AllProducts -> SidebarMode.AllProducts(null)
                             is SidebarMode.AllServices -> SidebarMode.AllServices(null)
+                            is SidebarMode.AllPublicPlaces -> SidebarMode.AllPublicPlaces(null)
                             is SidebarMode.QueryResults -> SidebarMode.Explore
                             else -> sidebarMode
                         }
@@ -642,6 +775,14 @@ fun HomeMapScreen(
                     activeRadiusKm = if (!userExplicitDistance) activeRadiusKm else null,
                     onExpandRadius = { km -> expandRadius(km) },
                     onRegionSelected = { reg -> selectRegion(reg) },
+                    productCategories = productRoots.ifEmpty { MtanavTaxonomy.BroadProductCategories },
+                    serviceCategories = serviceRoots.ifEmpty { MtanavTaxonomy.BroadServiceCategories },
+                    publicCategories = publicRoots.ifEmpty { MtanavTaxonomy.BroadPublicCategories },
+                    level2Children = level2Children,
+                    level3Children = level3Children,
+                    hasMorePages = hasMorePages,
+                    isLoadingMore = isLoadingMore,
+                    onLoadMore = { loadBusinesses(sidebarMode, filterState, page = currentPage + 1, append = true) },
                     modifier = Modifier.width(360.dp).fillMaxHeight()
                 )
 
@@ -778,15 +919,17 @@ fun HomeMapScreen(
             )
 
             val isServicesActive = sidebarMode is SidebarMode.AllServices
+            val isPublicActive = sidebarMode is SidebarMode.AllPublicPlaces
             val activeBroadCategory = when (val m = sidebarMode) {
                 is SidebarMode.AllProducts -> m.selectedCategory
                 is SidebarMode.AllServices -> m.selectedCategory
+                is SidebarMode.AllPublicPlaces -> m.selectedCategory
                 else -> null
             }
-            val activeCategories = if (isServicesActive) {
-                MtanavTaxonomy.BroadServiceCategories
-            } else {
-                MtanavTaxonomy.BroadProductCategories
+            val activeCategories = when {
+                isServicesActive -> serviceRoots.ifEmpty { MtanavTaxonomy.BroadServiceCategories }
+                isPublicActive -> publicRoots.ifEmpty { MtanavTaxonomy.BroadPublicCategories }
+                else -> productRoots.ifEmpty { MtanavTaxonomy.BroadProductCategories }
             }
             val activeFilterCount = filterState.activeFilterCount(isServicesFilterMode)
             val isFiltered = activeFilterCount > 0 || activeBroadCategory != null ||
@@ -1005,10 +1148,11 @@ fun HomeMapScreen(
                                         "CATEGORY" to MtanavStrings.groupCategories(language)
                                     )
                                     grouped.forEach { (typeKey, headerLabel) ->
+                                        val maxItems = if (typeKey == "CATEGORY") 15 else 4
                                         val groupItems = mobileSuggestions.filter {
                                             it.type.equals(typeKey, ignoreCase = true) ||
                                                 (typeKey == "BUSINESS" && it.type.equals("SHOP", ignoreCase = true))
-                                        }.take(4)
+                                        }.take(maxItems)
                                         if (groupItems.isNotEmpty()) {
                                             Text(
                                                 text = headerLabel.uppercase(),
@@ -1159,7 +1303,7 @@ fun HomeMapScreen(
                                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                                 modifier = Modifier.fillMaxWidth()
                             ) {
-                                // Segmented toggle: Products | Services (Bidhaa | Huduma)
+                                // Segmented toggle: Products | Services | Public
                                 Surface(
                                     shape = RoundedCornerShape(12.dp),
                                     color = SurfaceWhite.copy(alpha = 0.12f),
@@ -1170,10 +1314,15 @@ fun HomeMapScreen(
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
                                         listOf(
-                                            false to MtanavStrings.products(language),
-                                            true to MtanavStrings.services(language)
-                                        ).forEach { (isSrv, label) ->
-                                            val active = isServicesActive == isSrv
+                                            "product" to MtanavStrings.products(language),
+                                            "service" to MtanavStrings.services(language),
+                                            "public" to MtanavStrings.publicShort(language)
+                                        ).forEach { (tabKey, label) ->
+                                            val active = when (tabKey) {
+                                                "service" -> isServicesActive
+                                                "public" -> isPublicActive
+                                                else -> !isServicesActive && !isPublicActive
+                                            }
                                             Box(
                                                 contentAlignment = Alignment.Center,
                                                 modifier = Modifier
@@ -1182,8 +1331,16 @@ fun HomeMapScreen(
                                                     .clip(RoundedCornerShape(9.dp))
                                                     .background(if (active) BrandGold else Color.Transparent)
                                                     .clickable {
-                                                        val newMode = if (isSrv) SidebarMode.AllServices() else SidebarMode.AllProducts()
-                                                        val nextFilters = if (isSrv) filterState.copy(inStockOnly = false) else filterState.copy(freeOnly = false)
+                                                        val newMode = when (tabKey) {
+                                                            "service" -> SidebarMode.AllServices()
+                                                            "public" -> SidebarMode.AllPublicPlaces()
+                                                            else -> SidebarMode.AllProducts()
+                                                        }
+                                                        val nextFilters = when (tabKey) {
+                                                            "service" -> filterState.copy(inStockOnly = false)
+                                                            "public" -> filterState.copy(inStockOnly = false, freeOnly = false)
+                                                            else -> filterState.copy(freeOnly = false)
+                                                        }
                                                         filterState = nextFilters
                                                         sidebarMode = newMode
                                                         searchQuery = ""
@@ -1194,9 +1351,10 @@ fun HomeMapScreen(
                                             ) {
                                                 Text(
                                                     text = label,
-                                                    fontSize = 13.sp,
+                                                    fontSize = 12.sp,
                                                     fontWeight = FontWeight.ExtraBold,
-                                                    color = if (active) BrandGreenDark else SurfaceWhite
+                                                    color = if (active) BrandGreenDark else SurfaceWhite,
+                                                    maxLines = 1
                                                 )
                                             }
                                         }
@@ -1261,7 +1419,11 @@ fun HomeMapScreen(
                             language = language,
                             onCategoryClick = { cat ->
                                 val nextCat = if (activeBroadCategory?.id == cat.id) null else cat
-                                val newMode = if (cat.isService) SidebarMode.AllServices(nextCat, null) else SidebarMode.AllProducts(nextCat, null)
+                                val newMode = when {
+                                    cat.entityType.equals("PUBLIC", true) || isPublicActive -> SidebarMode.AllPublicPlaces(nextCat, null, null)
+                                    cat.isService -> SidebarMode.AllServices(nextCat, null, null)
+                                    else -> SidebarMode.AllProducts(nextCat, null, null)
+                                }
                                 sidebarMode = newMode
                                 searchQuery = ""
                                 activateStreetRadiusIfNeeded()
@@ -1275,25 +1437,54 @@ fun HomeMapScreen(
                             val selectedSub = when (val m = sidebarMode) {
                                 is SidebarMode.AllProducts -> m.selectedSubcategory
                                 is SidebarMode.AllServices -> m.selectedSubcategory
+                                is SidebarMode.AllPublicPlaces -> m.selectedSubcategory
                                 else -> null
                             }
-                            Spacer(modifier = Modifier.height(4.dp))
-                            SubCategoryPillsRow(
-                                category = selCat,
-                                selectedSubcategory = selectedSub,
-                                language = language,
-                                onSubcategorySelected = { subId ->
-                                    val newMode = if (selCat.isService) {
-                                        SidebarMode.AllServices(selCat, subId)
-                                    } else {
-                                        SidebarMode.AllProducts(selCat, subId)
-                                    }
-                                    sidebarMode = newMode
-                                    activateStreetRadiusIfNeeded()
-                                    loadBusinesses(newMode, filterState)
-                                },
-                                modifier = Modifier.padding(horizontal = 12.dp)
-                            )
+                            val selectedSt = when (val m = sidebarMode) {
+                                is SidebarMode.AllProducts -> m.selectedSubtype
+                                is SidebarMode.AllServices -> m.selectedSubtype
+                                is SidebarMode.AllPublicPlaces -> m.selectedSubtype
+                                else -> null
+                            }
+                            if (level2Children.isNotEmpty()) {
+                                Spacer(modifier = Modifier.height(4.dp))
+                                SubCategoryPillsRow(
+                                    category = selCat,
+                                    selectedSubcategory = selectedSub,
+                                    language = language,
+                                    items = level2Children,
+                                    onSubcategorySelected = { subId ->
+                                        val newMode = when {
+                                            selCat.entityType.equals("PUBLIC", true) || isPublicActive -> SidebarMode.AllPublicPlaces(selCat, subId, null)
+                                            selCat.isService -> SidebarMode.AllServices(selCat, subId, null)
+                                            else -> SidebarMode.AllProducts(selCat, subId, null)
+                                        }
+                                        sidebarMode = newMode
+                                        activateStreetRadiusIfNeeded()
+                                        loadBusinesses(newMode, filterState)
+                                    },
+                                    modifier = Modifier.padding(horizontal = 12.dp)
+                                )
+                            }
+                            if (selectedSub != null && level3Children.isNotEmpty()) {
+                                Spacer(modifier = Modifier.height(4.dp))
+                                SubTypePillsRow(
+                                    items = level3Children,
+                                    selectedSubtype = selectedSt,
+                                    language = language,
+                                    onSubtypeSelected = { stId ->
+                                        val newMode = when {
+                                            selCat.entityType.equals("PUBLIC", true) || isPublicActive -> SidebarMode.AllPublicPlaces(selCat, selectedSub, stId)
+                                            selCat.isService -> SidebarMode.AllServices(selCat, selectedSub, stId)
+                                            else -> SidebarMode.AllProducts(selCat, selectedSub, stId)
+                                        }
+                                        sidebarMode = newMode
+                                        activateStreetRadiusIfNeeded()
+                                        loadBusinesses(newMode, filterState)
+                                    },
+                                    modifier = Modifier.padding(horizontal = 12.dp)
+                                )
+                            }
                         }
 
                         Spacer(modifier = Modifier.height(6.dp))
@@ -1338,7 +1529,11 @@ fun HomeMapScreen(
                                     modifier = Modifier.clickable {
                                         filterState = FilterState()
                                         searchQuery = ""
-                                        val resetMode = if (isServicesActive) SidebarMode.AllServices(null) else SidebarMode.AllProducts(null)
+                                        val resetMode = when {
+                                            isServicesActive -> SidebarMode.AllServices(null)
+                                            isPublicActive -> SidebarMode.AllPublicPlaces(null)
+                                            else -> SidebarMode.AllProducts(null)
+                                        }
                                         sidebarMode = resetMode
                                         loadBusinesses(resetMode, FilterState())
                                     }
@@ -1492,6 +1687,28 @@ fun HomeMapScreen(
                                                 onViewShopClicked(biz.id, activeProductId, activeServiceId)
                                             }
                                         )
+                                    }
+                                    if (hasMorePages) {
+                                        item(key = "load-more-listings") {
+                                            OutlinedButton(
+                                                onClick = { loadBusinesses(sidebarMode, filterState, page = currentPage + 1, append = true) },
+                                                enabled = !isLoadingMore,
+                                                shape = RoundedCornerShape(10.dp),
+                                                border = BorderStroke(1.dp, BrandGold.copy(alpha = 0.7f)),
+                                                modifier = Modifier.fillMaxWidth().height(40.dp)
+                                            ) {
+                                                if (isLoadingMore) {
+                                                    CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = BrandGold)
+                                                } else {
+                                                    Text(
+                                                        text = MtanavStrings.loadMore(language),
+                                                        color = BrandGold,
+                                                        fontSize = 12.5.sp,
+                                                        fontWeight = FontWeight.Bold
+                                                    )
+                                                }
+                                            }
+                                        }
                                     }
                                 }
                             }

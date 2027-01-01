@@ -1086,9 +1086,10 @@ private fun filterActiveCategoriesInRegion(
             val bCats = b.categories.map { it.lowercase() }
             bCat == catId || catId in bCats ||
                 b.name.contains(catId, ignoreCase = true) ||
-                (b.description != null && b.description.contains(catId, ignoreCase = true))
+                (b.description != null && b.description.contains(catId, ignoreCase = true)) ||
+                (b.matchingProduct != null && b.matchingProduct.contains(catId, ignoreCase = true)) ||
+                (b.matchingService != null && b.matchingService.contains(catId, ignoreCase = true))
         }
     }
     return if (activeList.isNotEmpty()) activeList else categories
-}
 }

@@ -82,7 +82,8 @@ data class BusinessMapDto(
     val category: String? = null,
     val categories: List<String> = emptyList(),
     val verified: Boolean = false,
-    val verificationStatus: String = "UNVERIFIED"
+    val verificationStatus: String = "UNVERIFIED",
+    val description: String? = null
 )
 
 @Serializable

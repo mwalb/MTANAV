@@ -108,7 +108,8 @@ data class MapBusiness(
     val whatsapp: String? = null,
     val verified: Boolean = false,
     val verificationStatus: String = "UNVERIFIED",
-    val shipsNationwide: Boolean = false
+    val shipsNationwide: Boolean = false,
+    val description: String? = null
 )
 
 fun MapBusiness.hasValidCoordinates(): Boolean {
@@ -127,6 +128,7 @@ fun BusinessMapDto.toMapBusiness(): MapBusiness {
     return MapBusiness(
         id = id,
         name = name,
+        description = description,
         latitude = latitude,
         longitude = longitude,
         rating = rating,

@@ -30,6 +30,7 @@ import tz.mtanav.model.AppLanguage
 import tz.mtanav.model.MtanavLocale
 import tz.mtanav.model.MtanavStrings
 import tz.mtanav.model.OtpRequestResponse
+import tz.mtanav.model.TanzaniaRegions
 import tz.mtanav.theme.*
 import tz.mtanav.ui.components.*
 import tz.mtanav.ui.map.LocationNavigator
@@ -68,6 +69,7 @@ fun RegisterScreen(
         role: String,
         shopName: String?,
         areaStreet: String?,
+        regionCity: String?,
         latitude: Double?,
         longitude: Double?
     ) -> Unit,
@@ -76,9 +78,10 @@ fun RegisterScreen(
         role: String,
         shopName: String?,
         areaStreet: String?,
+        regionCity: String?,
         latitude: Double?,
         longitude: Double?
-    ) -> Unit = { _, _, _, _, _, _ -> },
+    ) -> Unit = { _, _, _, _, _, _, _ -> },
     initialRole: String = "CUSTOMER",
     modifier: Modifier = Modifier
 ) {
@@ -101,6 +104,7 @@ fun RegisterScreen(
     var fullName by remember { mutableStateOf("") }
     var phoneDigits by remember { mutableStateOf("") }
     var shopName by remember { mutableStateOf("") }
+    var selectedRegion by remember { mutableStateOf("Dar es Salaam") }
     var areaStreet by remember { mutableStateOf("") }
     var capturedLatitude by remember { mutableStateOf<Double?>(null) }
     var capturedLongitude by remember { mutableStateOf<Double?>(null) }
@@ -198,6 +202,7 @@ fun RegisterScreen(
                     backendRole,
                     bizShopName?.trim()?.ifBlank { null },
                     bizAreaStreet?.trim()?.ifBlank { null },
+                    if (role == RegisterRole.BUSINESS_OWNER) selectedRegion else null,
                     if (role == RegisterRole.BUSINESS_OWNER) capturedLatitude else null,
                     if (role == RegisterRole.BUSINESS_OWNER) capturedLongitude else null
                 )
@@ -261,12 +266,15 @@ fun RegisterScreen(
                 capturedLongitude = lng
                 locationNavigator.reverseGeocode(lat, lng) { resolvedArea, resolvedCity ->
                     isLocatingGps = false
+                    if (!resolvedCity.isNullOrBlank()) {
+                        selectedRegion = TanzaniaRegions.normalizeRegionName(resolvedCity, selectedRegion)
+                    }
                     if (!resolvedArea.isNullOrBlank()) {
                         areaStreet = resolvedArea
                     } else if (!resolvedCity.isNullOrBlank() && areaStreet.isBlank()) {
                         areaStreet = resolvedCity
                     } else if (areaStreet.isBlank()) {
-                        areaStreet = "Dar es Salaam"
+                        areaStreet = selectedRegion
                     }
                     errorMessage = null
                 }
@@ -300,6 +308,7 @@ fun RegisterScreen(
                     backendRole,
                     if (selectedRole == RegisterRole.BUSINESS_OWNER) shopName.trim().ifBlank { null } else null,
                     if (selectedRole == RegisterRole.BUSINESS_OWNER) areaStreet.trim().ifBlank { null } else null,
+                    if (selectedRole == RegisterRole.BUSINESS_OWNER) selectedRegion else null,
                     if (selectedRole == RegisterRole.BUSINESS_OWNER) capturedLatitude else null,
                     if (selectedRole == RegisterRole.BUSINESS_OWNER) capturedLongitude else null
                 )
@@ -393,7 +402,7 @@ fun RegisterScreen(
                         letterSpacing = 0.3.sp
                     )
                     Text(
-                        text = "MTANAV • ${MtanavStrings.tagline(language)}",
+                        text = "CAMPNAV • ${MtanavStrings.tagline(language)}",
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Bold,
                         color = HighlightGold
@@ -660,6 +669,18 @@ fun RegisterScreen(
 
                             Spacer(modifier = Modifier.height(12.dp))
 
+                            TanzaniaRegionFormDropdown(
+                                selectedRegion = selectedRegion,
+                                onRegionSelected = {
+                                    selectedRegion = it
+                                    errorMessage = null
+                                },
+                                language = language,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+
+                            Spacer(modifier = Modifier.height(12.dp))
+
                             Column(modifier = Modifier.fillMaxWidth()) {
                                 Row(
                                     modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp),
@@ -784,7 +805,7 @@ fun RegisterScreen(
                                         errorMessage = if (language == AppLanguage.SW) {
                                             "Tafadhali ingiza mtaa au eneo la duka lako."
                                         } else {
-                                            "Please enter your street or area in Dar es Salaam."
+                                            "Please enter your shop street or area."
                                         }
                                         return@AuthPrimaryButton
                                     }

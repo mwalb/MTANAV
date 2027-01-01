@@ -46,7 +46,7 @@ public class OtpDeliveryService {
                                 "code", code,
                                 "purpose", purpose,
                                 "channel", effectiveChannel,
-                                "message", "Your MTANAV verification code is: " + code
+                                "message", "Your CAMPNAV verification code is: " + code
                         ))
                         .retrieve()
                         .toBodilessEntity();

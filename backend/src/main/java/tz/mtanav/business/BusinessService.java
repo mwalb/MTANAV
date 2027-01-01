@@ -175,6 +175,36 @@ public class BusinessService {
             String type,
             String category,
             String subcategory) {
+        return getMapBusinesses(productId, serviceId, query, minPrice, maxPrice, minRating, maxDistanceKm, userLat, userLng,
+                region, district, area, verifiedOnly, inStockOnly, freeOnly, hasPromotions, availableNow, sort,
+                keywords, type, category, subcategory, null);
+    }
+
+    @Transactional(readOnly = true)
+    public List<BusinessMapDto> getMapBusinesses(
+            Long productId,
+            Long serviceId,
+            String query,
+            BigDecimal minPrice,
+            BigDecimal maxPrice,
+            Double minRating,
+            Double maxDistanceKm,
+            Double userLat,
+            Double userLng,
+            String region,
+            String district,
+            String area,
+            Boolean verifiedOnly,
+            Boolean inStockOnly,
+            Boolean freeOnly,
+            Boolean hasPromotions,
+            Boolean availableNow,
+            String sort,
+            List<String> keywords,
+            String type,
+            String category,
+            String subcategory,
+            Boolean shipsNationwide) {
 
         String requestedType = normalizeRequestedType(type);
         String requestedCategory = category != null && !category.trim().isEmpty()
@@ -346,11 +376,28 @@ public class BusinessService {
                     return false;
                 }
             }
-            if (region != null && !region.trim().isEmpty() && !region.equalsIgnoreCase("All Regions")) {
+            if (Boolean.TRUE.equals(shipsNationwide) && !dto.isShipsNationwide()) {
+                return false;
+            }
+            if (region != null && !region.trim().isEmpty()
+                    && !region.equalsIgnoreCase("All Regions")
+                    && !region.equalsIgnoreCase("All Tanzania")) {
                 String reqRegion = region.trim().toLowerCase();
-                String bRegion = dto.getCity() != null ? dto.getCity().toLowerCase() : "";
+                String bCity = dto.getCity() != null ? dto.getCity().toLowerCase() : "";
+                String bRegion = dto.getRegion() != null ? dto.getRegion().toLowerCase() : "";
                 String bAddress = dto.getAddress() != null ? dto.getAddress().toLowerCase() : "";
-                if (!bRegion.contains(reqRegion) && !bAddress.contains(reqRegion)) {
+                String combined = bCity + " " + bRegion + " " + bAddress;
+                boolean matchesRegion = combined.contains(reqRegion);
+                if (!matchesRegion && reqRegion.contains("/")) {
+                    for (String part : reqRegion.split("/")) {
+                        String trimmedPart = part.trim();
+                        if (!trimmedPart.isEmpty() && combined.contains(trimmedPart)) {
+                            matchesRegion = true;
+                            break;
+                        }
+                    }
+                }
+                if (!matchesRegion) {
                     return false;
                 }
             }
@@ -358,7 +405,8 @@ public class BusinessService {
                 String reqDistrict = district.trim().toLowerCase();
                 String bAddress = dto.getAddress() != null ? dto.getAddress().toLowerCase() : "";
                 String bCity = dto.getCity() != null ? dto.getCity().toLowerCase() : "";
-                if (!bAddress.contains(reqDistrict) && !bCity.contains(reqDistrict)) {
+                String bRegion = dto.getRegion() != null ? dto.getRegion().toLowerCase() : "";
+                if (!bAddress.contains(reqDistrict) && !bCity.contains(reqDistrict) && !bRegion.contains(reqDistrict)) {
                     return false;
                 }
             }
@@ -523,6 +571,7 @@ public class BusinessService {
                 .verificationStatus(VerificationStatus.UNVERIFIED)
                 .supportsDelivery(request.isSupportsDelivery())
                 .supportsPickup(request.isSupportsPickup())
+                .shipsNationwide(Boolean.TRUE.equals(request.getShipsNationwide()))
                 .latitude(request.getLatitude() != null ? request.getLatitude() : -6.8182)
                 .longitude(request.getLongitude() != null ? request.getLongitude() : 39.2778)
                 .address(request.getAddress())
@@ -754,6 +803,7 @@ public class BusinessService {
                 .longitude(b.getLongitude())
                 .address(b.getAddress())
                 .city(b.getCity())
+                .region(b.getRegion())
                 .buildingName(b.getBuildingName())
                 .shopNumber(b.getShopNumber())
                 .rating(b.getRating())
@@ -763,6 +813,7 @@ public class BusinessService {
                 .startingPrice(startingPrice)
                 .supportsDelivery(b.isSupportsDelivery())
                 .supportsPickup(b.isSupportsPickup())
+                .shipsNationwide(b.isShipsNationwide())
                 .phone(b.getPhone())
                 .type(businessType)
                 .category(primaryCategory)
@@ -936,6 +987,7 @@ public class BusinessService {
                 .verificationSubmittedAt(b.getVerificationSubmittedAt())
                 .supportsDelivery(b.isSupportsDelivery())
                 .supportsPickup(b.isSupportsPickup())
+                .shipsNationwide(b.isShipsNationwide())
                 .latitude(b.getLatitude())
                 .longitude(b.getLongitude())
                 .address(b.getAddress())
@@ -996,12 +1048,18 @@ public class BusinessService {
         if (request.getCity() != null && !request.getCity().isBlank()) {
             business.setCity(request.getCity());
         }
+        if (request.getRegion() != null && !request.getRegion().isBlank()) {
+            business.setRegion(request.getRegion());
+        }
         if (request.getLogoUrl() != null && !request.getLogoUrl().isBlank()) {
             business.setLogoUrl(request.getLogoUrl());
         }
         business.setWebsiteUrl(request.getWebsiteUrl());
         business.setSupportsDelivery(request.isSupportsDelivery());
         business.setSupportsPickup(request.isSupportsPickup());
+        if (request.getShipsNationwide() != null) {
+            business.setShipsNationwide(request.getShipsNationwide());
+        }
 
         Business saved = businessRepository.save(business);
         return mapToBusinessDto(saved);

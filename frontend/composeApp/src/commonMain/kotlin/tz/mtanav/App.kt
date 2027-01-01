@@ -451,7 +451,7 @@ fun App(locationNavigator: LocationNavigator) {
                                 longitude = longitude
                             )
                         },
-                        onVerifyOtpRegister = { phoneE164, code, fullName, role, shopName, areaStreet, latitude, longitude ->
+                        onVerifyOtpRegister = { phoneE164, code, fullName, role, shopName, areaStreet, regionCity, latitude, longitude ->
                             repository.verifyOtpRegister(
                                 phoneNumber = phoneE164,
                                 code = code,
@@ -459,12 +459,13 @@ fun App(locationNavigator: LocationNavigator) {
                                 role = role,
                                 shopName = shopName,
                                 areaStreet = areaStreet,
+                                city = regionCity,
                                 latitude = latitude,
                                 longitude = longitude
                             )
                             Unit
                         },
-                        onGoogleSignIn = { cred, role, shopName, areaStreet, latitude, longitude ->
+                        onGoogleSignIn = { cred, role, shopName, areaStreet, regionCity, latitude, longitude ->
                             repository.authenticateWithGoogle(
                                 idToken = cred.idToken,
                                 accessToken = cred.accessToken,
@@ -474,6 +475,7 @@ fun App(locationNavigator: LocationNavigator) {
                                 role = role,
                                 shopName = shopName,
                                 areaStreet = areaStreet,
+                                city = regionCity,
                                 latitude = latitude,
                                 longitude = longitude
                             )

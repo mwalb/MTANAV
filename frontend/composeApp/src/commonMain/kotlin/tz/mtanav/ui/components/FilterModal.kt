@@ -26,6 +26,7 @@ import tz.mtanav.model.AppLanguage
 import tz.mtanav.model.FilterState
 import tz.mtanav.model.MtanavStrings
 import tz.mtanav.model.SortOption
+import tz.mtanav.model.TanzaniaRegions
 import tz.mtanav.theme.SurfaceWhite
 import tz.mtanav.theme.TextSecondary
 
@@ -114,10 +115,7 @@ fun FilterModal(
                         ) {
                             // Region Dropdown
                             var regionExpanded by remember { mutableStateOf(false) }
-                            val regions = listOf(
-                                "All Regions", "Dar es Salaam", "Arusha", "Mwanza",
-                                "Dodoma", "Zanzibar", "Kilimanjaro", "Tanga", "Morogoro", "Mbeya"
-                            )
+                            val regions = listOf("All Tanzania") + TanzaniaRegions.regionNames
                             Box(modifier = Modifier.weight(1f)) {
                                 Surface(
                                     shape = RoundedCornerShape(8.dp),
@@ -126,7 +124,7 @@ fun FilterModal(
                                     modifier = Modifier.fillMaxWidth().clickable { regionExpanded = true }
                                 ) {
                                     Text(
-                                        text = draft.region ?: MtanavStrings.region(language),
+                                        text = draft.region ?: MtanavStrings.allTanzania(language),
                                         fontSize = 12.sp,
                                         fontWeight = FontWeight.Bold,
                                         color = SurfaceWhite,
@@ -141,10 +139,13 @@ fun FilterModal(
                                 ) {
                                     regions.forEach { r ->
                                         DropdownMenuItem(
-                                            text = { Text(if (r == "All Regions") MtanavStrings.allRegions(language) else r, fontSize = 12.sp) },
+                                            text = { Text(if (r == "All Tanzania") MtanavStrings.allTanzania(language) else r, fontSize = 12.sp) },
                                             onClick = {
                                                 regionExpanded = false
-                                                draft = draft.copy(region = if (r == "All Regions") null else r)
+                                                val nextReg = if (r == "All Tanzania") null else r
+                                                val validDistricts = TanzaniaRegions.districtsFor(nextReg)
+                                                val nextDist = draft.district?.takeIf { it in validDistricts }
+                                                draft = draft.copy(region = nextReg, district = nextDist)
                                             }
                                         )
                                     }
@@ -153,7 +154,9 @@ fun FilterModal(
 
                             // District Dropdown
                             var districtExpanded by remember { mutableStateOf(false) }
-                            val districts = listOf("All Districts", "Ilala", "Kinondoni", "Temeke", "Ubungo", "Kigamboni")
+                            val districts = remember(draft.region) {
+                                listOf("All Districts") + TanzaniaRegions.districtsFor(draft.region)
+                            }
                             Box(modifier = Modifier.weight(1f)) {
                                 Surface(
                                     shape = RoundedCornerShape(8.dp),
@@ -385,6 +388,11 @@ fun FilterModal(
                             checked = draft.promotionsOnly,
                             label = MtanavStrings.promotionsOnly(language),
                             onCheckedChange = { draft = draft.copy(promotionsOnly = it) }
+                        )
+                        FilterCheckboxRow(
+                            checked = draft.tumaMkoaniOnly,
+                            label = MtanavStrings.shipsNationwideFilter(language),
+                            onCheckedChange = { draft = draft.copy(tumaMkoaniOnly = it) }
                         )
 
                         Text(

@@ -124,15 +124,15 @@ fun ProductDetailsScreen(
         val variantLabel = if (selectedVariant.name.isNotBlank()) " (${selectedVariant.name})" else ""
         if (language == AppLanguage.SW) {
             if (product.isNegotiable) {
-                "Habari, nimeona ${product.productName}$variantLabel kutoka $resolvedShopName kwenye MTANAV (Bei: ${FormattingUtils.formatTsh(totalAmount)}). Je, bado ipo? Naweza kutoa ofa?"
+                "Habari, nimeona ${product.productName}$variantLabel kutoka $resolvedShopName kwenye CAMPNAV (Bei: ${FormattingUtils.formatTsh(totalAmount)}). Je, bado ipo? Naweza kutoa ofa?"
             } else {
-                "Habari, nimeona $quantity x ${product.productName}$variantLabel kutoka $resolvedShopName kwenye MTANAV (Jumla: ${FormattingUtils.formatTsh(totalAmount)}). Je, bado ipo?"
+                "Habari, nimeona $quantity x ${product.productName}$variantLabel kutoka $resolvedShopName kwenye CAMPNAV (Jumla: ${FormattingUtils.formatTsh(totalAmount)}). Je, bado ipo?"
             }
         } else {
             if (product.isNegotiable) {
-                "Hello $resolvedShopName, I saw ${product.productName}$variantLabel on MTANAV (Listed: ${FormattingUtils.formatTsh(totalAmount)}). Is it still available? I would like to make an offer."
+                "Hello $resolvedShopName, I saw ${product.productName}$variantLabel on CAMPNAV (Listed: ${FormattingUtils.formatTsh(totalAmount)}). Is it still available? I would like to make an offer."
             } else {
-                "Hello $resolvedShopName, I saw $quantity x ${product.productName}$variantLabel on MTANAV (Total: ${FormattingUtils.formatTsh(totalAmount)}). Is it still available?"
+                "Hello $resolvedShopName, I saw $quantity x ${product.productName}$variantLabel on CAMPNAV (Total: ${FormattingUtils.formatTsh(totalAmount)}). Is it still available?"
             }
         }
     }

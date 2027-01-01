@@ -23,8 +23,10 @@
             whatsapp: 'WhatsApp', call: 'Call', viewShop: 'VIEW SHOP', navigate: 'Navigate',
             fLocation: 'Location & Distance', useMyLocation: 'Use My Current Location', locating: 'Locating...',
             locAcquired: 'Location found', locDenied: 'Location permission denied. Showing area names only.', locUnsupported: 'Location is not supported by this browser.',
-            region: 'Region', allRegions: 'All Regions', district: 'District', allDistricts: 'All Districts',
+            region: 'Region', allRegions: 'All Regions', allTanzania: 'All Tanzania', district: 'District', allDistricts: 'All Districts',
             area: 'Neighbourhood / Area', distance: 'Distance', anyDistance: 'Any distance',
+            withinKm: 'Within {km} km', showAllInRegion: 'Show All in Region',
+            tumaMkoaniBadge: 'Tuma Mkoani', tumaMkoaniFilter: 'Tuma Mkoani (Ships Nationwide)',
             fPrice: 'Price (TZS) & Sort', minPrice: 'Min', maxPrice: 'Max', sort: 'Sort', sortDefault: 'Default',
             sortNearest: 'Nearest first', sortLow: 'Lowest price first', sortHigh: 'Highest price first', sortRated: 'Highest rated first',
             fMore: 'More options', inStock: 'Available in stock only', freeOnly: 'Free services only',
@@ -33,8 +35,8 @@
             legendProducts: 'Product Shops', legendServices: 'Service Providers', legendYou: 'You', youAreHere: 'You are here',
             servicesNearbyOne: '1 service nearby — zoom out',
             servicesNearbyMany: '{n} services nearby — zoom out',
-            msgWithItem: 'Hello, I saw "{item}" from {shop} on MTANAV. Is it still available?',
-            msgNoItem: 'Hello, I saw {shop} on MTANAV. Is it still available?'
+            msgWithItem: 'Hello, I saw "{item}" from {shop} on CAMPNAV. Is it still available?',
+            msgNoItem: 'Hello, I saw {shop} on CAMPNAV. Is it still available?'
         },
         sw: {
             products: 'Bidhaa', services: 'Huduma', promotions: 'Ofa & Punguzo', jobs: 'Kazi', earn: 'Pata Kipato',
@@ -51,8 +53,10 @@
             whatsapp: 'WhatsApp', call: 'Piga simu', viewShop: 'ANGALIA DUKA', navigate: 'Nenda',
             fLocation: 'Eneo & Umbali', useMyLocation: 'Tumia Eneo Nilipo', locating: 'Inatafuta eneo...',
             locAcquired: 'Eneo limepatikana', locDenied: 'Ruhusa ya eneo imekataliwa. Tunaonyesha mtaa pekee.', locUnsupported: 'Kivinjari hiki hakisaidii eneo.',
-            region: 'Mkoa', allRegions: 'Mikoa yote', district: 'Wilaya', allDistricts: 'Wilaya zote',
+            region: 'Mkoa', allRegions: 'Mikoa yote', allTanzania: 'Tanzania Nzima', district: 'Wilaya', allDistricts: 'Wilaya zote',
             area: 'Mtaa / Eneo', distance: 'Umbali', anyDistance: 'Umbali wowote',
+            withinKm: 'Ndani ya km {km}', showAllInRegion: 'Onyesha Zote Mkoani',
+            tumaMkoaniBadge: 'Tuma Mkoani', tumaMkoaniFilter: 'Tuma Mkoani (Usafirishaji Mikoani)',
             fPrice: 'Bei (TZS) & Mpangilio', minPrice: 'Chini', maxPrice: 'Juu', sort: 'Panga', sortDefault: 'Kawaida',
             sortNearest: 'Karibu kwanza', sortLow: 'Bei ya chini kwanza', sortHigh: 'Bei ya juu kwanza', sortRated: 'Zenye nyota nyingi kwanza',
             fMore: 'Zaidi', inStock: 'Zilizopo dukani pekee', freeOnly: 'Huduma za bure pekee',
@@ -61,8 +65,8 @@
             legendProducts: 'Maduka ya Bidhaa', legendServices: 'Watoa Huduma', legendYou: 'Upo hapa', youAreHere: 'Upo hapa',
             servicesNearbyOne: 'Huduma 1 karibu — panua ramani',
             servicesNearbyMany: 'Huduma {n} karibu — panua ramani',
-            msgWithItem: 'Habari, nimeona {item} ({shop}) kwenye MTANAV. Je, bado ipo?',
-            msgNoItem: 'Habari, nimeona {shop} kwenye MTANAV. Je, bado ipo?'
+            msgWithItem: 'Habari, nimeona {item} ({shop}) kwenye CAMPNAV. Je, bado ipo?',
+            msgNoItem: 'Habari, nimeona {shop} kwenye CAMPNAV. Je, bado ipo?'
         }
     };
 
@@ -166,15 +170,60 @@
         delivery: true, homelaundry: true, printing: true, fundi: true, education: true
     };
 
+    var TZ_REGIONS = {
+        'Dar es Salaam': { lat: -6.8182, lng: 39.2778, zoom: 12, districts: ['Ilala', 'Kinondoni', 'Temeke', 'Ubungo', 'Kigamboni'] },
+        'Arusha': { lat: -3.3869, lng: 36.6830, zoom: 12, districts: ['Arusha City', 'Arusha DC', 'Meru', 'Monduli', 'Karatu', 'Longido', 'Ngorongoro'] },
+        'Mwanza': { lat: -2.5164, lng: 32.9175, zoom: 12, districts: ['Nyamagana', 'Ilemela', 'Magu', 'Misungwi', 'Sengerema', 'Ukerewe', 'Kwimba'] },
+        'Dodoma': { lat: -6.1630, lng: 35.7516, zoom: 12, districts: ['Dodoma City', 'Chamwino', 'Kondoa', 'Kongwa', 'Mpwapwa', 'Bahi', 'Chemba'] },
+        'Mbeya': { lat: -8.9094, lng: 33.4608, zoom: 12, districts: ['Mbeya City', 'Mbeya DC', 'Rungwe', 'Kyela', 'Mbarali', 'Chunya'] },
+        'Morogoro': { lat: -6.8278, lng: 37.6591, zoom: 12, districts: ['Morogoro Municipal', 'Kilosa', 'Kilombero', 'Mvomero', 'Ulanga', 'Gairo'] },
+        'Tanga': { lat: -5.0689, lng: 39.0988, zoom: 12, districts: ['Tanga City', 'Muheza', 'Korogwe', 'Lushoto', 'Handeni', 'Pangani'] },
+        'Zanzibar': { lat: -6.1659, lng: 39.2026, zoom: 11, districts: ['Mjini Magharibi', 'Stone Town', 'Kaskazini Unguja', 'Kusini Unguja', 'Pemba'] },
+        'Kilimanjaro': { lat: -3.3398, lng: 37.3407, zoom: 12, districts: ['Moshi Municipal', 'Moshi DC', 'Hai', 'Siha', 'Rombo', 'Mwanga', 'Same'] },
+        'Iringa': { lat: -7.7700, lng: 35.6900, zoom: 12, districts: ['Iringa Municipal', 'Iringa DC', 'Kilolo', 'Mufindi', 'Mafinga'] },
+        'Tabora': { lat: -5.0162, lng: 32.8266, zoom: 12, districts: ['Tabora Municipal', 'Nzega', 'Igunga', 'Uyui', 'Urambo', 'Sikonge'] },
+        'Kahama/Shinyanga': { lat: -3.8375, lng: 32.6000, zoom: 11, districts: ['Kahama Municipal', 'Shinyanga Municipal', 'Shinyanga DC', 'Kishapu', 'Msalala', 'Ushetu'] },
+        'Mtwara': { lat: -10.2736, lng: 40.1828, zoom: 12, districts: ['Mtwara Municipal', 'Masasi', 'Newala', 'Tandahimba', 'Nanyumbu'] },
+        'Kigoma': { lat: -4.8769, lng: 29.6267, zoom: 12, districts: ['Kigoma-Ujiji', 'Kasulu', 'Kibondo', 'Kakonko', 'Uvinza', 'Buhigwe'] }
+    };
+    var ALL_TZ_CENTER = { lat: -6.3690, lng: 34.8888, zoom: 6 };
+    var DEFAULT_FALLBACK_CENTER = { lat: -6.8182, lng: 39.2778 };
+
+    function findRegionMeta(name) {
+        if (!name) return null;
+        if (TZ_REGIONS[name]) return TZ_REGIONS[name];
+        var lower = String(name).trim().toLowerCase();
+        var keys = Object.keys(TZ_REGIONS);
+        for (var i = 0; i < keys.length; i++) {
+            if (keys[i].toLowerCase() === lower) return TZ_REGIONS[keys[i]];
+        }
+        return null;
+    }
+
+    function matchesRegion(regionFilter, b) {
+        if (!regionFilter) return true;
+        var reg = String(regionFilter).trim().toLowerCase();
+        if (!reg || reg === 'all regions' || reg === 'all tanzania') return true;
+        var hay = [b.city || '', b.region || '', b.address || ''].join(' ').toLowerCase();
+        if (hay.indexOf(reg) !== -1) return true;
+        if (reg.indexOf('/') !== -1) {
+            return reg.split('/').some(function (part) {
+                var p = part.trim();
+                return p && hay.indexOf(p) !== -1;
+            });
+        }
+        return false;
+    }
+
     var KNOWN_META = {
-        1: { type: 'product', category: 'home', categories: ['home', 'food'], phone: '+255711000001' },
-        2: { type: 'product', category: 'electronics', categories: ['electronics', 'phones'], phone: '+255711000002' },
-        3: { type: 'product', category: 'hardware', categories: ['hardware', 'home', 'furniture'], phone: '+255711000003' },
-        4: { type: 'service', category: 'garage', categories: ['garage'], phone: '+255711000004' },
-        5: { type: 'both', category: 'printing', categories: ['printing', 'repair', 'salon', 'electronics', 'phones'], phone: '+255711000005' },
-        6: { type: 'product', category: 'fashion', categories: ['fashion'], phone: '+255711000006' },
-        7: { type: 'service', category: 'salon', categories: ['salon'], phone: '+255711000007' },
-        8: { type: 'service', category: 'financial', categories: ['financial'], phone: '+255711000008' }
+        1: { type: 'product', category: 'home', categories: ['home', 'food'], phone: '+255711000001', shipsNationwide: true },
+        2: { type: 'product', category: 'electronics', categories: ['electronics', 'phones'], phone: '+255711000002', shipsNationwide: true },
+        3: { type: 'product', category: 'hardware', categories: ['hardware', 'home', 'furniture'], phone: '+255711000003', shipsNationwide: true },
+        4: { type: 'service', category: 'garage', categories: ['garage'], phone: '+255711000004', shipsNationwide: false },
+        5: { type: 'both', category: 'printing', categories: ['printing', 'repair', 'salon', 'electronics', 'phones'], phone: '+255711000005', shipsNationwide: false },
+        6: { type: 'product', category: 'fashion', categories: ['fashion'], phone: '+255711000006', shipsNationwide: false },
+        7: { type: 'service', category: 'salon', categories: ['salon'], phone: '+255711000007', shipsNationwide: false },
+        8: { type: 'service', category: 'financial', categories: ['financial'], phone: '+255711000008', shipsNationwide: true }
     };
 
     var SERVICE_TERMS = [
@@ -189,19 +238,25 @@
     ];
 
     var FALLBACK_BUSINESSES = [
-        { id: 1, type: 'product', category: 'home', categories: ['home', 'food'], verified: true, verificationStatus: 'VERIFIED', name: 'Demo Household Shop (Kariakoo)', latitude: -6.8182, longitude: 39.2778, address: 'Swahili Street / Aggrey, Kariakoo', city: 'Dar es Salaam', rating: 4.8, reviewCount: 42, matchingItemName: 'Spoon & Rice', startingPrice: 2800, phone: '+255711000001', tags: ['household', 'kitchen', 'spoon', 'pan', 'pot', 'rice', 'food', 'mchele', 'kijiko'] },
-        { id: 2, type: 'product', category: 'electronics', categories: ['electronics', 'phones'], verified: true, verificationStatus: 'VERIFIED', name: 'Demo Electronics Store (Mlimani)', latitude: -6.7725, longitude: 39.2215, address: 'Mlimani City Mall, Sinza', city: 'Dar es Salaam', rating: 4.6, reviewCount: 28, matchingItemName: 'Phones & Chargers', startingPrice: 25000, phone: '+255711000002', tags: ['electronics', 'phone', 'charger', 'laptop', 'simu', 'chaja'] },
-        { id: 3, type: 'product', category: 'hardware', categories: ['hardware', 'home', 'furniture'], verified: true, verificationStatus: 'VERIFIED', name: 'Demo Kitchen & Hardware (Sinza)', latitude: -6.7845, longitude: 39.2280, address: 'Sinza Mori', city: 'Dar es Salaam', rating: 4.5, reviewCount: 19, matchingItemName: 'Hardware & Furniture', startingPrice: 18000, phone: '+255711000003', tags: ['hardware', 'kitchen', 'spoon', 'furniture', 'samani', 'cement'] },
-        { id: 4, type: 'service', category: 'garage', categories: ['garage'], verified: true, verificationStatus: 'VERIFIED', name: 'Demo Auto Garage & Car Wash (Mikocheni)', latitude: -6.7580, longitude: 39.2450, address: 'Mikocheni B', city: 'Dar es Salaam', rating: 4.7, reviewCount: 35, matchingItemName: 'Garage & Car Wash', startingPrice: 15000, phone: '+255711000004', tags: ['garage', 'gereji', 'mechanic', 'car wash', 'tairi'] },
-        { id: 5, type: 'both', category: 'printing', categories: ['printing', 'repair', 'electronics', 'phones'], verified: true, verificationStatus: 'VERIFIED', name: 'Demo Printing & Tech Hub (Posta)', latitude: -6.8150, longitude: 39.2880, address: 'Posta Mpya, Samora Avenue', city: 'Dar es Salaam', rating: 4.4, reviewCount: 15, matchingItemName: 'Printing & Phone Repair', startingPrice: 35000, phone: '+255711000005', tags: ['printing', 'phone repair', 'fundi simu', 'charger', 'design'] },
-        { id: 6, type: 'product', category: 'fashion', categories: ['fashion'], verified: false, verificationStatus: 'UNVERIFIED', name: 'Msimbazi Footwear & Fashion', latitude: -6.8190, longitude: 39.2760, address: 'Msimbazi Street, Kariakoo', city: 'Dar es Salaam', rating: 4.8, reviewCount: 56, matchingItemName: 'Shoes & Fashion', startingPrice: 45000, phone: '+255711000006', tags: ['fashion', 'shoes', 'viatu', 'nguo'] },
-        { id: 7, type: 'service', category: 'salon', categories: ['salon'], verified: false, verificationStatus: 'UNVERIFIED', name: 'Kinondoni Beauty Salon & Spa', latitude: -6.7910, longitude: 39.2620, address: 'Kinondoni Studio', city: 'Dar es Salaam', rating: 4.9, reviewCount: 64, matchingItemName: 'Salon & Spa', startingPrice: 25000, phone: '+255711000007', tags: ['salon', 'saluni', 'barber', 'kinyozi', 'hair'] },
-        { id: 8, type: 'service', category: 'financial', categories: ['financial'], verified: true, verificationStatus: 'VERIFIED', name: 'Posta Wakala & Financial Hub', latitude: -6.8132, longitude: 39.2865, address: 'Azikiwe Street, Posta', city: 'Dar es Salaam', rating: 4.6, reviewCount: 31, matchingItemName: 'Banking & Wakala', startingPrice: 0, phone: '+255711000008', tags: ['financial', 'bank', 'wakala', 'mpesa', 'mixx', 'airtel'] }
+        { id: 1, type: 'product', category: 'home', categories: ['home', 'food'], verified: true, verificationStatus: 'VERIFIED', shipsNationwide: true, name: 'Demo Household Shop (Kariakoo)', latitude: -6.8182, longitude: 39.2778, address: 'Swahili Street / Aggrey, Kariakoo', city: 'Dar es Salaam', region: 'Ilala', rating: 4.8, reviewCount: 42, matchingItemName: 'Spoon & Rice', startingPrice: 2800, phone: '+255711000001', tags: ['household', 'kitchen', 'spoon', 'pan', 'pot', 'rice', 'food', 'mchele', 'kijiko'] },
+        { id: 2, type: 'product', category: 'electronics', categories: ['electronics', 'phones'], verified: true, verificationStatus: 'VERIFIED', shipsNationwide: true, name: 'Demo Electronics Store (Mlimani)', latitude: -6.7725, longitude: 39.2215, address: 'Mlimani City Mall, Sinza', city: 'Dar es Salaam', region: 'Ubungo', rating: 4.6, reviewCount: 28, matchingItemName: 'Phones & Chargers', startingPrice: 25000, phone: '+255711000002', tags: ['electronics', 'phone', 'charger', 'laptop', 'simu', 'chaja'] },
+        { id: 3, type: 'product', category: 'hardware', categories: ['hardware', 'home', 'furniture'], verified: true, verificationStatus: 'VERIFIED', shipsNationwide: true, name: 'Demo Kitchen & Hardware (Sinza)', latitude: -6.7845, longitude: 39.2280, address: 'Sinza Mori', city: 'Dar es Salaam', region: 'Kinondoni', rating: 4.5, reviewCount: 19, matchingItemName: 'Hardware & Furniture', startingPrice: 18000, phone: '+255711000003', tags: ['hardware', 'kitchen', 'spoon', 'furniture', 'samani', 'cement'] },
+        { id: 4, type: 'service', category: 'garage', categories: ['garage'], verified: true, verificationStatus: 'VERIFIED', shipsNationwide: false, name: 'Demo Auto Garage & Car Wash (Mikocheni)', latitude: -6.7580, longitude: 39.2450, address: 'Mikocheni B', city: 'Dar es Salaam', region: 'Kinondoni', rating: 4.7, reviewCount: 35, matchingItemName: 'Garage & Car Wash', startingPrice: 15000, phone: '+255711000004', tags: ['garage', 'gereji', 'mechanic', 'car wash', 'tairi'] },
+        { id: 5, type: 'both', category: 'printing', categories: ['printing', 'repair', 'electronics', 'phones'], verified: true, verificationStatus: 'VERIFIED', shipsNationwide: false, name: 'Demo Printing & Tech Hub (Posta)', latitude: -6.8150, longitude: 39.2880, address: 'Posta Mpya, Samora Avenue', city: 'Dar es Salaam', region: 'Ilala', rating: 4.4, reviewCount: 15, matchingItemName: 'Printing & Phone Repair', startingPrice: 35000, phone: '+255711000005', tags: ['printing', 'phone repair', 'fundi simu', 'charger', 'design'] },
+        { id: 6, type: 'product', category: 'fashion', categories: ['fashion'], verified: false, verificationStatus: 'UNVERIFIED', shipsNationwide: false, name: 'Msimbazi Footwear & Fashion', latitude: -6.8190, longitude: 39.2760, address: 'Msimbazi Street, Kariakoo', city: 'Dar es Salaam', region: 'Ilala', rating: 4.8, reviewCount: 56, matchingItemName: 'Shoes & Fashion', startingPrice: 45000, phone: '+255711000006', tags: ['fashion', 'shoes', 'viatu', 'nguo'] },
+        { id: 7, type: 'service', category: 'salon', categories: ['salon'], verified: false, verificationStatus: 'UNVERIFIED', shipsNationwide: false, name: 'Kinondoni Beauty Salon & Spa', latitude: -6.7910, longitude: 39.2620, address: 'Kinondoni Studio', city: 'Dar es Salaam', region: 'Kinondoni', rating: 4.9, reviewCount: 64, matchingItemName: 'Salon & Spa', startingPrice: 25000, phone: '+255711000007', tags: ['salon', 'saluni', 'barber', 'kinyozi', 'hair'] },
+        { id: 8, type: 'service', category: 'financial', categories: ['financial'], verified: true, verificationStatus: 'VERIFIED', shipsNationwide: true, name: 'Posta Wakala & Financial Hub', latitude: -6.8132, longitude: 39.2865, address: 'Azikiwe Street, Posta', city: 'Dar es Salaam', region: 'Ilala', rating: 4.6, reviewCount: 31, matchingItemName: 'Banking & Wakala', startingPrice: 0, phone: '+255711000008', tags: ['financial', 'bank', 'wakala', 'mpesa', 'mixx', 'airtel'] },
+        { id: 20, type: 'product', category: 'electronics', categories: ['electronics', 'phones'], verified: true, verificationStatus: 'VERIFIED', shipsNationwide: true, name: 'Arusha Clocktower Electronics & Phones', latitude: -3.3869, longitude: 36.6830, address: 'Sokoine Road, Clocktower, Arusha', city: 'Arusha', region: 'Arusha City', rating: 4.8, reviewCount: 34, matchingItemName: 'Smartphones & Laptops', startingPrice: 420000, phone: '+255711000020', tags: ['electronics', 'phones', 'laptop', 'simu', 'arusha'] },
+        { id: 21, type: 'service', category: 'garage', categories: ['garage'], verified: true, verificationStatus: 'VERIFIED', shipsNationwide: false, name: 'Mwanza Rock City Auto & Spare Garage', latitude: -2.5164, longitude: 32.9175, address: 'Kenyatta Road, Nyamagana, Mwanza', city: 'Mwanza', region: 'Nyamagana', rating: 4.7, reviewCount: 27, matchingItemName: 'Auto Diagnostics & Spares', startingPrice: 30000, phone: '+255711000021', tags: ['garage', 'gereji', 'auto', 'mwanza'] },
+        { id: 22, type: 'product', category: 'fashion', categories: ['fashion'], verified: true, verificationStatus: 'VERIFIED', shipsNationwide: true, name: 'Dodoma Capital Fashion & Textiles', latitude: -6.1630, longitude: 35.7516, address: 'Nyerere Road, Dodoma City', city: 'Dodoma', region: 'Dodoma City', rating: 4.6, reviewCount: 19, matchingItemName: 'Kitenge & Shoes', startingPrice: 38000, phone: '+255711000022', tags: ['fashion', 'clothes', 'shoes', 'dodoma'] },
+        { id: 23, type: 'product', category: 'food', categories: ['food'], verified: true, verificationStatus: 'VERIFIED', shipsNationwide: true, name: 'Mbeya Highlands Agro & Groceries', latitude: -8.9094, longitude: 33.4608, address: 'Mwanjelwa Market, Mbeya City', city: 'Mbeya', region: 'Mbeya City', rating: 4.9, reviewCount: 41, matchingItemName: 'Kyela Super Rice', startingPrice: 3200, phone: '+255711000023', tags: ['food', 'rice', 'mchele', 'groceries', 'mbeya'] },
+        { id: 24, type: 'product', category: 'beauty', categories: ['beauty', 'food'], verified: true, verificationStatus: 'VERIFIED', shipsNationwide: true, name: 'Stone Town Spice & Beauty Boutique', latitude: -6.1659, longitude: 39.2026, address: 'Darajani Street, Stone Town, Zanzibar', city: 'Zanzibar', region: 'Mjini Magharibi', rating: 4.8, reviewCount: 39, matchingItemName: 'Spices & Skincare', startingPrice: 18000, phone: '+255711000024', tags: ['beauty', 'spices', 'skincare', 'zanzibar'] },
+        { id: 25, type: 'both', category: 'hardware', categories: ['hardware', 'printing'], verified: true, verificationStatus: 'VERIFIED', shipsNationwide: false, name: 'Morogoro Msamvu Hardware & Printing Hub', latitude: -6.8278, longitude: 37.6591, address: 'Madaraka Road, Morogoro Municipal', city: 'Morogoro', region: 'Morogoro Municipal', rating: 4.5, reviewCount: 18, matchingItemName: 'Hardware & Printing', startingPrice: 15000, phone: '+255711000025', tags: ['hardware', 'printing', 'morogoro'] }
     ];
 
     var DEFAULT_FILTERS = {
         region: '', district: '', area: '', distance: '', minPrice: '', maxPrice: '', sort: '',
-        minRating: '', verifiedOnly: false, inStock: false, hasPromotions: false, freeOnly: false
+        minRating: '', verifiedOnly: false, inStock: false, hasPromotions: false, freeOnly: false, tumaMkoani: false
     };
 
     var cfg = { apiBase: 'https://mtanav-3.fly.dev/api', onAuth: noop, onPromotions: noop, onJobs: noop, onEarn: noop, onViewShop: noop, onLangChange: noop };
@@ -258,6 +313,37 @@
         if (km === 3) return 13;
         if (km === 5) return 12;
         return 12;
+    }
+
+    function getActiveRadiusCenter() {
+        var regMeta = findRegionMeta(state.filters.region);
+        if (state.userLat != null && state.userLng != null) {
+            if (!regMeta) return { lat: state.userLat, lng: state.userLng };
+            if (haversine(state.userLat, state.userLng, regMeta.lat, regMeta.lng) <= 100) {
+                return { lat: state.userLat, lng: state.userLng };
+            }
+            return { lat: regMeta.lat, lng: regMeta.lng };
+        }
+        if (regMeta) return { lat: regMeta.lat, lng: regMeta.lng };
+        return DEFAULT_FALLBACK_CENTER;
+    }
+
+    function populateDistrictOptions(regionName) {
+        var sel = $('filter-district');
+        if (!sel) return;
+        var currentVal = sel.value;
+        var meta = findRegionMeta(regionName) || TZ_REGIONS['Dar es Salaam'];
+        var list = meta ? meta.districts : [];
+        var html = '<option value="" data-i18n="allDistricts">' + esc(t('allDistricts')) + '</option>';
+        list.forEach(function (d) {
+            html += '<option value="' + esc(d) + '">' + esc(d) + '</option>';
+        });
+        sel.innerHTML = html;
+        if (list.indexOf(currentVal) !== -1) {
+            sel.value = currentVal;
+        } else {
+            sel.value = '';
+        }
     }
 
     function normalizePhone(raw) {
@@ -356,6 +442,8 @@
         var id = esc(b.id);
         var verBadge = b.verified
             ? '<span style="display:inline-block;margin-left:6px;padding:1px 6px;border-radius:999px;background:#FEF3C7;color:#92400E;font-size:10px;font-weight:800;">' + esc(t('verifiedBadge')) + '</span>' : '';
+        var tumaBadge = b.shipsNationwide
+            ? '<span style="display:inline-block;margin-left:5px;padding:1px 6px;border-radius:999px;background:#CCFBF1;color:#0F766E;font-size:10px;font-weight:800;">📦 ' + esc(t('tumaMkoaniBadge')) + '</span>' : '';
         var match = '';
         if (b.matchingProduct) {
             match = '<div style="background:#E4F3EE;color:#0F4C3A;font-weight:700;font-size:12px;padding:4px 8px;border-radius:6px;margin-top:6px;">' +
@@ -372,7 +460,7 @@
                     callSvg('#0F4C3A') + '</button>' +
             '</div>';
         return '<div style="padding:8px 6px 4px;font-family:-apple-system,BlinkMacSystemFont,sans-serif;color:#1E2D28;width:min(285px,74vw);">' +
-            '<div style="font-weight:800;font-size:15px;margin-bottom:3px;color:#0F4C3A;padding-right:18px;">' + esc(b.name) + verBadge + '</div>' +
+            '<div style="font-weight:800;font-size:15px;margin-bottom:3px;color:#0F4C3A;padding-right:18px;">' + esc(b.name) + verBadge + tumaBadge + '</div>' +
             '<div style="color:#61726C;font-size:12px;">' + STAR_SVG + esc(Number(b.rating || 0).toFixed(1)) + ' (' + esc(b.reviewCount || 0) + ') • ' + esc(b.address || '') + '</div>' +
             match + contact +
             '<div style="display:flex;gap:8px;margin-top:8px;">' +
@@ -432,6 +520,7 @@
         }
         b.type = type;
         b.verified = b.verified === true || String(b.verificationStatus || '').toUpperCase() === 'VERIFIED' || (meta && meta.id !== 6 && meta.id !== 7 && !b.verificationStatus);
+        b.shipsNationwide = b.shipsNationwide === true || (meta && meta.shipsNationwide === true);
         if (!b.phone && phoneCache[b.id]) b.phone = phoneCache[b.id];
         if (!b.phone && meta && meta.phone) b.phone = meta.phone;
 
@@ -514,10 +603,11 @@
         if (f.region) p.push('region=' + encodeURIComponent(f.region));
         if (f.district) p.push('district=' + encodeURIComponent(f.district));
         if (f.area) p.push('area=' + encodeURIComponent(f.area));
-        if (state.userLat != null && state.userLng != null) {
-            p.push('userLat=' + state.userLat);
-            p.push('userLng=' + state.userLng);
-            var effKm = state.userExplicitDistance ? (f.distance || '') : (state.radiusKm != null ? String(state.radiusKm) : '');
+        var effKm = state.userExplicitDistance ? (f.distance || '') : (state.radiusKm != null ? String(state.radiusKm) : '');
+        if (effKm || (state.userLat != null && state.userLng != null)) {
+            var refC = getActiveRadiusCenter();
+            p.push('userLat=' + refC.lat);
+            p.push('userLng=' + refC.lng);
             if (effKm) p.push('maxDistanceKm=' + effKm);
         }
         if (f.minPrice) p.push('minPrice=' + f.minPrice);
@@ -527,6 +617,7 @@
         if (f.verifiedOnly) p.push('verifiedOnly=true');
         if (f.inStock && state.kind !== 'services') p.push('inStockOnly=true');
         if (f.hasPromotions) p.push('hasPromotions=true');
+        if (f.tumaMkoani) p.push('shipsNationwide=true');
         if (f.freeOnly && state.kind === 'services') p.push('freeOnly=true');
         return p.join('&');
     }
@@ -575,13 +666,17 @@
         }
 
         if (f.verifiedOnly) list = list.filter(function (b) { return b.verified; });
+        if (f.tumaMkoani) list = list.filter(function (b) { return b.shipsNationwide === true; });
         if (f.region) {
-            var reg = f.region.toLowerCase();
-            list = list.filter(function (b) { return (b.city || '').toLowerCase().indexOf(reg) !== -1 || (b.address || '').toLowerCase().indexOf(reg) !== -1; });
+            list = list.filter(function (b) { return matchesRegion(f.region, b); });
         }
         if (f.district) {
             var distStr = f.district.toLowerCase();
-            list = list.filter(function (b) { return (b.address || '').toLowerCase().indexOf(distStr) !== -1 || (b.city || '').toLowerCase().indexOf(distStr) !== -1; });
+            list = list.filter(function (b) {
+                return (b.address || '').toLowerCase().indexOf(distStr) !== -1 ||
+                    (b.region || '').toLowerCase().indexOf(distStr) !== -1 ||
+                    (b.city || '').toLowerCase().indexOf(distStr) !== -1;
+            });
         }
         if (f.area) {
             var areaStr = f.area.toLowerCase();
@@ -592,16 +687,16 @@
         if (f.freeOnly && state.kind === 'services') list = list.filter(function (b) { return !b.startingPrice || Number(b.startingPrice) === 0; });
         if (f.minRating) list = list.filter(function (b) { return (b.rating || 0) >= Number(f.minRating); });
 
+        var effectiveKm = state.userExplicitDistance ? (f.distance ? Number(f.distance) : null) : state.radiusKm;
+        var refCenter = getActiveRadiusCenter();
+        var useDistOrigin = hasLoc || effectiveKm != null;
         list.forEach(function (b) {
-            b._dist = hasLoc && b.latitude != null && b.longitude != null
-                ? haversine(state.userLat, state.userLng, b.latitude, b.longitude)
+            b._dist = useDistOrigin && b.latitude != null && b.longitude != null
+                ? haversine(refCenter.lat, refCenter.lng, b.latitude, b.longitude)
                 : null;
             if (!b.phone && phoneCache[b.id]) b.phone = phoneCache[b.id];
         });
 
-        var effectiveKm = hasLoc
-            ? (state.userExplicitDistance ? (f.distance ? Number(f.distance) : null) : state.radiusKm)
-            : null;
         if (effectiveKm != null) {
             list = list.filter(function (b) { return b._dist != null && b._dist <= effectiveKm; });
         }
@@ -678,7 +773,7 @@
 
     function syncListingsAndMap(autoFitOverride) {
         state.filteredListings = computeFilteredListings();
-        var hasStreetZoom = state.userLat != null && state.radiusKm != null && !state.userExplicitDistance;
+        var hasStreetZoom = state.radiusKm != null && !state.userExplicitDistance;
         var shouldFit = autoFitOverride !== undefined ? autoFitOverride : !hasStreetZoom;
         pushMarkers(shouldFit);
         renderList();
@@ -773,24 +868,54 @@
     function cardHtml(b) {
         var dist = b._dist != null ? '<span class="biz-dist">' + fmtKm(b._dist) + '</span>' : '';
         var ver = b.verified ? '<span class="biz-verified">' + esc(t('verifiedBadge')) + '</span>' : '';
+        var tuma = b.shipsNationwide ? '<span class="biz-tuma">📦 ' + esc(t('tumaMkoaniBadge')) + '</span>' : '';
         var item = b.matchingItemName
             ? '<div class="biz-item">' + esc(b.matchingItemName) + (b.startingPrice ? ' • TSh ' + fmtMoney(b.startingPrice) : '') + '</div>' : '';
         var selClass = state.selectedBusinessId != null && String(b.id) === state.selectedBusinessId ? ' selected' : '';
         return '<div class="biz-card' + selClass + '" data-id="' + esc(b.id) + '">' +
-            '<div><div class="biz-top"><div class="biz-name">' + esc(b.name) + ver + '</div>' + dist + '</div>' +
+            '<div><div class="biz-top"><div class="biz-name">' + esc(b.name) + ver + tuma + '</div>' + dist + '</div>' +
             '<div class="biz-meta">' + STAR_SVG + esc(Number(b.rating || 0).toFixed(1)) + ' (' + esc(b.reviewCount || 0) + ') • ' + esc(b.address || '') + '</div>' +
             item + '</div>' + actionsHtml(b) + '</div>';
+    }
+
+    function buildExpandButtonsHtml(activeKm) {
+        var buttons = '';
+        if (activeKm < 3) buttons += '<button type="button" class="btn-expand" data-expand="3">' + esc(t('expandTo').replace('{km}', 3)) + '</button>';
+        if (activeKm < 5) buttons += '<button type="button" class="btn-expand" data-expand="5">' + esc(t('expandTo').replace('{km}', 5)) + '</button>';
+        buttons += '<button type="button" class="btn-expand" data-expand="all">' + esc(t('showAllInRegion')) + '</button>';
+        return buttons;
     }
 
     function renderList() {
         var box = $('results-list');
         var chip = $('count-chip');
         var reset = $('reset-chip');
+        var radPill = $('radius-pill');
+        var expandBar = $('radius-expand-bar');
         if (!box) return;
 
+        var activeKm = !state.userExplicitDistance ? state.radiusKm : (state.filters.distance ? Number(state.filters.distance) : null);
         var filtered = state.context.type !== 'all' || activeFilterCount() > 0 || state.radiusKm != null;
         reset.style.display = filtered ? '' : 'none';
         chip.textContent = state.loading ? '…' : String(state.filteredListings.length);
+
+        if (radPill) {
+            if (activeKm != null) {
+                radPill.textContent = t('withinKm').replace('{km}', activeKm);
+                radPill.style.display = 'inline-flex';
+            } else {
+                radPill.style.display = 'none';
+            }
+        }
+        if (expandBar) {
+            if (!state.loading && !state.error && activeKm != null && state.filteredListings.length > 0) {
+                expandBar.innerHTML = buildExpandButtonsHtml(activeKm);
+                expandBar.style.display = 'flex';
+            } else {
+                expandBar.innerHTML = '';
+                expandBar.style.display = 'none';
+            }
+        }
 
         if (state.loading) {
             box.innerHTML = '<div class="state-box"><div class="spinner"></div>' + esc(t('loading')) + '</div>';
@@ -801,19 +926,14 @@
             return;
         }
         if (!state.filteredListings.length) {
-            var activeKm = (state.userLat != null && !state.userExplicitDistance) ? state.radiusKm : null;
             if (activeKm != null) {
                 var emptyTpl = state.kind === 'services' ? t('noServicesWithin') : t('noShopsWithin');
                 var emptyTitle = emptyTpl.replace('{km}', activeKm);
-                var buttons = '';
-                if (activeKm < 3) buttons += '<button type="button" class="btn-expand" data-expand="3">' + esc(t('expandTo').replace('{km}', 3)) + '</button>';
-                if (activeKm < 5) buttons += '<button type="button" class="btn-expand" data-expand="5">' + esc(t('expandTo').replace('{km}', 5)) + '</button>';
-                buttons += '<button type="button" class="btn-expand" data-expand="all">' + esc(t('showAll')) + '</button>';
                 box.innerHTML = '<div class="state-box"><strong>' + esc(emptyTitle) + '</strong><br><small>' + esc(t('noResultsHint')) + '</small>' +
-                    '<div class="expand-row">' + buttons + '</div></div>';
+                    '<div class="expand-row">' + buildExpandButtonsHtml(activeKm) + '</div></div>';
             } else {
                 box.innerHTML = '<div class="state-box"><strong>' + esc(t('noResults')) + '</strong><br><small>' + esc(t('noResultsHint')) + '</small>' +
-                    (filtered ? '<br><button type="button" class="btn-gold" data-act="reset">' + esc(t('showAll')) + '</button>' : '') + '</div>';
+                    (filtered ? '<br><button type="button" class="btn-gold" data-act="reset">' + esc(t('showAllInRegion')) + '</button>' : '') + '</div>';
             }
             return;
         }
@@ -870,6 +990,10 @@
         Array.prototype.forEach.call(document.querySelectorAll('.lang-toggle button'), function (b) {
             b.classList.toggle('active', b.getAttribute('data-lang') === state.lang);
         });
+        var regSel = $('region-switcher');
+        if (regSel && regSel.value !== (state.filters.region || '')) {
+            regSel.value = state.filters.region || '';
+        }
         var n = activeFilterCount();
         ['filter-badge', 'filter-badge-mobile'].forEach(function (bid) {
             var badge = $(bid);
@@ -925,19 +1049,42 @@
     function activeFilterCount() {
         var f = state.filters, n = 0;
         ['region', 'district', 'area', 'distance', 'minPrice', 'maxPrice', 'sort', 'minRating'].forEach(function (k) { if (f[k]) n++; });
-        ['verifiedOnly', 'hasPromotions'].forEach(function (k) { if (f[k]) n++; });
+        ['verifiedOnly', 'hasPromotions', 'tumaMkoani'].forEach(function (k) { if (f[k]) n++; });
         if (state.kind !== 'services' && f.inStock) n++;
         if (state.kind === 'services' && f.freeOnly) n++;
         return n;
     }
 
     function activateStreetRadius() {
-        if (state.userLat != null && !state.userExplicitDistance) {
+        if (!state.userExplicitDistance) {
             state.radiusKm = 1;
-            if (typeof window.mtanavMoveCamera === 'function') window.mtanavMoveCamera(state.userLat, state.userLng, 15);
+            var center = getActiveRadiusCenter();
+            if (typeof window.mtanavMoveCamera === 'function') {
+                window.mtanavMoveCamera(center.lat, center.lng, 15);
+            }
             return false; // do not autoFit
         }
         return true;
+    }
+
+    function selectRegion(regionVal) {
+        state.filters.region = regionVal || '';
+        state.filters.district = '';
+        state.filters.distance = '';
+        state.radiusKm = null;
+        state.userExplicitDistance = false;
+        populateDistrictOptions(state.filters.region);
+        writeFilterForm();
+        renderChrome();
+        var meta = findRegionMeta(state.filters.region);
+        if (typeof window.mtanavMoveCamera === 'function') {
+            if (meta) {
+                window.mtanavMoveCamera(meta.lat, meta.lng, meta.zoom);
+            } else {
+                window.mtanavMoveCamera(ALL_TZ_CENTER.lat, ALL_TZ_CENTER.lng, ALL_TZ_CENTER.zoom);
+            }
+        }
+        load(false);
     }
 
     function expandRadius(val) {
@@ -945,15 +1092,24 @@
             state.radiusKm = null;
             state.userExplicitDistance = false;
             state.filters.distance = '';
+            var meta = findRegionMeta(state.filters.region);
             load(true);
-            setTimeout(function () { if (typeof window.mtanavFitBounds === 'function') window.mtanavFitBounds(); }, 150);
+            setTimeout(function () {
+                if (state.filteredListings.length > 0 && typeof window.mtanavFitBounds === 'function') {
+                    window.mtanavFitBounds();
+                } else if (typeof window.mtanavMoveCamera === 'function') {
+                    if (meta) window.mtanavMoveCamera(meta.lat, meta.lng, meta.zoom);
+                    else window.mtanavMoveCamera(ALL_TZ_CENTER.lat, ALL_TZ_CENTER.lng, ALL_TZ_CENTER.zoom);
+                }
+            }, 180);
             return;
         }
         var km = Number(val);
         state.radiusKm = km;
         state.userExplicitDistance = false;
-        if (state.userLat != null && typeof window.mtanavMoveCamera === 'function') {
-            window.mtanavMoveCamera(state.userLat, state.userLng, zoomForRadius(km));
+        var center = getActiveRadiusCenter();
+        if (typeof window.mtanavMoveCamera === 'function') {
+            window.mtanavMoveCamera(center.lat, center.lng, zoomForRadius(km));
         }
         load(false);
     }
@@ -1057,6 +1213,7 @@
     function writeFilterForm() {
         var f = state.filters;
         $('filter-region').value = f.region;
+        populateDistrictOptions(f.region);
         $('filter-district').value = f.district;
         $('filter-area').value = f.area;
         $('filter-distance').value = f.distance;
@@ -1068,6 +1225,8 @@
         $('filter-in-stock').checked = f.inStock;
         $('filter-has-promotions').checked = f.hasPromotions;
         $('filter-free-only').checked = f.freeOnly;
+        var tumaEl = $('filter-tuma-mkoani');
+        if (tumaEl) tumaEl.checked = !!f.tumaMkoani;
         syncPriceChips();
     }
     function readFilterForm() {
@@ -1085,6 +1244,8 @@
         f.inStock = $('filter-in-stock').checked;
         f.hasPromotions = $('filter-has-promotions').checked;
         f.freeOnly = $('filter-free-only').checked;
+        var tumaEl = $('filter-tuma-mkoani');
+        f.tumaMkoani = tumaEl ? tumaEl.checked : false;
     }
     function syncPriceChips() {
         var min = $('filter-min-price').value, max = $('filter-max-price').value;
@@ -1346,6 +1507,29 @@
             });
         }
 
+        var regSwitcher = $('region-switcher');
+        if (regSwitcher) {
+            regSwitcher.addEventListener('change', function () {
+                selectRegion(regSwitcher.value);
+            });
+        }
+        var filterRegionEl = $('filter-region');
+        if (filterRegionEl) {
+            filterRegionEl.addEventListener('change', function () {
+                populateDistrictOptions(filterRegionEl.value);
+            });
+        }
+        var expandBarEl = $('radius-expand-bar');
+        if (expandBarEl) {
+            expandBarEl.addEventListener('click', function (e) {
+                var exp = e.target.closest('[data-expand]');
+                if (exp) {
+                    e.stopPropagation();
+                    expandRadius(exp.getAttribute('data-expand'));
+                }
+            });
+        }
+
         $('filter-btn').addEventListener('click', openFilter);
         var mobileFilterBtn = $('filter-btn-mobile');
         if (mobileFilterBtn) mobileFilterBtn.addEventListener('click', openFilter);
@@ -1353,11 +1537,20 @@
         $('filter-overlay').addEventListener('click', function (e) { if (e.target === $('filter-overlay')) closeFilter(); });
         document.addEventListener('keydown', function (e) { if (e.key === 'Escape') closeFilter(); });
         $('btn-apply-filters').addEventListener('click', function () {
+            var prevRegion = state.filters.region;
             readFilterForm(); closeFilter();
+            if (state.filters.region !== prevRegion) {
+                state.radiusKm = null;
+                var meta = findRegionMeta(state.filters.region);
+                if (typeof window.mtanavMoveCamera === 'function') {
+                    if (meta) window.mtanavMoveCamera(meta.lat, meta.lng, meta.zoom);
+                    else window.mtanavMoveCamera(ALL_TZ_CENTER.lat, ALL_TZ_CENTER.lng, ALL_TZ_CENTER.zoom);
+                }
+            }
             if (state.filters.distance && state.userLat == null) requestLocation(function () { load(); });
             state.view = 'results';
             renderChrome();
-            load(!state.userExplicitDistance);
+            load(!state.userExplicitDistance && state.filters.region === prevRegion);
             if (isMobile()) setSheet('half');
         });
         $('btn-clear-filters').addEventListener('click', function () {

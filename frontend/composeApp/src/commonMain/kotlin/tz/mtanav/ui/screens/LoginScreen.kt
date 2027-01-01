@@ -345,7 +345,7 @@ fun LoginScreen(
                     Spacer(modifier = Modifier.height(10.dp))
 
                     Text(
-                        text = "MTANAV",
+                        text = "CAMPNAV",
                         fontSize = 28.sp,
                         fontWeight = FontWeight.Black,
                         color = AuthPrimaryGreen,

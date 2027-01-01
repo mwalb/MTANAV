@@ -51,13 +51,14 @@ data class FilterState(
     val freeOnly: Boolean = false,
     val verifiedOnly: Boolean = false,
     val promotionsOnly: Boolean = false,
+    val tumaMkoaniOnly: Boolean = false,
     val minRating: Double? = null
 ) {
     fun activeFilterCount(isServicesMode: Boolean = false): Int {
         var count = 0
         if (!category.isNullOrBlank() || !subcategory.isNullOrBlank() || productId != null || serviceId != null) count++
         if (useCurrentLocation) count++
-        if (!region.isNullOrBlank() && region != "All Regions") count++
+        if (!region.isNullOrBlank() && region != "All Regions" && region != "All Tanzania") count++
         if (!district.isNullOrBlank() && district != "All Districts") count++
         if (!neighbourhood.isNullOrBlank()) count++
         if (distanceKm != null) count++
@@ -67,6 +68,7 @@ data class FilterState(
         if (isServicesMode && freeOnly) count++
         if (verifiedOnly) count++
         if (promotionsOnly) count++
+        if (tumaMkoaniOnly) count++
         if (minRating != null) count++
         return count
     }
@@ -84,6 +86,7 @@ data class MapBusiness(
     val reviewCount: Int = 0,
     val address: String,
     val city: String,
+    val region: String? = null,
     val buildingName: String? = null,
     val shopNumber: String? = null,
     val matchingProduct: String? = null,
@@ -97,7 +100,8 @@ data class MapBusiness(
     val phone: String? = null,
     val whatsapp: String? = null,
     val verified: Boolean = false,
-    val verificationStatus: String = "UNVERIFIED"
+    val verificationStatus: String = "UNVERIFIED",
+    val shipsNationwide: Boolean = false
 )
 
 fun MapBusiness.hasValidCoordinates(): Boolean {
@@ -121,6 +125,7 @@ fun BusinessMapDto.toMapBusiness(): MapBusiness {
         reviewCount = reviewCount,
         address = address,
         city = city,
+        region = region,
         buildingName = buildingName,
         shopNumber = shopNumber,
         matchingProduct = if (normalizedType == "service") null else matchingItemName,
@@ -132,7 +137,8 @@ fun BusinessMapDto.toMapBusiness(): MapBusiness {
         phone = phone,
         whatsapp = phone,
         verified = verified || verificationStatus.equals("VERIFIED", ignoreCase = true),
-        verificationStatus = verificationStatus
+        verificationStatus = verificationStatus,
+        shipsNationwide = shipsNationwide
     )
 }
 

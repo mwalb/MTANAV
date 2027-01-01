@@ -71,6 +71,7 @@ fun Sidebar(
     distanceKmFor: (MapBusiness) -> Double? = { null },
     activeRadiusKm: Int? = null,
     onExpandRadius: (Int?) -> Unit = {},
+    onRegionSelected: (String?) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     var suggestions by remember { mutableStateOf<List<SearchSuggestionDto>>(emptyList()) }
@@ -121,7 +122,7 @@ fun Sidebar(
                     )
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
-                        text = "MTANAV",
+                        text = "CAMPNAV",
                         fontSize = 21.sp,
                         fontWeight = FontWeight.Black,
                         color = SurfaceWhite,
@@ -199,6 +200,14 @@ fun Sidebar(
                     }
                 }
             }
+
+            // Compact Tanzania Region Switcher Pill right below the top search bar
+            Spacer(modifier = Modifier.height(8.dp))
+            RegionSwitcherPill(
+                selectedRegion = filterState.region,
+                language = language,
+                onRegionSelected = onRegionSelected
+            )
 
             // Live Search Suggestions Dropdown
             if (showSuggestions && searchQuery.trim().length >= 2) {
@@ -572,10 +581,10 @@ fun Sidebar(
                         sidebarMode is SidebarMode.ProductResults ||
                         sidebarMode is SidebarMode.ServiceResults
 
-                    // Nearby header + Show all + count badge
+                    // Nearby header + active radius pill + Show all + count badge
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
                         modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp)
                     ) {
                         Text(
@@ -583,9 +592,24 @@ fun Sidebar(
                             fontSize = 11.sp,
                             fontWeight = FontWeight.ExtraBold,
                             color = SurfaceWhite.copy(alpha = 0.65f),
-                            letterSpacing = 1.sp,
-                            modifier = Modifier.weight(1f)
+                            letterSpacing = 1.sp
                         )
+                        if (activeRadiusKm != null) {
+                            Surface(
+                                shape = RoundedCornerShape(999.dp),
+                                color = SidebarAccent.copy(alpha = 0.18f),
+                                border = BorderStroke(1.dp, SidebarAccent.copy(alpha = 0.65f))
+                            ) {
+                                Text(
+                                    text = MtanavStrings.withinKm(activeRadiusKm, language),
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = SidebarAccent,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                                )
+                            }
+                        }
+                        Spacer(modifier = Modifier.weight(1f))
                         if (isFiltered) {
                             Surface(
                                 shape = RoundedCornerShape(999.dp),
@@ -665,6 +689,15 @@ fun Sidebar(
                         }
                         else -> {
                             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                if (activeRadiusKm != null) {
+                                    RadiusExpandControlsRow(
+                                        activeRadiusKm = activeRadiusKm,
+                                        language = language,
+                                        onExpandToKm = { km -> onExpandRadius(km) },
+                                        onShowAllInRegion = { onExpandRadius(null) },
+                                        modifier = Modifier.padding(bottom = 2.dp)
+                                    )
+                                }
                                 businesses.forEach { biz ->
                                     NearbyBusinessRowCard(
                                         business = biz,

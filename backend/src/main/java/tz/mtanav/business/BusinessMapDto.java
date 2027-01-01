@@ -19,6 +19,7 @@ public class BusinessMapDto {
     private Double longitude;
     private String address;
     private String city;
+    private String region;
     private String buildingName;
     private String shopNumber;
     private Double rating;
@@ -28,6 +29,7 @@ public class BusinessMapDto {
     private BigDecimal startingPrice;
     private boolean supportsDelivery;
     private boolean supportsPickup;
+    private boolean shipsNationwide;
     private String phone;
     private String type;
     private String category;

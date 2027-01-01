@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta name="theme-color" content="#0F4C3A">
-    <title>MTANAV — Location Discovery &amp; Commerce</title>
+    <title>CAMPNAV — Location Discovery &amp; Commerce</title>
     <style>
         :root {
             --primary: #0F4C3A;
@@ -141,6 +141,24 @@
         .lang-toggle button.active { background: var(--accent); color: var(--dark); }
 
         .search-row { display: flex; align-items: center; gap: 8px; }
+        .region-switcher-row { display: flex; align-items: center; margin-top: 8px; }
+        .region-pill-wrap {
+            position: relative; display: inline-flex; align-items: center; gap: 5px;
+            background: rgba(255,255,255,0.13); border: 1px solid rgba(245,158,11,0.55);
+            border-radius: 999px; padding: 0 11px; height: 32px; max-width: 100%;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.18);
+        }
+        .region-pin-ico { font-size: 12px; line-height: 1; flex-shrink: 0; pointer-events: none; }
+        .region-select-pill {
+            appearance: none; -webkit-appearance: none; border: none; outline: none;
+            background: transparent; color: #fff; font-size: 12px; font-weight: 800;
+            padding-right: 14px; cursor: pointer; max-width: 220px; text-overflow: ellipsis;
+        }
+        .region-select-pill option { background: var(--dark); color: #fff; font-weight: 700; }
+        .region-caret {
+            position: absolute; right: 10px; font-size: 11px; color: var(--accent);
+            pointer-events: none; font-weight: 900;
+        }
         .search-wrap { position: relative; flex: 1; min-width: 0; }
         .search-box {
             display: flex; align-items: center; background: #fff; border-radius: 12px;
@@ -276,8 +294,18 @@
         .cat-name { font-size: 11px; font-weight: 700; text-align: center; line-height: 1.15; color: #E5E7EB; }
         .cat-tile.active .cat-name { color: #FACC15; font-weight: 800; }
 
-        .results-meta { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
-        .results-head { font-size: 12px; font-weight: 800; letter-spacing: 1px; color: rgba(255,255,255,0.65); text-transform: uppercase; flex: 1; }
+        .results-meta { display: flex; align-items: center; gap: 6px; margin-bottom: 8px; flex-wrap: wrap; }
+        .results-head { font-size: 12px; font-weight: 800; letter-spacing: 1px; color: rgba(255,255,255,0.65); text-transform: uppercase; }
+        .radius-pill {
+            font-size: 10.5px; font-weight: 800; padding: 2px 8px; border-radius: 999px;
+            background: rgba(245,158,11,0.18); border: 1px solid rgba(245,158,11,0.65); color: var(--accent);
+            white-space: nowrap;
+        }
+        .results-spacer { flex: 1; }
+        .expand-bar {
+            display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px;
+        }
+        .expand-bar .btn-expand { padding: 5px 10px; font-size: 11px; }
         .count-chip {
             font-size: 11px; font-weight: 800; padding: 3px 10px; border-radius: 999px;
             background: rgba(255,255,255,0.15); color: var(--accent);
@@ -360,6 +388,11 @@
         .biz-verified {
             display: inline-flex; align-items: center; gap: 3px; font-size: 10px; font-weight: 800;
             padding: 1px 6px; border-radius: 999px; background: rgba(212,175,55,0.22); color: #FACC15; margin-left: 5px;
+        }
+        .biz-tuma {
+            display: inline-flex; align-items: center; gap: 3px; font-size: 9.5px; font-weight: 800;
+            padding: 1px 6px; border-radius: 999px; background: rgba(20,184,166,0.2);
+            border: 1px solid rgba(94,234,212,0.55); color: #CCFBF1; margin-left: 5px; white-space: nowrap;
         }
         .biz-dist { font-size: 11.5px; font-weight: 800; color: var(--accent); white-space: nowrap; }
         .biz-meta { font-size: 11.5px; color: rgba(255,255,255,0.78); margin-top: 2px; }
@@ -491,18 +524,19 @@
                 padding: calc(10px + env(safe-area-inset-top, 0px)) 12px 0;
                 background: transparent; box-shadow: none; z-index: 220; pointer-events: none;
             }
-            #topbar .search-row { pointer-events: auto; }
+            #topbar .search-row, #topbar .region-switcher-row { pointer-events: auto; }
+            #topbar .region-pill-wrap { background: var(--dark); box-shadow: 0 4px 14px rgba(0,0,0,0.28); }
             .search-box { box-shadow: 0 4px 16px rgba(0,0,0,0.28); height: 48px; border-radius: 24px; padding: 0 16px; }
             .filter-btn { width: 48px; height: 48px; border-radius: 24px; background: var(--dark); box-shadow: 0 4px 16px rgba(0,0,0,0.28); }
             #topbar .lang-toggle { background: var(--dark); box-shadow: 0 4px 16px rgba(0,0,0,0.28); }
             #topbar .lang-toggle button { padding: 6px 9px; }
 
             #map-legend {
-                top: calc(68px + env(safe-area-inset-top, 0px)); left: 12px; bottom: auto;
+                top: calc(104px + env(safe-area-inset-top, 0px)); left: 12px; bottom: auto;
                 gap: 9px; padding: 5px 10px; font-size: 10.5px; max-width: calc(100vw - 24px);
             }
             #map-services-pill {
-                top: calc(104px + env(safe-area-inset-top, 0px)); left: 12px;
+                top: calc(140px + env(safe-area-inset-top, 0px)); left: 12px;
                 padding: 5px 11px; font-size: 10.5px; max-width: calc(100vw - 24px);
             }
             .results-filter-btn { height: 30px; padding: 0 9px; font-size: 11px; border-radius: 999px; }
@@ -560,7 +594,7 @@
                     <div class="brand-row desktop-only">
                         <span class="brand-title">
                             <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#F59E0B" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"></path><circle cx="12" cy="10" r="3"></circle></svg>
-                            MTANAV
+                            CAMPNAV
                         </span>
                         <div class="lang-toggle" role="group" aria-label="Language">
                             <button type="button" data-lang="sw">SW</button>
@@ -581,6 +615,30 @@
                         <div class="lang-toggle mobile-only" role="group" aria-label="Language">
                             <button type="button" data-lang="sw">SW</button>
                             <button type="button" data-lang="en">EN</button>
+                        </div>
+                    </div>
+
+                    <div class="region-switcher-row">
+                        <div class="region-pill-wrap">
+                            <span class="region-pin-ico" aria-hidden="true">📍</span>
+                            <select id="region-switcher" class="region-select-pill" aria-label="Tanzania Region">
+                                <option value="" data-i18n="allTanzania">All Tanzania</option>
+                                <option value="Dar es Salaam">Dar es Salaam</option>
+                                <option value="Arusha">Arusha</option>
+                                <option value="Mwanza">Mwanza</option>
+                                <option value="Dodoma">Dodoma</option>
+                                <option value="Mbeya">Mbeya</option>
+                                <option value="Morogoro">Morogoro</option>
+                                <option value="Tanga">Tanga</option>
+                                <option value="Zanzibar">Zanzibar</option>
+                                <option value="Kilimanjaro">Kilimanjaro</option>
+                                <option value="Iringa">Iringa</option>
+                                <option value="Tabora">Tabora</option>
+                                <option value="Kahama/Shinyanga">Kahama/Shinyanga</option>
+                                <option value="Mtwara">Mtwara</option>
+                                <option value="Kigoma">Kigoma</option>
+                            </select>
+                            <span class="region-caret" aria-hidden="true">▾</span>
                         </div>
                     </div>
                 </header>
@@ -661,6 +719,8 @@
 
                             <div class="results-meta">
                                 <span class="results-head" id="results-head" data-i18n="nearby">NEARBY</span>
+                                <span class="radius-pill" id="radius-pill" style="display:none;"></span>
+                                <span class="results-spacer"></span>
                                 <span class="clear-chip" id="reset-chip" style="display:none;" data-i18n="showAll">Show all</span>
                                 <span class="count-chip" id="count-chip">0</span>
                                 <button type="button" id="filter-btn-mobile" class="results-filter-btn mobile-only" data-i18n-title="filter" title="Filter">
@@ -669,6 +729,7 @@
                                     <span class="filter-badge" id="filter-badge-mobile">0</span>
                                 </button>
                             </div>
+                            <div id="radius-expand-bar" class="expand-bar" style="display:none;"></div>
                             <div id="results-list"></div>
                         </div>
                     </div>
@@ -740,16 +801,21 @@
                     <div class="filter-field">
                         <label class="filter-label" for="filter-region" data-i18n="region">Region</label>
                         <select id="filter-region" class="filter-select">
-                            <option value="" data-i18n="allRegions">All Regions</option>
+                            <option value="" data-i18n="allTanzania">All Tanzania</option>
                             <option value="Dar es Salaam">Dar es Salaam</option>
                             <option value="Arusha">Arusha</option>
                             <option value="Mwanza">Mwanza</option>
                             <option value="Dodoma">Dodoma</option>
+                            <option value="Mbeya">Mbeya</option>
+                            <option value="Morogoro">Morogoro</option>
+                            <option value="Tanga">Tanga</option>
                             <option value="Zanzibar">Zanzibar</option>
                             <option value="Kilimanjaro">Kilimanjaro</option>
-                            <option value="Tanga">Tanga</option>
-                            <option value="Morogoro">Morogoro</option>
-                            <option value="Mbeya">Mbeya</option>
+                            <option value="Iringa">Iringa</option>
+                            <option value="Tabora">Tabora</option>
+                            <option value="Kahama/Shinyanga">Kahama/Shinyanga</option>
+                            <option value="Mtwara">Mtwara</option>
+                            <option value="Kigoma">Kigoma</option>
                         </select>
                     </div>
 
@@ -835,6 +901,10 @@
                         <input type="checkbox" id="filter-has-promotions" class="filter-checkbox" />
                         <span class="filter-checkbox-label" data-i18n="withPromos">With promotions</span>
                     </label>
+                    <label class="filter-checkbox-row">
+                        <input type="checkbox" id="filter-tuma-mkoani" class="filter-checkbox" />
+                        <span class="filter-checkbox-label" data-i18n="tumaMkoaniFilter">Tuma Mkoani (Ships Nationwide)</span>
+                    </label>
 
                     <div class="filter-field">
                         <label class="filter-label" for="filter-min-rating" data-i18n="minRating">Minimum rating</label>
@@ -855,6 +925,7 @@
         </div>
     </div>
 
+    <script src="https://unpkg.com/@googlemaps/markerclusterer@2.5.3/dist/index.min.js" defer></script>
     <script src="/mtanav-ui.js"></script>
     <script src="/skiko.js"></script>
     <script src="/composeApp.js"></script>

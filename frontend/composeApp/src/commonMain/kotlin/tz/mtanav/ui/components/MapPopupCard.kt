@@ -141,6 +141,20 @@ fun MapMarkerPopupCard(
                                 )
                             }
                         }
+                        if (business.shipsNationwide) {
+                            Surface(
+                                shape = RoundedCornerShape(4.dp),
+                                color = Color(0xFFFEF3C7)
+                            ) {
+                                Text(
+                                    text = "📦 ${MtanavStrings.tumaMkoaniBadge(language)}",
+                                    fontSize = 9.5.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color(0xFF92400E),
+                                    modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp)
+                                )
+                            }
+                        }
                     }
 
                     Spacer(modifier = Modifier.height(2.dp))
@@ -367,6 +381,22 @@ fun NearbyBusinessRowCard(
                                         fontSize = 9.sp,
                                         fontWeight = FontWeight.ExtraBold,
                                         color = Color(0xFFFDE68A),
+                                        modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
+                                    )
+                                }
+                            }
+                            if (business.shipsNationwide) {
+                                Spacer(modifier = Modifier.width(5.dp))
+                                Surface(
+                                    shape = RoundedCornerShape(999.dp),
+                                    color = Color(0x3314B8A6),
+                                    border = BorderStroke(0.8.dp, Color(0x995EEAD4))
+                                ) {
+                                    Text(
+                                        text = MtanavStrings.tumaMkoaniBadge(language),
+                                        fontSize = 8.8.sp,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        color = Color(0xFFCCFBF1),
                                         modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
                                     )
                                 }
@@ -663,18 +693,12 @@ fun RadiusEmptyStateBox(
         )
         if (activeRadiusKm != null) {
             Spacer(modifier = Modifier.height(10.dp))
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                if (activeRadiusKm < 3) {
-                    ExpandRadiusPill(label = MtanavStrings.expandToKm(3, language), onClick = { onExpandToKm(3) })
-                }
-                if (activeRadiusKm < 5) {
-                    ExpandRadiusPill(label = MtanavStrings.expandToKm(5, language), onClick = { onExpandToKm(5) })
-                }
-                ExpandRadiusPill(label = MtanavStrings.showAll(language), onClick = onShowAll)
-            }
+            RadiusExpandControlsRow(
+                activeRadiusKm = activeRadiusKm,
+                language = language,
+                onExpandToKm = onExpandToKm,
+                onShowAllInRegion = onShowAll
+            )
         } else if (showClearHint) {
             Spacer(modifier = Modifier.height(10.dp))
             Button(
@@ -682,9 +706,36 @@ fun RadiusEmptyStateBox(
                 colors = ButtonDefaults.buttonColors(containerColor = BrandGold),
                 shape = RoundedCornerShape(8.dp)
             ) {
-                Text(MtanavStrings.showAll(language), color = BrandGreenDark, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                Text(MtanavStrings.showAllInRegion(language), color = BrandGreenDark, fontWeight = FontWeight.Bold, fontSize = 12.sp)
             }
         }
+    }
+}
+
+/**
+ * One-tap radius expansion controls: Expand to 3 km | Expand to 5 km | Show All in Region.
+ */
+@Composable
+fun RadiusExpandControlsRow(
+    activeRadiusKm: Int?,
+    language: AppLanguage,
+    onExpandToKm: (Int) -> Unit,
+    onShowAllInRegion: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    if (activeRadiusKm == null) return
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = modifier.horizontalScroll(rememberScrollState())
+    ) {
+        if (activeRadiusKm < 3) {
+            ExpandRadiusPill(label = MtanavStrings.expandToKm(3, language), onClick = { onExpandToKm(3) })
+        }
+        if (activeRadiusKm < 5) {
+            ExpandRadiusPill(label = MtanavStrings.expandToKm(5, language), onClick = { onExpandToKm(5) })
+        }
+        ExpandRadiusPill(label = MtanavStrings.showAllInRegion(language), onClick = onShowAllInRegion)
     }
 }
 

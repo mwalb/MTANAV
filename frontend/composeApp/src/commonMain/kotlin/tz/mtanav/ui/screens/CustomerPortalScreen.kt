@@ -452,7 +452,7 @@ fun CustomerPortalScreen(
                                         text = if (language == AppLanguage.SW) {
                                             "Mabadiliko ya lugha yatahifadhiwa kwa jukwaa zima."
                                         } else {
-                                            "Your language choice applies across the entire MTANAV platform."
+                                            "Your language choice applies across the entire CAMPNAV platform."
                                         },
                                         fontSize = 12.sp,
                                         color = TextSecondary
@@ -727,7 +727,7 @@ private fun CustomerSidebar(
                 .padding(horizontal = 18.dp, vertical = 18.dp)
         ) {
             Text(
-                text = "MTANAV",
+                text = "CAMPNAV",
                 fontSize = 22.sp,
                 fontWeight = FontWeight.Black,
                 color = SurfaceWhite,
@@ -2352,9 +2352,9 @@ private fun CustomerEarnWalletContent(
                                     Button(
                                         onClick = {
                                             val msg = if (language == AppLanguage.SW) {
-                                                "Tafuta maduka na huduma karibu nawe kwenye MTANAV: $shareUrl"
+                                                "Tafuta maduka na huduma karibu nawe kwenye CAMPNAV: $shareUrl"
                                             } else {
-                                                "Discover shops & services near you on MTANAV: $shareUrl"
+                                                "Discover shops & services near you on CAMPNAV: $shareUrl"
                                             }
                                             locationNavigator.openWhatsApp("", msg)
                                         },

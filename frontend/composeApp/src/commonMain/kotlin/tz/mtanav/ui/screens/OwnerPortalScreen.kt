@@ -40,6 +40,8 @@ import tz.mtanav.ui.components.CompactCoverPhotoCard
 import tz.mtanav.ui.components.LanguageTogglePill
 import tz.mtanav.ui.components.MtanavIcons
 import tz.mtanav.ui.components.PhotoUploadField
+import tz.mtanav.ui.components.TanzaniaDistrictFormDropdown
+import tz.mtanav.ui.components.TanzaniaRegionFormDropdown
 import tz.mtanav.ui.components.rememberPhotoPicker
 import tz.mtanav.ui.map.LocationNavigator
 import tz.mtanav.util.FormattingUtils
@@ -800,9 +802,9 @@ fun OwnerPortalScreen(
                                                             val published = repository.setBusinessPublished(previewBiz.id, previewBiz, true)
                                                             selectedBusiness = published
                                                             message = if (language == AppLanguage.SW) {
-                                                                "Duka lako sasa lipo hewani kwenye ramani ya MTANAV!"
+                                                                "Duka lako sasa lipo hewani kwenye ramani ya CAMPNAV!"
                                                             } else {
-                                                                "Your shop is now published and live on the MTANAV map!"
+                                                                "Your shop is now published and live on the CAMPNAV map!"
                                                             }
                                                             loadOwnerData()
                                                         } catch (_: Throwable) {
@@ -1197,7 +1199,7 @@ private fun OwnerSidebar(
             ) {
                 Column {
                     Text(
-                        text = "MTANAV",
+                        text = "CAMPNAV",
                         fontSize = 22.sp,
                         fontWeight = FontWeight.Black,
                         color = SurfaceWhite,
@@ -4637,8 +4639,21 @@ private fun OwnerShopProfileSubContent(
     var shopAddress by remember(business?.id) {
         mutableStateOf(business?.address?.takeIf { it.isNotBlank() } ?: signupDraft?.areaStreet.orEmpty())
     }
+    var regionInput by remember(business?.id) {
+        mutableStateOf(
+            TanzaniaRegions.normalizeRegionName(
+                business?.city?.takeIf { it.isNotBlank() } ?: signupDraft?.city
+            )
+        )
+    }
     var districtInput by remember(business?.id) {
-        mutableStateOf(business?.city?.takeIf { it.isNotBlank() } ?: signupDraft?.city ?: "Dar es Salaam")
+        val initialRegion = TanzaniaRegions.normalizeRegionName(
+            business?.city?.takeIf { it.isNotBlank() } ?: signupDraft?.city
+        )
+        mutableStateOf(
+            business?.region?.takeIf { it.isNotBlank() }
+                ?: TanzaniaRegions.districtsFor(initialRegion).firstOrNull().orEmpty()
+        )
     }
     val initialPhone = business?.phone?.takeIf { it.isNotBlank() }
         ?: signupDraft?.phoneNumber?.takeIf { it.isNotBlank() }
@@ -4657,6 +4672,7 @@ private fun OwnerShopProfileSubContent(
     }
     var supportsDelivery by remember(business?.id) { mutableStateOf(business?.supportsDelivery ?: true) }
     var supportsPickup by remember(business?.id) { mutableStateOf(business?.supportsPickup ?: true) }
+    var shipsNationwide by remember(business?.id) { mutableStateOf(business?.shipsNationwide ?: false) }
     var isShopPublished by remember(business?.id, business?.isPublished) { mutableStateOf(business?.isPublished ?: true) }
 
     var lat by remember(business?.id) { mutableStateOf(business?.latitude ?: signupDraft?.latitude ?: -6.8182) }
@@ -4712,9 +4728,11 @@ private fun OwnerShopProfileSubContent(
                         phone = shopPhone.ifBlank { shopWhatsapp }.trim(),
                         logoUrl = shopPhotoUrl.ifBlank { null },
                         websiteUrl = shopWebsiteUrl.ifBlank { null },
-                        city = districtInput.trim(),
+                        city = regionInput.trim(),
+                        region = districtInput.trim().ifBlank { null },
                         supportsDelivery = supportsDelivery,
                         supportsPickup = supportsPickup,
+                        shipsNationwide = shipsNationwide,
                         latitude = lat,
                         longitude = lng,
                         whatsapp = shopWhatsapp.ifBlank { shopPhone }.trim(),
@@ -4952,12 +4970,26 @@ private fun OwnerShopProfileSubContent(
                                 modifier = mod
                             )
                         }
+                        val regionField: @Composable (Modifier) -> Unit = { mod ->
+                            TanzaniaRegionFormDropdown(
+                                selectedRegion = regionInput,
+                                onRegionSelected = { nextRegion ->
+                                    regionInput = nextRegion
+                                    val districts = TanzaniaRegions.districtsFor(nextRegion)
+                                    if (districtInput !in districts) {
+                                        districtInput = districts.firstOrNull().orEmpty()
+                                    }
+                                },
+                                language = language,
+                                modifier = mod
+                            )
+                        }
                         val districtField: @Composable (Modifier) -> Unit = { mod ->
-                            CompactAnimatedTextField(
-                                value = districtInput,
-                                onValueChange = { districtInput = it },
-                                label = if (language == AppLanguage.SW) "Wilaya / Mji" else "District / City",
-                                leadingIcon = MtanavIcons.MapOutline,
+                            TanzaniaDistrictFormDropdown(
+                                regionName = regionInput,
+                                selectedDistrict = districtInput,
+                                onDistrictSelected = { districtInput = it },
+                                language = language,
                                 modifier = mod
                             )
                         }
@@ -5030,9 +5062,10 @@ private fun OwnerShopProfileSubContent(
                                     taglineField(Modifier.weight(1f))
                                 }
                                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-                                    areaField(Modifier.weight(1f))
+                                    regionField(Modifier.weight(1f))
                                     districtField(Modifier.weight(1f))
                                 }
+                                areaField(Modifier.fillMaxWidth())
                                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
                                     phoneField(Modifier.weight(1f))
                                     waField(Modifier.weight(1f))
@@ -5046,8 +5079,9 @@ private fun OwnerShopProfileSubContent(
                             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 nameField(Modifier.fillMaxWidth())
                                 taglineField(Modifier.fillMaxWidth())
-                                areaField(Modifier.fillMaxWidth())
+                                regionField(Modifier.fillMaxWidth())
                                 districtField(Modifier.fillMaxWidth())
+                                areaField(Modifier.fillMaxWidth())
                                 phoneField(Modifier.fillMaxWidth())
                                 waField(Modifier.fillMaxWidth())
                                 hoursField(Modifier.fillMaxWidth())
@@ -5159,6 +5193,23 @@ private fun OwnerShopProfileSubContent(
                                     )
                                 }
                             }
+                        }
+                    }
+
+                    // Ships Nationwide (Tuma Mkoani) Toggle
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = if (shipsNationwide) PrimaryLight else Color(0xFFF9FAFB),
+                        border = BorderStroke(1.dp, if (shipsNationwide) AuthPrimaryGreen.copy(alpha = 0.45f) else Border),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Box(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
+                            SettingsToggleRow(
+                                title = MtanavStrings.shipsNationwideToggle(language),
+                                subtitle = MtanavStrings.shipsNationwideSubtitle(language),
+                                checked = shipsNationwide,
+                                onCheckedChange = { shipsNationwide = it }
+                            )
                         }
                     }
 
@@ -5339,6 +5390,7 @@ private fun OwnerSettingsSubContent(
 
     var deliveryPricingRule by remember { mutableStateOf("Calculated / Negotiated via WhatsApp") }
     var deliveryFlatFee by remember { mutableStateOf("") }
+    var shipsNationwideSetting by remember(business) { mutableStateOf(business.shipsNationwide) }
 
     var isPaused by remember { mutableStateOf(false) }
     var pauseNote by remember { mutableStateOf("") }
@@ -5524,6 +5576,13 @@ private fun OwnerSettingsSubContent(
                 }
 
                 SettingsToggleRow(
+                    title = MtanavStrings.shipsNationwideToggle(language),
+                    subtitle = MtanavStrings.shipsNationwideSubtitle(language),
+                    checked = shipsNationwideSetting,
+                    onCheckedChange = { shipsNationwideSetting = it }
+                )
+
+                SettingsToggleRow(
                     title = if (language == AppLanguage.SW) "Weka 'Imeisha' Stoo Ikiwa 0" else "Auto-Mark Zero Stock as Out of Stock",
                     subtitle = if (language == AppLanguage.SW) "Zuia oda za bidhaa zilizokwisha stooni." else "Hide out-of-stock products from new orders.",
                     checked = autoOutOfStock,
@@ -5583,7 +5642,7 @@ private fun OwnerSettingsSubContent(
                             color = TextPrimary
                         )
                         Text(
-                            text = if (language == AppLanguage.SW) "Chagua Kiswahili au Kiingereza kwa jukwaa zima." else "Switch between Swahili and English across MTANAV.",
+                            text = if (language == AppLanguage.SW) "Chagua Kiswahili au Kiingereza kwa jukwaa zima." else "Switch between Swahili and English across CAMPNAV.",
                             fontSize = 11.5.sp,
                             color = TextSecondary
                         )
@@ -5636,19 +5695,23 @@ private fun OwnerSettingsSubContent(
                             dataSaverMode = dataSaverMode
                         )
                         repository.updateBusinessSettings(businessId, newSettings)
-                        if (whatsappNumberInput.isNotBlank() && whatsappNumberInput.trim() != (business.phone ?: "").trim()) {
+                        val phoneChanged = whatsappNumberInput.isNotBlank() && whatsappNumberInput.trim() != (business.phone ?: "").trim()
+                        val nationwideChanged = shipsNationwideSetting != business.shipsNationwide
+                        if (phoneChanged || nationwideChanged) {
                             try {
                                 repository.updateBusinessProfile(
                                     businessId = businessId,
                                     name = business.name,
                                     description = business.description,
                                     address = business.address,
-                                    phone = MtanavStrings.normalizeTzPhone(whatsappNumberInput.trim()),
+                                    phone = if (phoneChanged) MtanavStrings.normalizeTzPhone(whatsappNumberInput.trim()) else business.phone,
                                     logoUrl = business.logoUrl,
                                     websiteUrl = business.websiteUrl,
                                     city = business.city,
+                                    region = business.region,
                                     supportsDelivery = business.supportsDelivery,
                                     supportsPickup = business.supportsPickup,
+                                    shipsNationwide = shipsNationwideSetting,
                                     latitude = business.latitude,
                                     longitude = business.longitude
                                 )

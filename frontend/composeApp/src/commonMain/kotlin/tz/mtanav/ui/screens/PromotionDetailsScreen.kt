@@ -144,9 +144,9 @@ fun PromotionDetailsScreen(
                 val expiryDateFormatted = FormattingUtils.formatDateReadable(p.expiryDate, fallback = "No Expiry")
                 val expiryUrgency = if (isExpired) null else FormattingUtils.getUrgencyTag(p.expiryDate, isDeadline = false)
                 val claimMessage = if (language == AppLanguage.SW) {
-                    "Habari, nimeona ofa ya \"${p.title}\" kutoka $resolvedShopName kwenye MTANAV. Je, bado ipo?"
+                    "Habari, nimeona ofa ya \"${p.title}\" kutoka $resolvedShopName kwenye CAMPNAV. Je, bado ipo?"
                 } else {
-                    "Hello, I saw the offer \"${p.title}\" from $resolvedShopName on MTANAV. Is it still available?"
+                    "Hello, I saw the offer \"${p.title}\" from $resolvedShopName on CAMPNAV. Is it still available?"
                 }
 
                 Column(

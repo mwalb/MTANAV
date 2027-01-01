@@ -35,7 +35,7 @@ fun main() {
         }
     }
     onWasmReady {
-        CanvasBasedWindow(title = "MTANAV", canvasElementId = "ComposeTarget") {
+        CanvasBasedWindow(title = "CAMPNAV", canvasElementId = "ComposeTarget") {
             App(locationNavigator = LocationNavigator())
         }
     }

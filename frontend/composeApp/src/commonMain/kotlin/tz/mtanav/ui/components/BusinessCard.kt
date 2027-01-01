@@ -66,6 +66,21 @@ fun BusinessCard(
                             fontWeight = FontWeight.Medium
                         )
                     }
+                    if (business.shipsNationwide) {
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Surface(
+                            shape = RoundedCornerShape(999.dp),
+                            color = Color(0xFFE4F3EE)
+                        ) {
+                            Text(
+                                text = "📦 ${MtanavStrings.tumaMkoaniBadge(language)}",
+                                fontSize = 10.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = BrandGreenDark,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                            )
+                        }
+                    }
                 }
 
                 Surface(

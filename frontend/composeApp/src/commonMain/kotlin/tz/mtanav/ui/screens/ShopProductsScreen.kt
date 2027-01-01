@@ -550,7 +550,7 @@ fun ShopProductsScreen(
                                 // Optional subtle In-App Message link
                                 if (!isOwnerPreview) {
                                     Text(
-                                        text = if (language == AppLanguage.SW) "Au tuma ujumbe ndani ya MTANAV →" else "Or send an in-app message →",
+                                        text = if (language == AppLanguage.SW) "Au tuma ujumbe ndani ya CAMPNAV →" else "Or send an in-app message →",
                                         fontSize = 11.5.sp,
                                         fontWeight = FontWeight.SemiBold,
                                         color = AuthPrimaryGreen,
@@ -1071,9 +1071,9 @@ private fun ServiceCard(
                     onClick = {
                         if (shopPhone.isNotBlank()) {
                             val msg = if (service.isNegotiable) {
-                                "Habari $shopName, nimeona huduma ya ${service.serviceName} (${FormattingUtils.formatTsh(service.price)}) kwenye MTANAV. Tunaweza kuzungumza bei?"
+                                "Habari $shopName, nimeona huduma ya ${service.serviceName} (${FormattingUtils.formatTsh(service.price)}) kwenye CAMPNAV. Tunaweza kuzungumza bei?"
                             } else {
-                                "Habari $shopName, ningependa kuweka nafasi ya huduma: ${service.serviceName} (${FormattingUtils.formatTsh(service.price)}) kupitia MTANAV."
+                                "Habari $shopName, ningependa kuweka nafasi ya huduma: ${service.serviceName} (${FormattingUtils.formatTsh(service.price)}) kupitia CAMPNAV."
                             }
                             locationNavigator.openWhatsApp(shopPhone, msg)
                         }

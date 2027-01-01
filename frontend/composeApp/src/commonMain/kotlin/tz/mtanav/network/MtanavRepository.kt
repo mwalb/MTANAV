@@ -27,7 +27,9 @@ import kotlin.math.*
 private data class LocalBusinessOverlay(
     val isPublished: Boolean? = null,
     val whatsapp: String? = null,
-    val openingHours: String? = null
+    val openingHours: String? = null,
+    val shipsNationwide: Boolean? = null,
+    val city: String? = null
 )
 
 @Serializable
@@ -266,10 +268,12 @@ class MtanavRepository(private val baseUrl: String = ApiConfig.getBaseUrl()) {
         return biz.copy(
             name = biz.name.ifBlank { signup?.shopName.orEmpty() },
             address = biz.address.ifBlank { signup?.areaStreet.orEmpty() },
+            city = ov?.city?.takeIf { it.isNotBlank() } ?: biz.city.ifBlank { signup?.city ?: "Dar es Salaam" },
             phone = biz.phone?.takeIf { it.isNotBlank() } ?: fallbackPhone,
             isPublished = ov?.isPublished ?: biz.isPublished,
             whatsapp = ov?.whatsapp?.takeIf { it.isNotBlank() } ?: biz.whatsapp?.takeIf { it.isNotBlank() } ?: biz.phone ?: fallbackPhone,
-            openingHours = ov?.openingHours?.takeIf { it.isNotBlank() } ?: biz.openingHours
+            openingHours = ov?.openingHours?.takeIf { it.isNotBlank() } ?: biz.openingHours,
+            shipsNationwide = ov?.shipsNationwide ?: biz.shipsNationwide
         )
     }
 
@@ -449,7 +453,7 @@ class MtanavRepository(private val baseUrl: String = ApiConfig.getBaseUrl()) {
                     applicationDeadline = tz.mtanav.util.FormattingUtils.formatIsoDateDaysFromNow(21),
                     qualifications = "Valid riding license, reliable motorcycle, good knowledge of Dar es Salaam roads.",
                     responsibilities = "Pick up items from shop, deliver safely to clients, update delivery statuses on app.",
-                    contactInstructions = "Apply via MTANAV app or call shop manager directly.",
+                    contactInstructions = "Apply via CAMPNAV app or call shop manager directly.",
                     createdAt = tz.mtanav.util.FormattingUtils.formatIsoDateDaysFromNow(-1)
                 ),
                 JobDto(
@@ -517,7 +521,7 @@ class MtanavRepository(private val baseUrl: String = ApiConfig.getBaseUrl()) {
                     applicationDeadline = tz.mtanav.util.FormattingUtils.formatIsoDateDaysFromNow(15),
                     qualifications = "At least 2 years hands-on phone repair experience.",
                     responsibilities = "Diagnose hardware faults, perform screen & chip repairs, test repaired devices.",
-                    contactInstructions = "Apply through MTANAV platform with portfolio or references.",
+                    contactInstructions = "Apply through CAMPNAV platform with portfolio or references.",
                     createdAt = tz.mtanav.util.FormattingUtils.formatIsoDateDaysFromNow(-3)
                 ),
                 JobDto(
@@ -642,7 +646,7 @@ class MtanavRepository(private val baseUrl: String = ApiConfig.getBaseUrl()) {
                 setBody(loginRequest)
             }
         } catch (e: Throwable) {
-            throw Exception("Could not connect to MTANAV server. Check your internet connection.")
+            throw Exception("Could not connect to CAMPNAV server. Check your internet connection.")
         }
         if (!httpResponse.status.isSuccess()) {
             throw Exception(extractApiError(httpResponse, "Invalid email/phone or password."))
@@ -661,7 +665,7 @@ class MtanavRepository(private val baseUrl: String = ApiConfig.getBaseUrl()) {
                 setBody(registerRequest)
             }
         } catch (e: Throwable) {
-            throw Exception("Could not connect to MTANAV server. Check your internet connection.")
+            throw Exception("Could not connect to CAMPNAV server. Check your internet connection.")
         }
         if (!httpResponse.status.isSuccess()) {
             throw Exception(extractApiError(httpResponse, "Registration failed. Please check your details."))
@@ -810,15 +814,18 @@ class MtanavRepository(private val baseUrl: String = ApiConfig.getBaseUrl()) {
         role: String,
         shopName: String? = null,
         areaStreet: String? = null,
+        city: String? = null,
         latitude: Double? = null,
         longitude: Double? = null
     ): AuthResponse = withContext(Dispatchers.Default) {
         val isSw = MtanavLocale.current == AppLanguage.SW
         val cleanArea = areaStreet?.trim()?.takeIf { it.isNotBlank() }
+        val cleanCity = city?.trim()?.takeIf { it.isNotBlank() }
         if (role.equals("BUSINESS_OWNER", ignoreCase = true)) {
             saveSignupShopProfile(
                 shopName = shopName,
                 areaStreet = cleanArea,
+                city = cleanCity,
                 phoneNumber = phoneNumber,
                 latitude = latitude,
                 longitude = longitude
@@ -833,6 +840,7 @@ class MtanavRepository(private val baseUrl: String = ApiConfig.getBaseUrl()) {
             shopName = shopName?.trim()?.takeIf { it.isNotBlank() },
             area = cleanArea,
             areaStreet = cleanArea,
+            city = cleanCity,
             latitude = latitude,
             longitude = longitude
         )
@@ -874,7 +882,7 @@ class MtanavRepository(private val baseUrl: String = ApiConfig.getBaseUrl()) {
                         phoneNumber = phoneNumber,
                         latitude = latitude,
                         longitude = longitude,
-                        city = "Dar es Salaam"
+                        city = cleanCity ?: "Dar es Salaam"
                     )
                 }
                 return@withContext auth
@@ -945,7 +953,7 @@ class MtanavRepository(private val baseUrl: String = ApiConfig.getBaseUrl()) {
         } catch (_: Throwable) {
             throw Exception(
                 if (isSw) "Imeshindwa kuunganisha na mtandao kwa Google Sign-In. Angalia intaneti yako."
-                else "Could not connect to MTANAV server for Google Sign-In. Check your internet connection."
+                else "Could not connect to CAMPNAV server for Google Sign-In. Check your internet connection."
             )
         }
         val rawBody = try { httpResponse.bodyAsText() } catch (_: Throwable) { "" }
@@ -1071,7 +1079,8 @@ class MtanavRepository(private val baseUrl: String = ApiConfig.getBaseUrl()) {
         keywords: List<String>? = null,
         listingType: String? = null,
         categoryId: String? = null,
-        freeOnly: Boolean? = null
+        freeOnly: Boolean? = null,
+        shipsNationwide: Boolean? = null
     ): List<BusinessMapDto> = withContext(Dispatchers.Default) {
         try {
             val response: ApiResponseWrapper<List<BusinessMapDto>> = client.get("$baseUrl/businesses/map") {
@@ -1087,7 +1096,7 @@ class MtanavRepository(private val baseUrl: String = ApiConfig.getBaseUrl()) {
                 distanceKm?.let { parameter("maxDistanceKm", it) }
                 userLat?.let { parameter("userLat", it) }
                 userLng?.let { parameter("userLng", it) }
-                region?.takeIf { it.isNotBlank() && it != "All Regions" }?.let { parameter("region", it) }
+                region?.takeIf { it.isNotBlank() && it != "All Regions" && it != "All Tanzania" }?.let { parameter("region", it) }
                 district?.takeIf { it.isNotBlank() && it != "All Districts" }?.let { parameter("district", it) }
                 neighbourhood?.takeIf { it.isNotBlank() }?.let {
                     parameter("area", it)
@@ -1097,6 +1106,7 @@ class MtanavRepository(private val baseUrl: String = ApiConfig.getBaseUrl()) {
                 if (freeOnly == true && listingType == "service") parameter("freeOnly", true)
                 verifiedOnly?.takeIf { it }?.let { parameter("verifiedOnly", it) }
                 promotionsOnly?.takeIf { it }?.let { parameter("promotionsOnly", it) }
+                if (shipsNationwide == true) parameter("shipsNationwide", true)
                 minRating?.let { parameter("minRating", it) }
                 availableNow?.takeIf { it }?.let { parameter("availableNow", it) }
                 sort?.takeIf { it != SortOption.NEAREST }?.let { parameter("sort", it.name) }
@@ -1113,7 +1123,7 @@ class MtanavRepository(private val baseUrl: String = ApiConfig.getBaseUrl()) {
             getFallbackMapBusinesses(
                 productId, serviceId, query, categoryId ?: category, subcategory, minPrice, maxPrice, distanceKm,
                 userLat, userLng, region, district, neighbourhood, inStockOnly, verifiedOnly,
-                promotionsOnly, minRating, availableNow, sort, keywords, listingType, freeOnly
+                promotionsOnly, minRating, availableNow, sort, keywords, listingType, freeOnly, shipsNationwide
             ).filterNot { isLocallyUnpublished(it.id) }
         }
     }
@@ -1963,8 +1973,10 @@ class MtanavRepository(private val baseUrl: String = ApiConfig.getBaseUrl()) {
         logoUrl: String?,
         websiteUrl: String? = null,
         city: String? = null,
+        region: String? = null,
         supportsDelivery: Boolean = true,
         supportsPickup: Boolean = true,
+        shipsNationwide: Boolean? = null,
         latitude: Double? = null,
         longitude: Double? = null,
         whatsapp: String? = null,
@@ -1975,6 +1987,8 @@ class MtanavRepository(private val baseUrl: String = ApiConfig.getBaseUrl()) {
         val resolvedPublished = isPublished ?: prevOv?.isPublished ?: businessCache[businessId]?.isPublished ?: true
         val resolvedWhatsapp = whatsapp ?: prevOv?.whatsapp ?: businessCache[businessId]?.whatsapp ?: phone
         val resolvedHours = openingHours ?: prevOv?.openingHours ?: businessCache[businessId]?.openingHours
+        val resolvedShipsNationwide = shipsNationwide ?: prevOv?.shipsNationwide ?: businessCache[businessId]?.shipsNationwide ?: false
+        val resolvedCity = city?.takeIf { it.isNotBlank() } ?: prevOv?.city ?: businessCache[businessId]?.city ?: "Dar es Salaam"
 
         val payload = CreateBusinessRequest(
             name = name.ifBlank { businessCache[businessId]?.name ?: "My Shop" },
@@ -1983,10 +1997,12 @@ class MtanavRepository(private val baseUrl: String = ApiConfig.getBaseUrl()) {
             websiteUrl = websiteUrl,
             supportsDelivery = supportsDelivery,
             supportsPickup = supportsPickup,
+            shipsNationwide = resolvedShipsNationwide,
             latitude = latitude ?: businessCache[businessId]?.latitude ?: -6.8182,
             longitude = longitude ?: businessCache[businessId]?.longitude ?: 39.2778,
             address = address.ifBlank { businessCache[businessId]?.address ?: "Dar es Salaam" },
-            city = city?.takeIf { it.isNotBlank() } ?: businessCache[businessId]?.city ?: "Dar es Salaam",
+            city = resolvedCity,
+            region = region?.takeIf { it.isNotBlank() } ?: businessCache[businessId]?.region,
             logoUrl = logoUrl,
             isPublished = resolvedPublished,
             whatsapp = resolvedWhatsapp,
@@ -2001,9 +2017,11 @@ class MtanavRepository(private val baseUrl: String = ApiConfig.getBaseUrl()) {
             }.body()
             val remote = response.data ?: throw Exception("Failed to update business")
             remote.copy(
+                city = resolvedCity,
                 isPublished = resolvedPublished,
                 whatsapp = resolvedWhatsapp ?: remote.whatsapp,
-                openingHours = resolvedHours ?: remote.openingHours
+                openingHours = resolvedHours ?: remote.openingHours,
+                shipsNationwide = resolvedShipsNationwide
             )
         } catch (e: Exception) {
             val idx = mockBusinesses.indexOfFirst { it.id == businessId }
@@ -2016,9 +2034,11 @@ class MtanavRepository(private val baseUrl: String = ApiConfig.getBaseUrl()) {
                     phone = phone,
                     logoUrl = logoUrl,
                     websiteUrl = websiteUrl,
-                    city = city ?: old.city,
+                    city = resolvedCity,
+                    region = region?.takeIf { it.isNotBlank() } ?: old.region,
                     supportsDelivery = supportsDelivery,
                     supportsPickup = supportsPickup,
+                    shipsNationwide = resolvedShipsNationwide,
                     latitude = latitude ?: old.latitude,
                     longitude = longitude ?: old.longitude,
                     isPublished = resolvedPublished,
@@ -2041,9 +2061,11 @@ class MtanavRepository(private val baseUrl: String = ApiConfig.getBaseUrl()) {
                     verificationStatus = fallbackBase?.verificationStatus ?: "UNVERIFIED",
                     supportsDelivery = supportsDelivery,
                     supportsPickup = supportsPickup,
+                    shipsNationwide = resolvedShipsNationwide,
                     latitude = latitude ?: -6.8182,
                     longitude = longitude ?: 39.2778,
-                    city = city ?: "Dar es Salaam",
+                    city = resolvedCity,
+                    region = region?.takeIf { it.isNotBlank() } ?: fallbackBase?.region,
                     imageUrls = fallbackBase?.imageUrls ?: emptyList(),
                     isPublished = resolvedPublished,
                     whatsapp = resolvedWhatsapp,
@@ -2056,7 +2078,9 @@ class MtanavRepository(private val baseUrl: String = ApiConfig.getBaseUrl()) {
         businessOverlayCache[businessId] = LocalBusinessOverlay(
             isPublished = resolvedPublished,
             whatsapp = resolvedWhatsapp,
-            openingHours = resolvedHours
+            openingHours = resolvedHours,
+            shipsNationwide = resolvedShipsNationwide,
+            city = resolvedCity
         )
         persistBusinessOverlays()
         businessCache[businessId] = updated
@@ -3449,24 +3473,31 @@ class MtanavRepository(private val baseUrl: String = ApiConfig.getBaseUrl()) {
         sort: SortOption?,
         keywords: List<String>? = null,
         listingType: String? = null,
-        freeOnly: Boolean? = null
+        freeOnly: Boolean? = null,
+        shipsNationwide: Boolean? = null
     ): List<BusinessMapDto> {
         val allBusinesses = listOf(
-            BusinessMapDto(1, "Kariakoo Wholesale Fashion & Shoes", -6.8182, 39.2778, "Swahili Street / Aggrey, Kariakoo", "Dar es Salaam", "Kariakoo Commercial Complex", "A-12", 4.8, 52, "https://images.unsplash.com/photo-1555529669-e69e7aa0ba9a?w=400", "Shoes & Fashion", 45000.0, phone = "+255711000001", type = "product", category = "fashion", categories = listOf("fashion", "home"), verified = true),
-            BusinessMapDto(2, "Mlimani Tech Hub & Electronics", -6.7725, 39.2215, "Mlimani City Mall, Sinza", "Dar es Salaam", "Mlimani Mall Block B", "B-104", 4.7, 45, "https://images.unsplash.com/photo-1526738549149-8e07eca6c147?w=400", "Laptops & Phones", 850000.0, phone = "+255711000002", type = "product", category = "electronics", categories = listOf("electronics", "phones"), verified = true),
-            BusinessMapDto(3, "Sinza Mori Hardware & Home Supplies", -6.7845, 39.2280, "Shekilango Road, Sinza Mori", "Dar es Salaam", "Mori Plaza", "Shop 5", 4.6, 38, "https://images.unsplash.com/photo-1581235720704-06d3acfcb36f?w=400", "Cement & Tools", 21500.0, phone = "+255711000003", type = "product", category = "hardware", categories = listOf("hardware", "furniture", "home"), verified = true),
-            BusinessMapDto(4, "Mikocheni Auto Care & Detailing Garage", -6.7580, 39.2450, "Old Bagamoyo Road, Mikocheni B", "Dar es Salaam", "Mikocheni Auto Yard", "Yard 1", 4.8, 60, "https://images.unsplash.com/photo-1503376780353-7e6692767b70?w=400", "Garage & Car Wash", 25000.0, phone = "+255711000004", type = "service", category = "garage", categories = listOf("garage", "autoparts"), verified = true),
-            BusinessMapDto(5, "Posta Quick Print, Cyber & Tech Clinic", -6.8150, 39.2880, "Samora Avenue, Posta Mpya", "Dar es Salaam", "Samora Tower", "204", 4.5, 29, "https://images.unsplash.com/photo-1562654501-a0ccc0fc3fb1?w=400", "Printing & Phone Repair", 35000.0, phone = "+255711000005", type = "both", category = "printing", categories = listOf("printing", "phone_repair", "stationery"), verified = true),
-            BusinessMapDto(6, "Mwenge Fresh Groceries & Grains Depot", -6.7680, 39.2310, "Mwenge Bus Terminal Market", "Dar es Salaam", "Mwenge Market Block C", "C-12", 4.4, 22, "https://images.unsplash.com/photo-1586201375761-83865001e31c?w=400", "Kyela Rice & Flour", 18500.0, phone = "+255711000006", type = "product", category = "food", categories = listOf("food"), verified = false),
-            BusinessMapDto(7, "Kinondoni Care Pharmacy & Beauty Studio", -6.7910, 39.2620, "Manyanya Street, Kinondoni Studio", "Dar es Salaam", "Studio Arcade", "Shop 2", 4.9, 74, "https://images.unsplash.com/photo-1560066984-138dadb4c035?w=400", "Health & Skincare", 24000.0, phone = "+255711000007", type = "both", category = "health", categories = listOf("health", "beauty", "salon"), verified = true),
-            BusinessMapDto(8, "Ubungo Parts, Spares & Tool Depot", -6.7990, 39.2080, "Morogoro Road, Ubungo External", "Dar es Salaam", "External Trade Complex", "E-05", 4.7, 41, "https://images.unsplash.com/photo-1486006920555-c77dce18193b?w=400", "Car Batteries & Tires", 240000.0, phone = "+255711000008", type = "product", category = "autoparts", categories = listOf("autoparts", "hardware"), verified = true),
-            BusinessMapDto(9, "Posta Financial Wakala & Forex Exchange", -6.8132, 39.2865, "Azikiwe Street, Posta", "Dar es Salaam", "Azikiwe Tower", "G-03", 4.6, 31, null, "Banking & Wakala", 0.0, phone = "+255711000009", type = "service", category = "financial", categories = listOf("financial"), verified = true),
-            BusinessMapDto(10, "Sinza Executive Barber & Grooming Lounge", -6.7810, 39.2230, "Sinza Palestina Road, Sinza", "Dar es Salaam", "Palestina Plaza", "Shop 4", 4.7, 28, null, "Executive Haircut", 15000.0, phone = "+255711000010", type = "service", category = "salon", categories = listOf("salon"), verified = false),
-            BusinessMapDto(11, "Mikocheni Home Laundry & Dry Cleaning", -6.7620, 39.2510, "Rose Garden Road, Mikocheni A", "Dar es Salaam", "Mikocheni Arcade", "Shop 1", 4.8, 33, null, "Dry Cleaning", 18000.0, phone = "+255711000011", type = "service", category = "home_laundry", categories = listOf("home_laundry"), verified = true),
-            BusinessMapDto(12, "Ubungo Fundi Electrical & Solar Solutions", -6.7950, 39.2010, "Morogoro Road, Ubungo Maji", "Dar es Salaam", "Ubungo Service Hub", "B-02", 4.6, 26, null, "House Wiring & Solar", 150000.0, phone = "+255711000012", type = "service", category = "fundi", categories = listOf("fundi", "hardware"), verified = true),
-            BusinessMapDto(13, "Mwenge Express Bodaboda & Courier Cargo", -6.7650, 39.2290, "Mwenge ITA Road, Mwenge", "Dar es Salaam", "Mwenge Rider Terminal", "Bay 3", 4.7, 50, null, "Parcel Delivery", 5000.0, phone = "+255711000013", type = "service", category = "delivery", categories = listOf("delivery"), verified = true),
-            BusinessMapDto(14, "Mlimani Vocational & Tech Training Center", -6.7760, 39.2180, "University Road, Survey, Mlimani", "Dar es Salaam", "Survey Academy Complex", "Block A", 4.8, 40, null, "Driving & Coding Course", 180000.0, phone = "+255711000014", type = "service", category = "education", categories = listOf("education"), verified = true),
-            BusinessMapDto(15, "Kariakoo Utensils & Stainless Steel Mart", -6.8170, 39.2740, "Msimbazi Street / Nyamwezi, Kariakoo", "Dar es Salaam", "Msimbazi Trade Plaza", "S-04", 4.7, 37, null, "Cookware & Sufuria", 95000.0, phone = "+255711000015", type = "product", category = "home", categories = listOf("home", "food"), verified = true)
+            BusinessMapDto(1, "Kariakoo Wholesale Fashion & Shoes", -6.8182, 39.2778, "Swahili Street / Aggrey, Kariakoo", "Dar es Salaam", "Ilala", "Kariakoo Commercial Complex", "A-12", 4.8, 52, "https://images.unsplash.com/photo-1555529669-e69e7aa0ba9a?w=400", "Shoes & Fashion", 45000.0, shipsNationwide = true, phone = "+255711000001", type = "product", category = "fashion", categories = listOf("fashion", "home"), verified = true),
+            BusinessMapDto(2, "Mlimani Tech Hub & Electronics", -6.7725, 39.2215, "Mlimani City Mall, Sinza", "Dar es Salaam", "Ubungo", "Mlimani Mall Block B", "B-104", 4.7, 45, "https://images.unsplash.com/photo-1526738549149-8e07eca6c147?w=400", "Laptops & Phones", 850000.0, shipsNationwide = true, phone = "+255711000002", type = "product", category = "electronics", categories = listOf("electronics", "phones"), verified = true),
+            BusinessMapDto(3, "Sinza Mori Hardware & Home Supplies", -6.7845, 39.2280, "Shekilango Road, Sinza Mori", "Dar es Salaam", "Kinondoni", "Mori Plaza", "Shop 5", 4.6, 38, "https://images.unsplash.com/photo-1581235720704-06d3acfcb36f?w=400", "Cement & Tools", 21500.0, shipsNationwide = true, phone = "+255711000003", type = "product", category = "hardware", categories = listOf("hardware", "furniture", "home"), verified = true),
+            BusinessMapDto(4, "Mikocheni Auto Care & Detailing Garage", -6.7580, 39.2450, "Old Bagamoyo Road, Mikocheni B", "Dar es Salaam", "Kinondoni", "Mikocheni Auto Yard", "Yard 1", 4.8, 60, "https://images.unsplash.com/photo-1503376780353-7e6692767b70?w=400", "Garage & Car Wash", 25000.0, phone = "+255711000004", type = "service", category = "garage", categories = listOf("garage", "autoparts"), verified = true),
+            BusinessMapDto(5, "Posta Quick Print, Cyber & Tech Clinic", -6.8150, 39.2880, "Samora Avenue, Posta Mpya", "Dar es Salaam", "Ilala", "Samora Tower", "204", 4.5, 29, "https://images.unsplash.com/photo-1562654501-a0ccc0fc3fb1?w=400", "Printing & Phone Repair", 35000.0, phone = "+255711000005", type = "both", category = "printing", categories = listOf("printing", "phone_repair", "stationery"), verified = true),
+            BusinessMapDto(6, "Mwenge Fresh Groceries & Grains Depot", -6.7680, 39.2310, "Mwenge Bus Terminal Market", "Dar es Salaam", "Kinondoni", "Mwenge Market Block C", "C-12", 4.4, 22, "https://images.unsplash.com/photo-1586201375761-83865001e31c?w=400", "Kyela Rice & Flour", 18500.0, phone = "+255711000006", type = "product", category = "food", categories = listOf("food"), verified = false),
+            BusinessMapDto(7, "Kinondoni Care Pharmacy & Beauty Studio", -6.7910, 39.2620, "Manyanya Street, Kinondoni Studio", "Dar es Salaam", "Kinondoni", "Studio Arcade", "Shop 2", 4.9, 74, "https://images.unsplash.com/photo-1560066984-138dadb4c035?w=400", "Health & Skincare", 24000.0, phone = "+255711000007", type = "both", category = "health", categories = listOf("health", "beauty", "salon"), verified = true),
+            BusinessMapDto(8, "Ubungo Parts, Spares & Tool Depot", -6.7990, 39.2080, "Morogoro Road, Ubungo External", "Dar es Salaam", "Ubungo", "External Trade Complex", "E-05", 4.7, 41, "https://images.unsplash.com/photo-1486006920555-c77dce18193b?w=400", "Car Batteries & Tires", 240000.0, shipsNationwide = true, phone = "+255711000008", type = "product", category = "autoparts", categories = listOf("autoparts", "hardware"), verified = true),
+            BusinessMapDto(9, "Posta Financial Wakala & Forex Exchange", -6.8132, 39.2865, "Azikiwe Street, Posta", "Dar es Salaam", "Ilala", "Azikiwe Tower", "G-03", 4.6, 31, null, "Banking & Wakala", 0.0, phone = "+255711000009", type = "service", category = "financial", categories = listOf("financial"), verified = true),
+            BusinessMapDto(10, "Sinza Executive Barber & Grooming Lounge", -6.7810, 39.2230, "Sinza Palestina Road, Sinza", "Dar es Salaam", "Ubungo", "Palestina Plaza", "Shop 4", 4.7, 28, null, "Executive Haircut", 15000.0, phone = "+255711000010", type = "service", category = "salon", categories = listOf("salon"), verified = false),
+            BusinessMapDto(20, "Arusha Clocktower Electronics & Phones", -3.3869, 36.6830, "Sokoine Road, Clocktower, Arusha", "Arusha", "Arusha City", null, null, 4.8, 34, "https://images.unsplash.com/photo-1526738549149-8e07eca6c147?w=400", "Smartphones & Laptops", 420000.0, shipsNationwide = true, phone = "+255711000020", type = "product", category = "electronics", categories = listOf("electronics", "phones"), verified = true),
+            BusinessMapDto(21, "Mwanza Rock City Auto & Spare Garage", -2.5164, 32.9175, "Kenyatta Road, Nyamagana, Mwanza", "Mwanza", "Nyamagana", null, null, 4.7, 27, "https://images.unsplash.com/photo-1503376780353-7e6692767b70?w=400", "Auto Diagnostics & Spares", 30000.0, shipsNationwide = false, phone = "+255711000021", type = "service", category = "garage", categories = listOf("garage"), verified = true),
+            BusinessMapDto(22, "Dodoma Capital Fashion & Textiles", -6.1630, 35.7516, "Nyerere Road, Dodoma City", "Dodoma", "Dodoma City", null, null, 4.6, 19, "https://images.unsplash.com/photo-1555529669-e69e7aa0ba9a?w=400", "Kitenge & Shoes", 38000.0, shipsNationwide = true, phone = "+255711000022", type = "product", category = "fashion", categories = listOf("fashion"), verified = true),
+            BusinessMapDto(23, "Mbeya Highlands Agro & Groceries", -8.9094, 33.4608, "Mwanjelwa Market, Mbeya City", "Mbeya", "Mbeya City", null, null, 4.9, 41, "https://images.unsplash.com/photo-1586201375761-83865001e31c?w=400", "Kyela Super Rice", 3200.0, shipsNationwide = true, phone = "+255711000023", type = "product", category = "food", categories = listOf("food"), verified = true),
+            BusinessMapDto(24, "Stone Town Spice & Beauty Boutique", -6.1659, 39.2026, "Darajani Street, Stone Town, Zanzibar", "Zanzibar", "Mjini Magharibi", null, null, 4.8, 39, "https://images.unsplash.com/photo-1560066984-138dadb4c035?w=400", "Spices & Skincare", 18000.0, shipsNationwide = true, phone = "+255711000024", type = "product", category = "beauty", categories = listOf("beauty", "food"), verified = true),
+            BusinessMapDto(25, "Morogoro Msamvu Hardware & Printing Hub", -6.8278, 37.6591, "Madaraka Road, Morogoro Municipal", "Morogoro", "Morogoro Municipal", null, null, 4.5, 18, "https://images.unsplash.com/photo-1581235720704-06d3acfcb36f?w=400", "Hardware & Printing", 15000.0, shipsNationwide = false, phone = "+255711000025", type = "both", category = "hardware", categories = listOf("hardware", "printing"), verified = true),
+            BusinessMapDto(11, "Mikocheni Home Laundry & Dry Cleaning", -6.7620, 39.2510, "Rose Garden Road, Mikocheni A", "Dar es Salaam", "Kinondoni", "Mikocheni Arcade", "Shop 1", 4.8, 33, null, "Dry Cleaning", 18000.0, phone = "+255711000011", type = "service", category = "home_laundry", categories = listOf("home_laundry"), verified = true),
+            BusinessMapDto(12, "Ubungo Fundi Electrical & Solar Solutions", -6.7950, 39.2010, "Morogoro Road, Ubungo Maji", "Dar es Salaam", "Ubungo", "Ubungo Service Hub", "B-02", 4.6, 26, null, "House Wiring & Solar", 150000.0, phone = "+255711000012", type = "service", category = "fundi", categories = listOf("fundi", "hardware"), verified = true),
+            BusinessMapDto(13, "Mwenge Express Bodaboda & Courier Cargo", -6.7650, 39.2290, "Mwenge ITA Road, Mwenge", "Dar es Salaam", "Kinondoni", "Mwenge Rider Terminal", "Bay 3", 4.7, 50, null, "Parcel Delivery", 5000.0, phone = "+255711000013", type = "service", category = "delivery", categories = listOf("delivery"), verified = true),
+            BusinessMapDto(14, "Mlimani Vocational & Tech Training Center", -6.7760, 39.2180, "University Road, Survey, Mlimani", "Dar es Salaam", "Ubungo", "Survey Academy Complex", "Block A", 4.8, 40, null, "Driving & Coding Course", 180000.0, phone = "+255711000014", type = "service", category = "education", categories = listOf("education"), verified = true),
+            BusinessMapDto(15, "Kariakoo Utensils & Stainless Steel Mart", -6.8170, 39.2740, "Msimbazi Street / Nyamwezi, Kariakoo", "Dar es Salaam", "Ilala", "Msimbazi Trade Plaza", "S-04", 4.7, 37, null, "Cookware & Sufuria", 95000.0, phone = "+255711000015", type = "product", category = "home", categories = listOf("home", "food"), verified = true)
         )
 
         val keywordTags = mapOf(
@@ -3555,11 +3586,13 @@ class MtanavRepository(private val baseUrl: String = ApiConfig.getBaseUrl()) {
             }
         }
 
-        if (!region.isNullOrBlank() && region != "All Regions") {
-            val r = region.trim().lowercase()
+        if (!region.isNullOrBlank() && region != "All Regions" && region != "All Tanzania") {
             filtered = filtered.filter {
-                it.city.lowercase().contains(r) || it.address.lowercase().contains(r)
+                TanzaniaRegions.matchesRegion(region, it.city, it.region, it.address)
             }
+        }
+        if (shipsNationwide == true) {
+            filtered = filtered.filter { it.shipsNationwide }
         }
 
         val reqType = listingType?.trim()?.lowercase()?.let {

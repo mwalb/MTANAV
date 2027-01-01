@@ -22,6 +22,7 @@ import tz.mtanav.model.AppLanguage
 import tz.mtanav.model.CreateBusinessRequest
 import tz.mtanav.model.MtanavLocale
 import tz.mtanav.model.MtanavStrings
+import tz.mtanav.model.TanzaniaRegions
 import tz.mtanav.network.MtanavRepository
 import tz.mtanav.theme.*
 import tz.mtanav.ui.components.*
@@ -45,6 +46,7 @@ fun BusinessRegistrationScreen(
     var phoneDigits by remember { mutableStateOf("") }
     var supportsDelivery by remember { mutableStateOf(true) }
     var supportsPickup by remember { mutableStateOf(true) }
+    var shipsNationwide by remember { mutableStateOf(false) }
 
     var region by remember { mutableStateOf("Dar es Salaam") }
     var district by remember { mutableStateOf("Ilala") }
@@ -144,9 +146,9 @@ fun BusinessRegistrationScreen(
                     )
                     Text(
                         text = if (language == AppLanguage.SW) {
-                            "Weka taarifa muhimu ili wateja wakupate kwenye ramani ya MTANAV."
+                            "Weka taarifa muhimu ili wateja wakupate kwenye ramani ya CAMPNAV."
                         } else {
-                            "Share a few details so nearby customers can find you on MTANAV."
+                            "Share a few details so nearby customers can find you on CAMPNAV."
                         },
                         fontSize = 13.sp,
                         color = TextSecondary,
@@ -350,6 +352,20 @@ fun BusinessRegistrationScreen(
                                     }
                                 }
 
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Checkbox(
+                                        checked = shipsNationwide,
+                                        onCheckedChange = { shipsNationwide = it },
+                                        colors = CheckboxDefaults.colors(checkedColor = AuthPrimaryGreen)
+                                    )
+                                    Text(
+                                        MtanavStrings.shipsNationwideToggle(language),
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = AuthPrimaryGreen
+                                    )
+                                }
+
                                 Spacer(modifier = Modifier.height(20.dp))
 
                                 AuthPrimaryButton(
@@ -387,7 +403,12 @@ fun BusinessRegistrationScreen(
                                                     locationNavigator.reverseGeocode(lat, lng) { resolvedArea, resolvedCity ->
                                                         isLocatingGps = false
                                                         if (!resolvedArea.isNullOrBlank()) street = resolvedArea
-                                                        if (!resolvedCity.isNullOrBlank()) region = resolvedCity
+                                                        if (!resolvedCity.isNullOrBlank()) {
+                                                            val norm = TanzaniaRegions.normalizeRegionName(resolvedCity, region)
+                                                            region = norm
+                                                            val dList = TanzaniaRegions.districtsFor(norm)
+                                                            if (district !in dList) district = dList.firstOrNull().orEmpty()
+                                                        }
                                                     }
                                                 },
                                                 onError = { err ->
@@ -433,21 +454,24 @@ fun BusinessRegistrationScreen(
                                 Spacer(modifier = Modifier.height(14.dp))
 
                                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                    OutlinedTextField(
-                                        value = region,
-                                        onValueChange = { region = it },
-                                        label = { Text(if (language == AppLanguage.SW) "Mkoa *" else "Region *") },
-                                        singleLine = true,
-                                        modifier = Modifier.weight(1f),
-                                        shape = RoundedCornerShape(10.dp)
+                                    TanzaniaRegionFormDropdown(
+                                        selectedRegion = region,
+                                        onRegionSelected = { nextRegion ->
+                                            region = nextRegion
+                                            val dList = TanzaniaRegions.districtsFor(nextRegion)
+                                            if (district !in dList) {
+                                                district = dList.firstOrNull().orEmpty()
+                                            }
+                                        },
+                                        language = language,
+                                        modifier = Modifier.weight(1f)
                                     )
-                                    OutlinedTextField(
-                                        value = district,
-                                        onValueChange = { district = it },
-                                        label = { Text(if (language == AppLanguage.SW) "Wilaya *" else "District *") },
-                                        singleLine = true,
-                                        modifier = Modifier.weight(1f),
-                                        shape = RoundedCornerShape(10.dp)
+                                    TanzaniaDistrictFormDropdown(
+                                        regionName = region,
+                                        selectedDistrict = district,
+                                        onDistrictSelected = { district = it },
+                                        language = language,
+                                        modifier = Modifier.weight(1f)
                                     )
                                 }
 
@@ -592,6 +616,7 @@ fun BusinessRegistrationScreen(
                                                             .filter { it.isNotBlank() }
                                                             .joinToString(", ")
                                                         val e164Phone = toE164TzPhone(phoneDigits)
+                                                        val regionCenter = TanzaniaRegions.findByName(region)
                                                         val req = CreateBusinessRequest(
                                                             name = businessName.trim(),
                                                             description = description.trim().ifBlank { null },
@@ -599,8 +624,9 @@ fun BusinessRegistrationScreen(
                                                             email = null,
                                                             supportsDelivery = supportsDelivery,
                                                             supportsPickup = supportsPickup,
-                                                            latitude = capturedLatitude ?: -6.8182,
-                                                            longitude = capturedLongitude ?: 39.2874,
+                                                            shipsNationwide = shipsNationwide,
+                                                            latitude = capturedLatitude ?: regionCenter?.latitude ?: -6.8182,
+                                                            longitude = capturedLongitude ?: regionCenter?.longitude ?: 39.2874,
                                                             address = addressParts.ifBlank { "$ward, $district" },
                                                             city = region.trim(),
                                                             region = district.trim(),

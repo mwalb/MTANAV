@@ -52,6 +52,7 @@ data class BusinessMapDto(
     val longitude: Double,
     val address: String,
     val city: String,
+    val region: String? = null,
     val buildingName: String? = null,
     val shopNumber: String? = null,
     val rating: Double = 0.0,
@@ -61,6 +62,7 @@ data class BusinessMapDto(
     val startingPrice: Double? = null,
     val supportsDelivery: Boolean = true,
     val supportsPickup: Boolean = true,
+    val shipsNationwide: Boolean = false,
     val phone: String? = null,
     val type: String = "product",
     val category: String? = null,
@@ -87,6 +89,7 @@ data class BusinessDto(
     val verificationSubmittedAt: String? = null,
     val supportsDelivery: Boolean,
     val supportsPickup: Boolean,
+    val shipsNationwide: Boolean = false,
     val latitude: Double,
     val longitude: Double,
     val address: String,
@@ -310,6 +313,7 @@ data class CreateBusinessRequest(
     val websiteUrl: String? = null,
     val supportsDelivery: Boolean = true,
     val supportsPickup: Boolean = true,
+    val shipsNationwide: Boolean? = null,
     val latitude: Double,
     val longitude: Double,
     val address: String,
@@ -434,6 +438,7 @@ data class OtpRequestPayload(
     val shopName: String? = null,
     val area: String? = null,
     val areaStreet: String? = null,
+    val city: String? = null,
     val latitude: Double? = null,
     val longitude: Double? = null
 )
@@ -448,6 +453,7 @@ data class OtpVerifyRegisterRequest(
     val shopName: String? = null,
     val area: String? = null,
     val areaStreet: String? = null,
+    val city: String? = null,
     val latitude: Double? = null,
     val longitude: Double? = null
 )

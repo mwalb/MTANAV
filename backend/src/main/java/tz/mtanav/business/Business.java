@@ -59,6 +59,10 @@ public class Business {
     @Column(name = "supports_pickup", nullable = false)
     private boolean supportsPickup;
 
+    @Builder.Default
+    @Column(name = "ships_nationwide", nullable = false)
+    private boolean shipsNationwide = false;
+
     @Column(nullable = false)
     private Double latitude;
 

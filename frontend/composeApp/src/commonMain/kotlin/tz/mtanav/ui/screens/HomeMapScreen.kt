@@ -90,6 +90,23 @@ fun HomeMapScreen(
     var isLoading by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
 
+    fun resolveRadiusCenter(filters: FilterState = filterState): Pair<Double, Double> {
+        val reg = TanzaniaRegions.findByName(filters.region)
+        val loc = userLocation
+        if (loc != null) {
+            if (reg == null) return loc
+            if (calculateDistanceKm(loc.first, loc.second, reg.latitude, reg.longitude) <= 100.0) {
+                return loc
+            }
+            return reg.latitude to reg.longitude
+        }
+        return if (reg != null) {
+            reg.latitude to reg.longitude
+        } else {
+            TanzaniaRegions.FALLBACK_CENTER_LAT to TanzaniaRegions.FALLBACK_CENTER_LNG
+        }
+    }
+
     val filteredListings = remember(rawBusinesses, sidebarMode, filterState, userLocation, activeRadiusKm, userExplicitDistance) {
         val isServicesMode = sidebarMode is SidebarMode.AllServices || sidebarMode is SidebarMode.ServiceResults
         val isProductsMode = sidebarMode is SidebarMode.AllProducts || sidebarMode is SidebarMode.ProductResults
@@ -116,15 +133,22 @@ fun HomeMapScreen(
         if (filterState.verifiedOnly) {
             list = list.filter { it.verified }
         }
-        val loc = userLocation
-        val maxDistKm = if (loc != null) {
-            if (userExplicitDistance) filterState.distanceKm else activeRadiusKm?.toDouble()
-        } else null
-        if (loc != null && maxDistKm != null) {
+        if (filterState.tumaMkoaniOnly) {
+            list = list.filter { it.shipsNationwide }
+        }
+        if (!filterState.region.isNullOrBlank() && filterState.region != "All Regions" && filterState.region != "All Tanzania") {
             list = list.filter { b ->
-                calculateDistanceKm(loc.first, loc.second, b.latitude, b.longitude) <= maxDistKm
+                TanzaniaRegions.matchesRegion(filterState.region, b.city, b.region, b.address)
             }
         }
+        val refCenter = resolveRadiusCenter(filterState)
+        val maxDistKm = if (userExplicitDistance) filterState.distanceKm else activeRadiusKm?.toDouble()
+        if (maxDistKm != null) {
+            list = list.filter { b ->
+                calculateDistanceKm(refCenter.first, refCenter.second, b.latitude, b.longitude) <= maxDistKm
+            }
+        }
+        val loc = userLocation
         when (filterState.sortOption) {
             SortOption.LOWEST_PRICE -> list.sortedWith(
                 compareBy<MapBusiness> { it.price ?: Double.MAX_VALUE }
@@ -134,10 +158,11 @@ fun HomeMapScreen(
                 compareByDescending<MapBusiness> { it.rating }
                     .thenByDescending { it.verified }
             )
-            SortOption.NEAREST -> if (loc != null) {
+            SortOption.NEAREST -> if (loc != null || maxDistKm != null) {
+                val distOrigin = loc ?: refCenter
                 // Distance sort with subtle Verified boost (-0.25 km tie-breaker)
                 list.sortedBy {
-                    calculateDistanceKm(loc.first, loc.second, it.latitude, it.longitude) -
+                    calculateDistanceKm(distOrigin.first, distOrigin.second, it.latitude, it.longitude) -
                         (if (it.verified) 0.25 else 0.0)
                 }
             } else {
@@ -232,10 +257,8 @@ fun HomeMapScreen(
                     else -> null
                 }
 
-                val loc = userLocation
-                val effDistanceKm = if (loc != null) {
-                    if (userExplicitDistance) filters.distanceKm else activeRadiusKm?.toDouble()
-                } else null
+                val refCenter = resolveRadiusCenter(filters)
+                val effDistanceKm = if (userExplicitDistance) filters.distanceKm else activeRadiusKm?.toDouble()
 
                 val dtos = repository.getMapBusinesses(
                     productId = filters.productId ?: productId,
@@ -246,8 +269,8 @@ fun HomeMapScreen(
                     minPrice = filters.minPrice,
                     maxPrice = filters.maxPrice,
                     distanceKm = effDistanceKm,
-                    userLat = loc?.first,
-                    userLng = loc?.second,
+                    userLat = if (effDistanceKm != null || userLocation != null) refCenter.first else null,
+                    userLng = if (effDistanceKm != null || userLocation != null) refCenter.second else null,
                     region = filters.region,
                     district = filters.district,
                     neighbourhood = filters.neighbourhood,
@@ -259,7 +282,8 @@ fun HomeMapScreen(
                     keywords = keywords,
                     listingType = listingType,
                     categoryId = categoryId,
-                    freeOnly = if (listingType == "service") filters.freeOnly else false
+                    freeOnly = if (listingType == "service") filters.freeOnly else false,
+                    shipsNationwide = filters.tumaMkoaniOnly.takeIf { it }
                 )
 
                 val mapped = dtos.map { it.toMapBusiness() }
@@ -285,29 +309,51 @@ fun HomeMapScreen(
         }
     }
 
-    fun activateStreetRadiusIfNeeded() {
-        val loc = userLocation
-        if (loc != null && !userExplicitDistance) {
+    fun activateStreetRadiusIfNeeded(filters: FilterState = filterState) {
+        if (!userExplicitDistance) {
             activeRadiusKm = 1
-            cameraTarget = Triple(loc.first, loc.second, 15f)
+            val center = resolveRadiusCenter(filters)
+            cameraTarget = Triple(center.first, center.second, 15f)
             cameraTargetTick++
         }
+    }
+
+    fun selectRegion(regionName: String?) {
+        val cleanRegion = regionName?.takeIf {
+            it.isNotBlank() && !it.equals("All Tanzania", ignoreCase = true) && !it.equals("All Regions", ignoreCase = true)
+        }
+        val nextFilters = filterState.copy(region = cleanRegion, district = null, distanceKm = null)
+        filterState = nextFilters
+        activeRadiusKm = null
+        userExplicitDistance = false
+        val target = TanzaniaRegions.findByName(cleanRegion)
+        if (target != null) {
+            cameraTarget = Triple(target.latitude, target.longitude, target.zoom)
+        } else {
+            cameraTarget = Triple(TanzaniaRegions.ALL_TANZANIA_LAT, TanzaniaRegions.ALL_TANZANIA_LNG, TanzaniaRegions.ALL_TANZANIA_ZOOM)
+        }
+        cameraTargetTick++
+        loadBusinesses(sidebarMode, nextFilters)
     }
 
     fun expandRadius(km: Int?) {
         userExplicitDistance = false
         activeRadiusKm = km
-        val loc = userLocation
         if (km == null) {
-            filterState = filterState.copy(distanceKm = null)
-            loadBusinesses(sidebarMode, filterState.copy(distanceKm = null))
+            val nextFilters = filterState.copy(distanceKm = null)
+            filterState = nextFilters
+            val reg = TanzaniaRegions.findByName(nextFilters.region)
+            if (reg != null) {
+                cameraTarget = Triple(reg.latitude, reg.longitude, reg.zoom)
+                cameraTargetTick++
+            }
+            loadBusinesses(sidebarMode, nextFilters)
             fitBoundsTick++
         } else {
             val z = when (km) { 1 -> 15f; 3 -> 13f; 5 -> 12f; else -> 12f }
-            if (loc != null) {
-                cameraTarget = Triple(loc.first, loc.second, z)
-                cameraTargetTick++
-            }
+            val center = resolveRadiusCenter()
+            cameraTarget = Triple(center.first, center.second, z)
+            cameraTargetTick++
             loadBusinesses(sidebarMode, filterState)
         }
     }
@@ -588,12 +634,14 @@ fun HomeMapScreen(
                     onOpenPromotionsRequested = onOpenPromotionsRequested,
                     onOpenEarnRequested = onOpenEarnRequested,
                     distanceKmFor = { biz ->
-                        userLocation?.let { loc ->
+                        val origin = userLocation ?: if (activeRadiusKm != null) resolveRadiusCenter() else null
+                        origin?.let { loc ->
                             calculateDistanceKm(loc.first, loc.second, biz.latitude, biz.longitude)
                         }
                     },
-                    activeRadiusKm = if (userLocation != null && !userExplicitDistance) activeRadiusKm else null,
+                    activeRadiusKm = if (!userExplicitDistance) activeRadiusKm else null,
                     onExpandRadius = { km -> expandRadius(km) },
+                    onRegionSelected = { reg -> selectRegion(reg) },
                     modifier = Modifier.width(360.dp).fillMaxHeight()
                 )
 
@@ -620,12 +668,14 @@ fun HomeMapScreen(
                             val nextFilters = filterState.copy(freeOnly = false)
                             filterState = nextFilters
                             sidebarMode = SidebarMode.AllProducts()
+                            activateStreetRadiusIfNeeded(nextFilters)
                             loadBusinesses(SidebarMode.AllProducts(), nextFilters)
                         },
                         onOpenServicesRequested = {
                             val nextFilters = filterState.copy(inStockOnly = false)
                             filterState = nextFilters
                             sidebarMode = SidebarMode.AllServices()
+                            activateStreetRadiusIfNeeded(nextFilters)
                             loadBusinesses(SidebarMode.AllServices(), nextFilters)
                         },
                         onOpenPromotionsRequested = onOpenPromotionsRequested,
@@ -646,7 +696,7 @@ fun HomeMapScreen(
                         focusRequestTick = focusRequestTick,
                         cameraTarget = cameraTarget,
                         cameraTargetTick = cameraTargetTick,
-                        autoFitBusinesses = (userLocation == null || activeRadiusKm == null || userExplicitDistance),
+                        autoFitBusinesses = (activeRadiusKm == null && !userExplicitDistance),
                         fitBoundsTick = fitBoundsTick,
                         onLocationPermissionGranted = { refreshUserLocation() },
                         initialFocusBusinessId = initialFocusBusinessId,
@@ -913,6 +963,14 @@ fun HomeMapScreen(
                         )
                     }
 
+                    // Compact Tanzania Region Switcher Pill right below the mobile search bar
+                    Spacer(modifier = Modifier.height(6.dp))
+                    RegionSwitcherPill(
+                        selectedRegion = filterState.region,
+                        language = language,
+                        onRegionSelected = { reg -> selectRegion(reg) }
+                    )
+
                     // Mobile live suggestions dropdown
                     if (showMobileSuggestions && searchQuery.trim().length >= 2) {
                         Spacer(modifier = Modifier.height(6.dp))
@@ -1129,6 +1187,7 @@ fun HomeMapScreen(
                                                         filterState = nextFilters
                                                         sidebarMode = newMode
                                                         searchQuery = ""
+                                                        activateStreetRadiusIfNeeded(nextFilters)
                                                         loadBusinesses(newMode, nextFilters)
                                                         mobileSheetSnap = MobileSheetSnap.HALF
                                                     }
@@ -1239,10 +1298,11 @@ fun HomeMapScreen(
 
                         Spacer(modifier = Modifier.height(6.dp))
 
-                        // Nearby header + Show all + count badge
+                        // Nearby header + active radius pill + Show all + count badge
+                        val displayRadiusKm = if (!userExplicitDistance) activeRadiusKm else null
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(horizontal = 12.dp, vertical = 4.dp)
@@ -1252,9 +1312,24 @@ fun HomeMapScreen(
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.ExtraBold,
                                 color = SurfaceWhite.copy(alpha = 0.65f),
-                                letterSpacing = 1.sp,
-                                modifier = Modifier.weight(1f)
+                                letterSpacing = 1.sp
                             )
+                            if (displayRadiusKm != null) {
+                                Surface(
+                                    shape = RoundedCornerShape(999.dp),
+                                    color = BrandGold.copy(alpha = 0.18f),
+                                    border = BorderStroke(1.dp, BrandGold.copy(alpha = 0.65f))
+                                ) {
+                                    Text(
+                                        text = MtanavStrings.withinKm(displayRadiusKm, language),
+                                        fontSize = 10.sp,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        color = BrandGold,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                                    )
+                                }
+                            }
+                            Spacer(modifier = Modifier.weight(1f))
                             if (isFiltered) {
                                 Surface(
                                     shape = RoundedCornerShape(999.dp),
@@ -1360,14 +1435,12 @@ fun HomeMapScreen(
                                     modifier = Modifier.fillMaxWidth().weight(1f).padding(12.dp)
                                 ) {
                                     RadiusEmptyStateBox(
-                                        activeRadiusKm = if (userLocation != null && !userExplicitDistance) activeRadiusKm else null,
+                                        activeRadiusKm = if (!userExplicitDistance) activeRadiusKm else null,
                                         isServices = isServicesActive,
                                         language = language,
                                         onExpandToKm = { km -> expandRadius(km) },
                                         onShowAll = {
                                             expandRadius(null)
-                                            filterState = FilterState()
-                                            searchQuery = ""
                                         },
                                         showClearHint = isFiltered
                                     )
@@ -1379,12 +1452,23 @@ fun HomeMapScreen(
                                     verticalArrangement = Arrangement.spacedBy(8.dp),
                                     modifier = Modifier.weight(1f).fillMaxWidth()
                                 ) {
+                                    if (!userExplicitDistance && activeRadiusKm != null) {
+                                        item(key = "radius-expand-controls") {
+                                            RadiusExpandControlsRow(
+                                                activeRadiusKm = activeRadiusKm,
+                                                language = language,
+                                                onExpandToKm = { km -> expandRadius(km) },
+                                                onShowAllInRegion = { expandRadius(null) },
+                                                modifier = Modifier.padding(bottom = 2.dp)
+                                            )
+                                        }
+                                    }
                                     items(filteredListings, key = { it.id }) { biz ->
                                         NearbyBusinessRowCard(
                                             business = biz,
                                             language = language,
                                             isSelected = selectedBusiness?.id == biz.id,
-                                            distanceKm = userLocation?.let { loc ->
+                                            distanceKm = (userLocation ?: if (activeRadiusKm != null) resolveRadiusCenter() else null)?.let { loc ->
                                                 calculateDistanceKm(loc.first, loc.second, biz.latitude, biz.longitude)
                                             },
                                             onClick = {
@@ -1474,7 +1558,19 @@ fun HomeMapScreen(
                 language = language,
                 isServicesMode = isServicesFilterMode,
                 onApply = { newFilters ->
+                    val regionChanged = newFilters.region != filterState.region
                     filterState = newFilters
+                    userExplicitDistance = newFilters.distanceKm != null
+                    if (regionChanged) {
+                        activeRadiusKm = null
+                        val reg = TanzaniaRegions.findByName(newFilters.region)
+                        cameraTarget = if (reg != null) {
+                            Triple(reg.latitude, reg.longitude, reg.zoom)
+                        } else {
+                            Triple(TanzaniaRegions.ALL_TANZANIA_LAT, TanzaniaRegions.ALL_TANZANIA_LNG, TanzaniaRegions.ALL_TANZANIA_ZOOM)
+                        }
+                        cameraTargetTick++
+                    }
                     showFilterModal = false
                     if (newFilters.useCurrentLocation && userLocation == null) {
                         locationNavigator.getCurrentLocation(
@@ -1496,6 +1592,8 @@ fun HomeMapScreen(
                 },
                 onClear = {
                     filterState = FilterState()
+                    userExplicitDistance = false
+                    activeRadiusKm = null
                     loadBusinesses(sidebarMode, FilterState())
                 },
                 onDismiss = { showFilterModal = false }

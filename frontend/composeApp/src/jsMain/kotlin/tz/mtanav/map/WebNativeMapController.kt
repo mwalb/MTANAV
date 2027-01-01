@@ -44,12 +44,128 @@ class WebNativeMapController(
     private var jsMap: dynamic = null
     private val markersMap = mutableMapOf<Long, dynamic>()
     private val markerPinUrlMap = mutableMapOf<Long, String>()
+    private var markerClustererInstance: dynamic = null
+    private val fallbackClusterMarkers = mutableListOf<dynamic>()
     private var selectedBusinessId: Long? = null
     private var activeInfoWindow: dynamic = null
     private var userLocationMarker: dynamic = null
     private var lastUserLat: Double? = null
     private var lastUserLng: Double? = null
     private var lastUserTitle: String = "You are here"
+
+    private fun buildClusterCircleSvg(count: Int, allServices: Boolean): String {
+        val fill = if (allServices) "#D97706" else "#0F4C3A"
+        val ring = if (allServices) "#FEF3C7" else "#F59E0B"
+        val size = when {
+            count >= 50 -> 52
+            count >= 10 -> 46
+            else -> 40
+        }
+        val half = size / 2
+        val outerR = half - 2
+        val innerR = half - 5
+        val fontSize = when {
+            count >= 100 -> 13
+            count >= 10 -> 14
+            else -> 15
+        }
+        val svg = "<svg xmlns='http://www.w3.org/2000/svg' width='$size' height='$size' viewBox='0 0 $size $size'>" +
+            "<circle cx='$half' cy='$half' r='$outerR' fill='$ring' fill-opacity='0.32'/>" +
+            "<circle cx='$half' cy='$half' r='$innerR' fill='$fill' stroke='$ring' stroke-width='2.6'/>" +
+            "<text x='$half' y='${half + 5}' text-anchor='middle' fill='#FFFFFF' font-family='-apple-system,BlinkMacSystemFont,sans-serif' font-size='$fontSize' font-weight='900'>$count</text>" +
+            "</svg>"
+        return "data:image/svg+xml;charset=UTF-8," + js("encodeURIComponent(svg)").toString()
+    }
+
+    private fun clearFallbackClusters() {
+        fallbackClusterMarkers.forEach { cm ->
+            js("cm.setMap(null);")
+        }
+        fallbackClusterMarkers.clear()
+    }
+
+    private fun refreshFallbackZoomClusters() {
+        if (markerClustererInstance != null) return
+        val mapInstance = jsMap ?: return
+        clearFallbackClusters()
+        val allMarkers = markersMap.values.toTypedArray()
+        if (allMarkers.isEmpty()) return
+
+        val zoomVal = (js("mapInstance.getZoom()") as? Number)?.toDouble() ?: 12.0
+        if (zoomVal >= 14.0 || allMarkers.size <= 1) {
+            allMarkers.forEach { m ->
+                js("if (m.getMap() !== mapInstance) m.setMap(mapInstance);")
+            }
+            return
+        }
+
+        // Degree threshold scaled cleanly by zoom level (~64px radius)
+        val cellDeg = 360.0 / (js("Math.pow(2, zoomVal)") as Number).toDouble() * 0.24
+        val used = BooleanArray(allMarkers.size)
+        for (i in allMarkers.indices) {
+            if (used[i]) continue
+            used[i] = true
+            val seed = allMarkers[i]
+            val seedLat = (js("seed.getPosition().lat()") as Number).toDouble()
+            val seedLng = (js("seed.getPosition().lng()") as Number).toDouble()
+            val group = mutableListOf(seed)
+            var sumLat = seedLat
+            var sumLng = seedLng
+
+            for (j in i + 1 until allMarkers.size) {
+                if (used[j]) continue
+                val cand = allMarkers[j]
+                val cLat = (js("cand.getPosition().lat()") as Number).toDouble()
+                val cLng = (js("cand.getPosition().lng()") as Number).toDouble()
+                if (kotlin.math.abs(cLat - seedLat) <= cellDeg && kotlin.math.abs(cLng - seedLng) <= cellDeg) {
+                    used[j] = true
+                    group.add(cand)
+                    sumLat += cLat
+                    sumLng += cLng
+                }
+            }
+
+            if (group.size == 1) {
+                js("if (seed.getMap() !== mapInstance) seed.setMap(mapInstance);")
+            } else {
+                var allServices = true
+                group.forEach { gm ->
+                    val kind = js("gm._mtanavPinKind") as? String
+                    if (kind != "service") allServices = false
+                    js("gm.setMap(null);")
+                }
+                val cLat = sumLat / group.size
+                val cLng = sumLng / group.size
+                val cCount = group.size
+                val iconUrl = buildClusterCircleSvg(cCount, allServices)
+                val iconSize = when {
+                    cCount >= 50 -> 52
+                    cCount >= 10 -> 46
+                    else -> 40
+                }
+                val clusterMarker = js("""
+                    new google.maps.Marker({
+                        position: { lat: cLat, lng: cLng },
+                        map: mapInstance,
+                        zIndex: 500 + cCount,
+                        icon: {
+                            url: iconUrl,
+                            scaledSize: new google.maps.Size(iconSize, iconSize),
+                            anchor: new google.maps.Point(iconSize / 2, iconSize / 2)
+                        }
+                    })
+                """)
+                js("""
+                    google.maps.event.addListener(clusterMarker, 'click', function() {
+                        mapInstance.panTo({ lat: cLat, lng: cLng });
+                        var curZ = mapInstance.getZoom() || 10;
+                        mapInstance.setZoom(Math.min(15, curZ + 2));
+                    });
+                """)
+                fallbackClusterMarkers.add(clusterMarker)
+            }
+        }
+    }
 
     fun updateNativeMapMarkersFromJs(rawList: Array<dynamic>, autoFit: Boolean = true) {
         val list = rawList.map { item ->
@@ -68,6 +184,7 @@ class WebNativeMapController(
             }
             val rawStatus = item.verificationStatus?.toString() ?: "UNVERIFIED"
             val isVer = (item.verified as? Boolean) ?: rawStatus.equals("VERIFIED", ignoreCase = true)
+            val isShipsNationwide = (item.shipsNationwide as? Boolean) ?: false
             MapBusiness(
                 id = (item.id as Number).toLong(),
                 name = item.name.toString(),
@@ -77,6 +194,7 @@ class WebNativeMapController(
                 reviewCount = (item.reviewCount as? Number)?.toInt() ?: 0,
                 address = item.address?.toString() ?: "",
                 city = item.city?.toString() ?: "Dar es Salaam",
+                region = item.region?.toString(),
                 buildingName = item.buildingName?.toString(),
                 shopNumber = item.shopNumber?.toString(),
                 matchingProduct = if (rawType == "service") null else rawItemName,
@@ -89,7 +207,8 @@ class WebNativeMapController(
                 phone = item.phone?.toString(),
                 whatsapp = item.phone?.toString(),
                 verified = isVer,
-                verificationStatus = rawStatus
+                verificationStatus = rawStatus,
+                shipsNationwide = isShipsNationwide
             )
         }
         showBusinessesInternal(list, autoFit)
@@ -106,7 +225,10 @@ class WebNativeMapController(
                 if (currentZoom == null || currentZoom < 16) {
                     mapInstance.setZoom(16);
                 }
-                google.maps.event.trigger(target, 'click');
+                setTimeout(function() {
+                    if (target.getMap() == null) target.setMap(mapInstance);
+                    google.maps.event.trigger(target, 'click');
+                }, 80);
             """)
         }
     }
@@ -292,6 +414,7 @@ class WebNativeMapController(
             }
         }
         val onMapIdle: () -> Unit = {
+            refreshFallbackZoomClusters()
             val ui: dynamic = js("window.MtanavUI")
             if (ui != null && ui.updateNearbyServicesPill != null) {
                 js("ui.updateNearbyServicesPill()")
@@ -370,6 +493,17 @@ class WebNativeMapController(
     }
 
     override fun clearMarkers() {
+        val existingClusterer = markerClustererInstance
+        if (existingClusterer != null) {
+            js("""
+                try {
+                    existingClusterer.clearMarkers();
+                    existingClusterer.setMap(null);
+                } catch (e) {}
+            """)
+            markerClustererInstance = null
+        }
+        clearFallbackClusters()
         markersMap.values.forEach { marker ->
             js("""
                 if (marker._mtanavRaf) {
@@ -429,6 +563,7 @@ class WebNativeMapController(
             bizData.type = business.type
             bizData.category = business.category
             bizData.verified = business.verified
+            bizData.shipsNationwide = business.shipsNationwide
             val infoHtml = ui.buildInfoHtml(bizData) as String
 
             val pinKind = (ui.resolvePinKind(bizData) as? String) ?: "product"
@@ -437,7 +572,6 @@ class WebNativeMapController(
             val marker = js("""
                 new google.maps.Marker({
                     position: { lat: bLat, lng: bLng },
-                    map: mapInstance,
                     title: bName,
                     optimized: false,
                     zIndex: 10,
@@ -448,7 +582,7 @@ class WebNativeMapController(
                     }
                 })
             """)
-            js("marker._mtanavScale = 1.0;")
+            js("marker._mtanavScale = 1.0; marker._mtanavPinKind = pinKind;")
 
             val infoWindow = js("new google.maps.InfoWindow({ content: infoHtml })")
             val onCloseClick: () -> Unit = {
@@ -511,6 +645,45 @@ class WebNativeMapController(
             markerPinUrlMap[business.id] = pinUrl
         }
 
+        val markerArray = markersMap.values.toTypedArray()
+        val hasGoogleClusterer = js("typeof window.markerClusterer !== 'undefined' && typeof window.markerClusterer.MarkerClusterer === 'function'") as Boolean
+        if (hasGoogleClusterer && markerArray.size > 1) {
+            val buildSvgFn: dynamic = { count: Int, allSrv: Boolean -> buildClusterCircleSvg(count, allSrv) }
+            markerClustererInstance = js("""
+                (function() {
+                    var algo = typeof window.markerClusterer.SuperClusterAlgorithm === 'function'
+                        ? new window.markerClusterer.SuperClusterAlgorithm({ radius: 75, maxZoom: 14 })
+                        : undefined;
+                    var opts = {
+                        map: mapInstance,
+                        markers: markerArray,
+                        renderer: {
+                            render: function(cluster) {
+                                var count = cluster.count;
+                                var pos = cluster.position;
+                                var ms = cluster.markers || [];
+                                var allSrv = ms.length > 0 && ms.every(function(m) { return m._mtanavPinKind === 'service'; });
+                                var sz = count >= 50 ? 52 : (count >= 10 ? 46 : 40);
+                                return new google.maps.Marker({
+                                    position: pos,
+                                    zIndex: Number(google.maps.Marker.MAX_ZINDEX) + count,
+                                    icon: {
+                                        url: buildSvgFn(count, allSrv),
+                                        scaledSize: new google.maps.Size(sz, sz),
+                                        anchor: new google.maps.Point(sz / 2, sz / 2)
+                                    }
+                                });
+                            }
+                        }
+                    };
+                    if (algo) opts.algorithm = algo;
+                    return new window.markerClusterer.MarkerClusterer(opts);
+                })()
+            """)
+        } else {
+            refreshFallbackZoomClusters()
+        }
+
         ApiConfig.log("MAP_WEB", "MAP MARKERS ADDED: ${validBusinesses.size}")
 
         if (autoFit) {
@@ -565,7 +738,7 @@ class WebNativeMapController(
     override fun moveCamera(latitude: Double, longitude: Double, zoom: Float) {
         if (jsMap == null) return
         val mapInstance = jsMap
-        js("mapInstance.setCenter({ lat: latitude, lng: longitude })")
+        js("mapInstance.panTo({ lat: latitude, lng: longitude })")
         js("mapInstance.setZoom(zoom)")
     }
 

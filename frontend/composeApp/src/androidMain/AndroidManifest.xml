@@ -7,7 +7,7 @@
 
     <application
         android:allowBackup="true"
-        android:label="MTANAV"
+        android:label="CAMPNAV"
         android:supportsRtl="true"
         android:theme="@android:style/Theme.Material.Light.NoActionBar">
         <meta-data

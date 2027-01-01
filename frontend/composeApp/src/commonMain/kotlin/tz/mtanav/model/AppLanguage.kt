@@ -360,7 +360,7 @@ object MtanavStrings {
         if (lang == AppLanguage.SW) "Taarifa za Duka" else "Shop Details"
 
     fun shopDetailsSubtitle(lang: AppLanguage = MtanavLocale.current) =
-        if (lang == AppLanguage.SW) "Sajili duka lako kwenye MTANAV" else "Set up your shop on MTANAV"
+        if (lang == AppLanguage.SW) "Sajili duka lako kwenye CAMPNAV" else "Set up your shop on CAMPNAV"
 
     fun fullName(lang: AppLanguage = MtanavLocale.current) =
         if (lang == AppLanguage.SW) "Jina Kamili" else "Full Name"
@@ -541,7 +541,7 @@ object MtanavStrings {
         if (lang == AppLanguage.SW) "Bado hujaomba kazi yoyote" else "No job applications yet"
 
     fun noJobApplicationsHint(lang: AppLanguage = MtanavLocale.current) =
-        if (lang == AppLanguage.SW) "Tafuta kazi za karibu uombe moja kwa moja kwenye MTANAV." else "Find nearby jobs and apply directly from MTANAV."
+        if (lang == AppLanguage.SW) "Tafuta kazi za karibu uombe moja kwa moja kwenye CAMPNAV." else "Find nearby jobs and apply directly from CAMPNAV."
 
     fun browseLocalJobs(lang: AppLanguage = MtanavLocale.current) =
         if (lang == AppLanguage.SW) "Tafuta Kazi za Karibu" else "Browse Local Jobs"
@@ -596,9 +596,9 @@ object MtanavStrings {
         lang: AppLanguage = MtanavLocale.current
     ): String {
         return if (lang == AppLanguage.SW) {
-            "Habari $shopName, ninafuatilia Oda #$orderId ($summary) kwenye MTANAV."
+            "Habari $shopName, ninafuatilia Oda #$orderId ($summary) kwenye CAMPNAV."
         } else {
-            "Hello $shopName, I'm following up on Order #$orderId ($summary) placed on MTANAV."
+            "Hello $shopName, I'm following up on Order #$orderId ($summary) placed on CAMPNAV."
         }
     }
 
@@ -610,9 +610,9 @@ object MtanavStrings {
         lang: AppLanguage = MtanavLocale.current
     ): String {
         return if (lang == AppLanguage.SW) {
-            "Habari $shopName, ninafuatilia miadi yangu ya \"$serviceName\" tarehe $date saa $time kwenye MTANAV."
+            "Habari $shopName, ninafuatilia miadi yangu ya \"$serviceName\" tarehe $date saa $time kwenye CAMPNAV."
         } else {
-            "Hello $shopName, I'm following up on my booking for \"$serviceName\" on $date at $time via MTANAV."
+            "Hello $shopName, I'm following up on my booking for \"$serviceName\" on $date at $time via CAMPNAV."
         }
     }
 
@@ -635,15 +635,15 @@ object MtanavStrings {
     ): String {
         return if (lang == AppLanguage.SW) {
             if (!itemName.isNullOrBlank()) {
-                "Habari, nimeona $shopName kwenye MTANAV. Je, \"$itemName\" inapatikana? Bei ni ngapi?"
+                "Habari, nimeona $shopName kwenye CAMPNAV. Je, \"$itemName\" inapatikana? Bei ni ngapi?"
             } else {
-                "Habari, nimeona $shopName kwenye MTANAV. Je, bidhaa/huduma yenu inapatikana? Bei ni ngapi?"
+                "Habari, nimeona $shopName kwenye CAMPNAV. Je, bidhaa/huduma yenu inapatikana? Bei ni ngapi?"
             }
         } else {
             if (!itemName.isNullOrBlank()) {
-                "Hello, I found $shopName on MTANAV. Is \"$itemName\" available? What is the price?"
+                "Hello, I found $shopName on CAMPNAV. Is \"$itemName\" available? What is the price?"
             } else {
-                "Hello, I found $shopName on MTANAV. Is your item/service available? What is the price?"
+                "Hello, I found $shopName on CAMPNAV. Is your item/service available? What is the price?"
             }
         }
     }
@@ -760,9 +760,9 @@ object MtanavStrings {
     ): String {
         val label = if (shopName.isNotBlank()) shopName else if (lang == AppLanguage.SW) "dukani kwangu" else "my shop"
         return if (lang == AppLanguage.SW) {
-            "Karibu $label kwenye MTANAV! Angalia bidhaa na bei zetu hapa: $shopLink"
+            "Karibu $label kwenye CAMPNAV! Angalia bidhaa na bei zetu hapa: $shopLink"
         } else {
-            "Visit $label on MTANAV! Browse our products, services, and prices here: $shopLink"
+            "Visit $label on CAMPNAV! Browse our products, services, and prices here: $shopLink"
         }
     }
 
@@ -772,9 +772,9 @@ object MtanavStrings {
         shopName: String,
         lang: AppLanguage = MtanavLocale.current
     ): String = if (lang == AppLanguage.SW) {
-        "Habari $customerName, asante kwa oda #$orderId kwenye $shopName (MTANAV). Tunathibitisha upatikanaji na uwasilishaji."
+        "Habari $customerName, asante kwa oda #$orderId kwenye $shopName (CAMPNAV). Tunathibitisha upatikanaji na uwasilishaji."
     } else {
-        "Hello $customerName, thank you for Order #$orderId at $shopName on MTANAV. Confirming availability and delivery."
+        "Hello $customerName, thank you for Order #$orderId at $shopName on CAMPNAV. Confirming availability and delivery."
     }
 
     fun ownerBookingWhatsAppMessage(
@@ -785,9 +785,9 @@ object MtanavStrings {
         shopName: String,
         lang: AppLanguage = MtanavLocale.current
     ): String = if (lang == AppLanguage.SW) {
-        "Habari $customerName, tunathibitisha miadi yako ya \"$serviceName\" tarehe $date saa $time kwenye $shopName (MTANAV)."
+        "Habari $customerName, tunathibitisha miadi yako ya \"$serviceName\" tarehe $date saa $time kwenye $shopName (CAMPNAV)."
     } else {
-        "Hello $customerName, confirming your booking for \"$serviceName\" on $date at $time at $shopName (MTANAV)."
+        "Hello $customerName, confirming your booking for \"$serviceName\" on $date at $time at $shopName (CAMPNAV)."
     }
 
     // Google Sign-In & Location Picker
@@ -811,7 +811,7 @@ object MtanavStrings {
 
     // Local Jobs Overhaul
     fun jobWhatsAppMessage(jobTitle: String): String =
-        "Habari, nimeona tangazo la kazi ya $jobTitle kwenye MTANAV. Ningependa kuomba."
+        "Habari, nimeona tangazo la kazi ya $jobTitle kwenye CAMPNAV. Ningependa kuomba."
 
     fun searchJobsPlaceholder(lang: AppLanguage = MtanavLocale.current) =
         if (lang == AppLanguage.SW) "Tafuta kazi, ujuzi, au eneo..." else "Search jobs, skills, or area..."
@@ -839,4 +839,26 @@ object MtanavStrings {
 
     fun optionalCvLabel(lang: AppLanguage = MtanavLocale.current) =
         if (lang == AppLanguage.SW) "Kiungo cha CV (Si lazima)" else "CV / Portfolio link (Optional)"
+
+    // All-Tanzania Regions, Radius Pill & Tuma Mkoani
+    fun allTanzania(lang: AppLanguage = MtanavLocale.current) =
+        if (lang == AppLanguage.SW) "Tanzania Nzima" else "All Tanzania"
+
+    fun withinKm(km: Int, lang: AppLanguage = MtanavLocale.current) =
+        if (lang == AppLanguage.SW) "Ndani ya km $km" else "Within $km km"
+
+    fun showAllInRegion(lang: AppLanguage = MtanavLocale.current) =
+        if (lang == AppLanguage.SW) "Onyesha Zote Mkoani" else "Show All in Region"
+
+    fun tumaMkoaniBadge(lang: AppLanguage = MtanavLocale.current) =
+        if (lang == AppLanguage.SW) "Tuma Mkoani" else "Tuma Mkoani"
+
+    fun shipsNationwideToggle(lang: AppLanguage = MtanavLocale.current) =
+        if (lang == AppLanguage.SW) "Tuma Mkoani (Usafirishaji Tanzania Nzima)" else "Ships Nationwide (Tuma Mkoani)"
+
+    fun shipsNationwideSubtitle(lang: AppLanguage = MtanavLocale.current) =
+        if (lang == AppLanguage.SW) "Wateja kutoka mikoa mingine wataona unaweza kuwatumia bidhaa." else "Show buyers across Tanzania that you deliver nationwide."
+
+    fun shipsNationwideFilter(lang: AppLanguage = MtanavLocale.current) =
+        if (lang == AppLanguage.SW) "Tuma Mkoani (Usafirishaji Mikoani)" else "Tuma Mkoani (Ships Nationwide)"
 }

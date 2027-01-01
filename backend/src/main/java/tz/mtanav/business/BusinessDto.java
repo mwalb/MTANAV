@@ -33,6 +33,7 @@ public class BusinessDto {
     private OffsetDateTime verificationSubmittedAt;
     private boolean supportsDelivery;
     private boolean supportsPickup;
+    private boolean shipsNationwide;
     private Double latitude;
     private Double longitude;
     private String address;

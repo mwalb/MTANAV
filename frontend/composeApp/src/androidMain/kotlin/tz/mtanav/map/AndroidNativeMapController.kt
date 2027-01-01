@@ -90,7 +90,10 @@ class AndroidNativeMapController(
 
     private var googleMap: GoogleMap? = null
     private val markerMap = mutableMapOf<Marker, MapBusiness>()
+    private val clusterMarkerTargets = mutableMapOf<Marker, Pair<LatLng, Int>>()
     private val pinBitmapCache = mutableMapOf<String, BitmapDescriptor>()
+    private val clusterBitmapCache = mutableMapOf<String, BitmapDescriptor>()
+    private var currentBusinesses: List<MapBusiness> = emptyList()
     private var selectedBusinessId: Long? = null
     private var activeListingMode: String = "all"
     private var userLocationMarker: Marker? = null
@@ -269,6 +272,57 @@ class AndroidNativeMapController(
         return BitmapDescriptorFactory.fromBitmap(bitmap)
     }
 
+    private fun getClusterIcon(count: Int, allServices: Boolean): BitmapDescriptor {
+        val key = "$count|$allServices"
+        return clusterBitmapCache.getOrPut(key) {
+            val density = context.resources.displayMetrics.density.coerceAtLeast(1f)
+            val dpSize = when {
+                count >= 50 -> 52f
+                count >= 10 -> 46f
+                else -> 40f
+            }
+            val size = (dpSize * density).toInt().coerceAtLeast(40)
+            val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+            val canvas = Canvas(bitmap)
+            val cx = size / 2f
+            val cy = size / 2f
+
+            val fillHex = if (allServices) "#D97706" else "#0F4C3A"
+            val ringHex = if (allServices) "#FEF3C7" else "#F59E0B"
+
+            val haloPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.parseColor(ringHex)
+                alpha = 82
+                style = Paint.Style.FILL
+            }
+            canvas.drawCircle(cx, cy, cx - 2f * density, haloPaint)
+
+            val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.parseColor(fillHex)
+                style = Paint.Style.FILL
+            }
+            canvas.drawCircle(cx, cy, cx - 5f * density, fillPaint)
+
+            val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.parseColor(ringHex)
+                style = Paint.Style.STROKE
+                strokeWidth = 2.6f * density
+            }
+            canvas.drawCircle(cx, cy, cx - 5f * density, strokePaint)
+
+            val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.WHITE
+                textAlign = Paint.Align.CENTER
+                isFakeBoldText = true
+                textSize = (if (count >= 100) 13f else if (count >= 10) 14f else 15f) * density
+            }
+            val textY = cy - (textPaint.descent() + textPaint.ascent()) / 2f
+            canvas.drawText(count.toString(), cx, textY, textPaint)
+
+            BitmapDescriptorFactory.fromBitmap(bitmap)
+        }
+    }
+
     private fun updateMarkerSelectionVisual(nextSelectedId: Long?) {
         selectedBusinessId = nextSelectedId
         markerMap.forEach { (marker, biz) ->
@@ -305,7 +359,8 @@ class AndroidNativeMapController(
 
                 val titleView = TextView(context).apply {
                     val badge = if (business?.verified == true) "  ✓" else ""
-                    text = "${business?.name ?: marker.title ?: ""}$badge"
+                    val tuma = if (business?.shipsNationwide == true) "  📦 Tuma Mkoani" else ""
+                    text = "${business?.name ?: marker.title ?: ""}$badge$tuma"
                     textSize = 14f
                     setTextColor(Color.parseColor("#0F4C3A"))
                     setTypeface(null, android.graphics.Typeface.BOLD)
@@ -344,6 +399,15 @@ class AndroidNativeMapController(
         })
 
         googleMap?.setOnMarkerClickListener { marker ->
+            val clusterTarget = clusterMarkerTargets[marker]
+            if (clusterTarget != null) {
+                val map = googleMap
+                if (map != null) {
+                    val nextZoom = (map.cameraPosition.zoom + 2f).coerceAtMost(15f)
+                    map.animateCamera(CameraUpdateFactory.newLatLngZoom(clusterTarget.first, nextZoom))
+                }
+                return@setOnMarkerClickListener true
+            }
             val business = markerMap[marker] ?: return@setOnMarkerClickListener true
             updateMarkerSelectionVisual(business.id)
             onBusinessSelected(business)
@@ -364,6 +428,7 @@ class AndroidNativeMapController(
         }
 
         googleMap?.setOnCameraIdleListener {
+            renderClusteredMarkers()
             notifyHiddenServicesCount()
         }
 
@@ -396,11 +461,104 @@ class AndroidNativeMapController(
     }
 
     override fun clearMarkers() {
-        // Remove business markers individually so the blue user GPS dot stays intact.
+        // Remove business & cluster markers individually so the blue user GPS dot stays intact.
         markerMap.keys.forEach { it.remove() }
         markerMap.clear()
+        clusterMarkerTargets.keys.forEach { it.remove() }
+        clusterMarkerTargets.clear()
+        currentBusinesses = emptyList()
         selectedBusinessId = null
         ApiConfig.log("MAP_ANDROID", "MAP MARKERS CLEARED")
+    }
+
+    private fun clearRenderedPinsOnly() {
+        markerMap.keys.forEach { it.remove() }
+        markerMap.clear()
+        clusterMarkerTargets.keys.forEach { it.remove() }
+        clusterMarkerTargets.clear()
+    }
+
+    private fun renderClusteredMarkers() {
+        val map = googleMap ?: return
+        clearRenderedPinsOnly()
+        val list = currentBusinesses
+        if (list.isEmpty()) return
+
+        val zoom = map.cameraPosition.zoom
+        if (zoom >= 14f || list.size <= 1) {
+            list.forEach { business ->
+                val latLng = LatLng(business.latitude, business.longitude)
+                val pinKind = resolvePinKind(business)
+                val isSel = selectedBusinessId != null && selectedBusinessId == business.id
+                val marker = map.addMarker(
+                    MarkerOptions()
+                        .position(latLng)
+                        .title(business.name)
+                        .snippet(business.address)
+                        .icon(getPinIcon(pinKind, selected = isSel))
+                        .anchor(0.5f, 0.92f)
+                        .zIndex(if (isSel) 10f else 1f)
+                )
+                if (marker != null) {
+                    markerMap[marker] = business
+                }
+            }
+            return
+        }
+
+        val density = context.resources.displayMetrics.density.coerceAtLeast(1f)
+        val clusterPx = 56f * density
+        val projection = map.projection
+        val points = list.map { b -> projection.toScreenLocation(LatLng(b.latitude, b.longitude)) }
+        val used = BooleanArray(list.size)
+
+        for (i in list.indices) {
+            if (used[i]) continue
+            used[i] = true
+            val group = mutableListOf(list[i])
+            val p0 = points[i]
+            for (j in i + 1 until list.size) {
+                if (used[j]) continue
+                val pj = points[j]
+                val dx = (pj.x - p0.x).toFloat()
+                val dy = (pj.y - p0.y).toFloat()
+                if (dx * dx + dy * dy <= clusterPx * clusterPx) {
+                    used[j] = true
+                    group.add(list[j])
+                }
+            }
+
+            if (group.size == 1) {
+                val b = group.first()
+                val pinKind = resolvePinKind(b)
+                val isSel = selectedBusinessId != null && selectedBusinessId == b.id
+                val marker = map.addMarker(
+                    MarkerOptions()
+                        .position(LatLng(b.latitude, b.longitude))
+                        .title(b.name)
+                        .snippet(b.address)
+                        .icon(getPinIcon(pinKind, selected = isSel))
+                        .anchor(0.5f, 0.92f)
+                        .zIndex(if (isSel) 10f else 1f)
+                )
+                if (marker != null) markerMap[marker] = b
+            } else {
+                val avgLat = group.map { it.latitude }.average()
+                val avgLng = group.map { it.longitude }.average()
+                val center = LatLng(avgLat, avgLng)
+                val allServices = group.all { resolvePinKind(it) == "service" }
+                val cMarker = map.addMarker(
+                    MarkerOptions()
+                        .position(center)
+                        .icon(getClusterIcon(group.size, allServices))
+                        .anchor(0.5f, 0.5f)
+                        .zIndex(15f)
+                )
+                if (cMarker != null) {
+                    clusterMarkerTargets[cMarker] = center to group.size
+                }
+            }
+        }
     }
 
     override fun showBusinesses(businesses: List<MapBusiness>) {
@@ -414,27 +572,11 @@ class AndroidNativeMapController(
         val map = googleMap ?: return
         if (validBusinesses.isEmpty()) return
 
+        currentBusinesses = validBusinesses
         val builder = LatLngBounds.Builder()
+        validBusinesses.forEach { builder.include(LatLng(it.latitude, it.longitude)) }
 
-        validBusinesses.forEach { business ->
-            val latLng = LatLng(business.latitude, business.longitude)
-            builder.include(latLng)
-
-            val pinKind = resolvePinKind(business)
-            val markerOptions = MarkerOptions()
-                .position(latLng)
-                .title(business.name)
-                .snippet(business.address)
-                .icon(getPinIcon(pinKind, selected = false))
-                .anchor(0.5f, 0.92f)
-                .zIndex(1f)
-
-            val marker = map.addMarker(markerOptions)
-            if (marker != null) {
-                markerMap[marker] = business
-            }
-        }
-
+        renderClusteredMarkers()
         ApiConfig.log("MAP_ANDROID", "MAP MARKERS ADDED: ${validBusinesses.size}")
 
         if (autoFit) {

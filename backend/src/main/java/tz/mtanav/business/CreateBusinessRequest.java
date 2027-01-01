@@ -18,6 +18,7 @@ public class CreateBusinessRequest {
     private String email;
     private boolean supportsDelivery = true;
     private boolean supportsPickup = true;
+    private Boolean shipsNationwide;
 
     @NotNull(message = "Latitude is required")
     private Double latitude;

@@ -46,6 +46,7 @@ actual fun MapCanvas(
     onLocationPermissionGranted: () -> Unit,
     initialFocusBusinessId: Long?,
     onHiddenServicesCountChanged: (Int) -> Unit,
+    isSatellite: Boolean,
     modifier: Modifier
 ) {
     val context = LocalContext.current
@@ -133,6 +134,12 @@ actual fun MapCanvas(
     LaunchedEffect(selectedBusiness, focusRequestTick, loadState) {
         if (loadState is MapLoadState.Success && selectedBusiness != null) {
             mapController?.focusBusiness(selectedBusiness)
+        }
+    }
+
+    LaunchedEffect(isSatellite, loadState) {
+        if (loadState is MapLoadState.Success) {
+            mapController?.setMapType(isSatellite)
         }
     }
 

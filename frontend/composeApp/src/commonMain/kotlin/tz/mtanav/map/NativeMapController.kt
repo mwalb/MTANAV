@@ -11,5 +11,6 @@ interface NativeMapController {
     fun moveCamera(latitude: Double, longitude: Double, zoom: Float)
     fun showBusinessInfo(business: MapBusiness)
     fun clearSelection()
+    fun setMapType(isSatellite: Boolean) {}
     fun destroy()
 }

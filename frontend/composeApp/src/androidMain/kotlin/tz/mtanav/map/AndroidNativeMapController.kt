@@ -108,6 +108,10 @@ class AndroidNativeMapController(
         activeListingMode = mode.lowercase()
     }
 
+    override fun setMapType(isSatellite: Boolean) {
+        googleMap?.mapType = if (isSatellite) com.google.android.gms.maps.GoogleMap.MAP_TYPE_HYBRID else com.google.android.gms.maps.GoogleMap.MAP_TYPE_NORMAL
+    }
+
     fun setUserLocation(location: Pair<Double, Double>?) {
         cachedUserLocation = location
         val map = googleMap ?: return

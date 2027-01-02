@@ -39,6 +39,7 @@ actual fun MapCanvas(
     onLocationPermissionGranted: () -> Unit,
     initialFocusBusinessId: Long?,
     onHiddenServicesCountChanged: (Int) -> Unit,
+    isSatellite: Boolean,
     modifier: Modifier
 ) {
     var loadState by remember { mutableStateOf<MapLoadState>(MapLoadState.Loading) }
@@ -136,6 +137,12 @@ actual fun MapCanvas(
     LaunchedEffect(initialFocusBusinessId, loadState) {
         if (loadState is MapLoadState.Success && initialFocusBusinessId != null) {
             mapController.focusBusinessOnMap(initialFocusBusinessId)
+        }
+    }
+
+    LaunchedEffect(isSatellite, loadState) {
+        if (loadState is MapLoadState.Success) {
+            mapController.setMapType(isSatellite)
         }
     }
 }

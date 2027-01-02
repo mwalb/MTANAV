@@ -1280,6 +1280,13 @@ object MtanavIcons {
     }
 
     // Clean outline UI icons (Lucide-style, strokeWidth = 1.75) for Job Details, Filters & Location Picker
+    val Layers: ImageVector = buildOutlineSvgIcon(
+        "Layers",
+        "M12 2L2 7l10 5 10-5-10-5z",
+        "M2 17l10 5 10-5",
+        "M2 12l10 5 10-5"
+    )
+
     val MapPin: ImageVector = buildOutlineSvgIcon(
         "MapPin",
         "M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z",

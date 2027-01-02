@@ -96,6 +96,7 @@ fun HomeMapScreen(
     var fitBoundsTick by remember { mutableStateOf(0) }
     var pendingFocusId by remember { mutableStateOf<Long?>(null) }
     var offscreenServicesCount by remember { mutableStateOf(0) }
+    var isSatelliteMode by remember { mutableStateOf(false) }
     var isLoading by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
 
@@ -675,7 +676,7 @@ fun HomeMapScreen(
     }
 
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
-        val isDesktop = maxWidth >= 1024.dp
+        val isDesktop = remember(maxWidth) { maxWidth >= 1024.dp }
 
         LaunchedEffect(Unit) {
             // Keep default Home map view showing both Products and Services on both desktop & mobile.
@@ -842,6 +843,7 @@ fun HomeMapScreen(
                         onLocationPermissionGranted = { refreshUserLocation() },
                         initialFocusBusinessId = initialFocusBusinessId,
                         onHiddenServicesCountChanged = { offscreenServicesCount = it },
+                        isSatellite = isSatelliteMode,
                         modifier = Modifier.fillMaxSize()
                     )
 
@@ -865,6 +867,43 @@ fun HomeMapScreen(
                                 fitBoundsTick++
                             }
                         )
+                    }
+
+                    // Satellite Map Toggle Button on the Top Right of the desktop map
+                    Surface(
+                        shape = RoundedCornerShape(24.dp),
+                        color = if (isSatelliteMode) BrandGold else SurfaceWhite,
+                        shadowElevation = 6.dp,
+                        border = BorderStroke(1.5.dp, if (isSatelliteMode) BrandGold else Color(0xFFE2E8F0)),
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(end = 16.dp, top = 16.dp)
+                            .clickable {
+                                isSatelliteMode = !isSatelliteMode
+                            }
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                        ) {
+                            Icon(
+                                imageVector = MtanavIcons.Layers,
+                                contentDescription = "Toggle Satellite Map",
+                                tint = if (isSatelliteMode) BrandGreenDark else BrandGreenPrimary,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Text(
+                                text = if (isSatelliteMode) {
+                                    if (language == AppLanguage.SW) "Anga (Satellite)" else "Satellite"
+                                } else {
+                                    if (language == AppLanguage.SW) "Ramani (Map)" else "Default Map"
+                                },
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = if (isSatelliteMode) BrandGreenDark else TextPrimary
+                            )
+                        }
                     }
 
                     selectedBusiness?.let { biz ->
@@ -995,6 +1034,7 @@ fun HomeMapScreen(
                     onLocationPermissionGranted = { refreshUserLocation() },
                     initialFocusBusinessId = initialFocusBusinessId,
                     onHiddenServicesCountChanged = { offscreenServicesCount = it },
+                    isSatellite = isSatelliteMode,
                     modifier = Modifier.fillMaxSize()
                 )
 
@@ -1009,6 +1049,55 @@ fun HomeMapScreen(
                         showUserDot = userLocation != null,
                         language = language
                     )
+                    NearbyServicesZoomPill(
+                        count = hiddenServicesCount,
+                        language = language,
+                        onClick = {
+                            expandRadius(null)
+                            sidebarMode = SidebarMode.Explore
+                            loadBusinesses(SidebarMode.Explore, filterState.copy(distanceKm = null))
+                            fitBoundsTick++
+                        }
+                    )
+                }
+
+                // Satellite Map Toggle Button on the Top Right of the mobile/full-screen map
+                Surface(
+                    shape = RoundedCornerShape(24.dp),
+                    color = if (isSatelliteMode) BrandGold else SurfaceWhite,
+                    shadowElevation = 6.dp,
+                    border = BorderStroke(1.5.dp, if (isSatelliteMode) BrandGold else Color(0xFFE2E8F0)),
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .statusBarsPadding()
+                        .padding(end = 12.dp, top = 66.dp)
+                        .clickable {
+                            isSatelliteMode = !isSatelliteMode
+                        }
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp)
+                    ) {
+                        Icon(
+                            imageVector = MtanavIcons.Layers,
+                            contentDescription = "Toggle Satellite Map",
+                            tint = if (isSatelliteMode) BrandGreenDark else BrandGreenPrimary,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Text(
+                            text = if (isSatelliteMode) {
+                                if (language == AppLanguage.SW) "Anga (Satellite)" else "Satellite"
+                            } else {
+                                if (language == AppLanguage.SW) "Ramani (Map)" else "Default Map"
+                            },
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = if (isSatelliteMode) BrandGreenDark else TextPrimary
+                        )
+                    }
+                }
                     NearbyServicesZoomPill(
                         count = hiddenServicesCount,
                         language = language,
@@ -1766,7 +1855,6 @@ fun HomeMapScreen(
                     }
                 }
             }
-        }
 
         // Collapsible Filter Modal triggered solely by the Filter icon button next to the search bar
         if (showFilterModal) {

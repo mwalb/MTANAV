@@ -35,5 +35,6 @@ expect fun MapCanvas(
     onLocationPermissionGranted: () -> Unit = {},
     initialFocusBusinessId: Long? = null,
     onHiddenServicesCountChanged: (Int) -> Unit = {},
+    isSatellite: Boolean = false,
     modifier: Modifier = Modifier
 )

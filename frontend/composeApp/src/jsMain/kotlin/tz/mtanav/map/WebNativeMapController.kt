@@ -41,6 +41,12 @@ class WebNativeMapController(
         }
     }
 
+    override fun setMapType(isSatellite: Boolean) {
+        val mapInstance = jsMap ?: return
+        val typeStr = if (isSatellite) "hybrid" else "roadmap"
+        js("mapInstance.setMapTypeId(typeStr);")
+    }
+
     private var jsMap: dynamic = null
     private val markersMap = mutableMapOf<Long, dynamic>()
     private val markerPinUrlMap = mutableMapOf<Long, String>()

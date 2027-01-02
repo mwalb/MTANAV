@@ -37,6 +37,7 @@ actual fun MapCanvas(
     onLocationPermissionGranted: () -> Unit,
     initialFocusBusinessId: Long?,
     onHiddenServicesCountChanged: (Int) -> Unit,
+    isSatellite: Boolean,
     modifier: Modifier
 ) {
     Box(modifier = modifier.fillMaxSize())
